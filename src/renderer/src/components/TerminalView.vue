@@ -370,7 +370,10 @@
             // Must be exactly 1.0: block-element ASCII art (opencode's logo) fills the em box, and a
             // taller cell leaves a visible gap in the art.
             lineHeight: 1.0,
-            scrollback: 1000,
+            scrollback: 5000,
+            // The theme only hands xterm bg/fg/cursor/selection, so the 16 ANSI colours stay xterm's dark-background defaults —
+            // yellow/white/cyan output is unreadable on the light themes. Lift only the cells that fall below WCAG AA.
+            minimumContrastRatio: 4.5,
             // xterm 6 moved Unicode11Addon behind the proposed API.
             allowProposedApi: true,
             // Answer XTWINOPS size queries (CSI 14t/16t/18t). xterm swallows 14t/16t without these
@@ -422,12 +425,20 @@
         // Ctrl+C is the shell's interrupt (xterm writes ETX for it) — copy piggybacks Windows-Terminal
         // style: Ctrl+Shift+C always copies, a plain Ctrl+C copies only while text is selected, and
         // macOS keeps Cmd+C. Returning false stops xterm from also sending 0x03 on a copy press.
+        // Ctrl+V / Ctrl+Shift+V paste the same way (xterm would send a literal ^V); `term.paste()` keeps bracketed paste.
         term.attachCustomKeyEventHandler(event => {
             if (!term) return true
             const action = terminalCopyDecision(event, term.hasSelection(), isMac)
             if (action === 'pass') return true
             event.preventDefault()
-            if (action === 'copy') {
+            if (action === 'paste') {
+                void navigator.clipboard
+                    .readText()
+                    .then(text => {
+                        if (text) term?.paste(text)
+                    })
+                    .catch(() => {})
+            } else if (action === 'copy') {
                 void navigator.clipboard.writeText(term.getSelection()).catch(() => {})
                 // Clear after copying so the next Ctrl+C goes back to interrupting a running command.
                 term.clearSelection()
@@ -464,13 +475,16 @@
                 if (shown) nextTick(() => resizePty())
             }
         )
-        // Re-tint when the theme changes while the panel is open.
+        // Re-tint when the theme changes while the panel is open. `flush: 'post'` because the store writes `data-theme` from a
+        // component-less `watchEffect`, which Vue queues after this component's pre-flush watchers — reading the tokens earlier
+        // returns the previous theme's colours and the terminal stays on the old background.
         watch(
             () => ui.theme,
             () => {
                 if (term) term.options.theme = { ...term.options.theme, ...themeColors() }
                 resizePty()
-            }
+            },
+            { flush: 'post' }
         )
         // Page zoom changes the terminal's CSS-pixel box (the ResizeObserver usually catches it, but a
         // same-size box can slip through), so re-solve the grid on the next layout frame.

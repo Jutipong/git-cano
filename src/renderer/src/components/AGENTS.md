@@ -304,7 +304,13 @@ Panel/modal component patterns. Loaded automatically when working under
 - **Do not add `convertEol`.** ConPTY already emits CRLF, and the reference POC leaves it off: with
   the extra CR, TUI output (opencode/pi redraws) gets different cursor semantics. Measured without
   it: LF-only output still lands in one column (no staircase) and opencode's box/logo stay intact.
-  Keep every xterm option identical to the POC unless the POC changes first.
+  Keep every xterm option identical to the POC unless the POC changes first. The two deliberate additions:
+  `minimumContrastRatio: 4.5` — the theme hands xterm only bg/fg/cursor/selection, so the 16 ANSI colours stay
+  xterm's dark-background defaults and yellow/white output vanished on `light` / `light-retro`; xterm lifts only the
+  cells below that ratio, so dark themes are untouched — and `scrollback: 5000` (was 1000).
+- **The theme watcher must stay `flush: 'post'`.** `ui.ts` writes `data-theme` from a component-less `watchEffect`,
+  which Vue queues after component pre-flush watchers, so a default watcher read the previous theme's tokens and the
+  terminal kept the old background after a theme switch (dark terminal inside the light chrome).
 - A panel that mounts while hidden has no box: fitting or resizing it then reports 0 cols/rows. Guard
   on `clientWidth/clientHeight` and re-fit when `visible` turns true. The view also re-fits for the
   first ~2s because Chromium measures the cell height again when a fallback font lands.
@@ -380,7 +386,10 @@ Panel/modal component patterns. Loaded automatically when working under
   interrupt stays untouched), and macOS uses Cmd+C without ever stealing Ctrl+C. A copy press calls
   `preventDefault()` and returns `false` so xterm writes no `0x03`, then clears the selection so the
   next Ctrl+C interrupts a running command again. Never bind a plain Ctrl+C to copy unconditionally —
-  that takes the interrupt away from the shell.
+  that takes the interrupt away from the shell. **Paste** goes through the same decision: Ctrl+V and
+  Ctrl+Shift+V on Windows/Linux return `'paste'` (clipboard → `term.paste()`, which keeps bracketed paste),
+  because xterm otherwise sends a literal `^V` — cmd echoed it and PSReadLine never pasted the clipboard.
+  Ctrl+Alt (AltGr) and macOS pass through; Cmd+V is the browser's own paste there.
 - **Terminal tab shortcuts are fixed and capture-phase**: `Ctrl+T` opens a shell (`newTerminalTab` in
   `App.vue`, reached through `handleAppShortcut`), like Windows Terminal. `Ctrl+Tab` cycles to the
   next tab and `Ctrl+Shift+Tab` to the previous one, with `Alt+→` / `Alt+←` as the Windows-Terminal-style twin;
