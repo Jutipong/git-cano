@@ -373,7 +373,10 @@ Panel/modal component patterns. Loaded automatically when working under
   strip shares the diff-view scale: 30px pills (`--control-h-sm` + 6px: tab, `+`, the two `.segmented`
   groups), 24px (`--control-h-sm`) buttons with 15px icons inside them, a 12px UI-font tab label and a 120px tab minimum; the
   header's 10px side padding matches the xterm inset — keep those in step with the diff header
-  instead of inventing a second compact scale.
+  instead of inventing a second compact scale. Only the tab's **colors and states** follow the repo
+  tabs: `.terminal-tab` hover/active reuse `.repo-tab`'s values and ride the same selectors in the
+  dark (raised thumb) and win9x (bevel) overrides, and the label inherits the tab's color — size and
+  the hover-revealed ✕ stay the terminal's own.
 - **Links open in the OS browser**: `@xterm/addon-web-links` handles plain-text URLs and the
   `linkHandler` terminal option covers OSC 8 hyperlinks; both call `openLink` (http(s) only) which
   routes through `app:openExternal`. Activation requires Ctrl/Cmd+click

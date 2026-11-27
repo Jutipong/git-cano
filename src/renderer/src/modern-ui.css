@@ -64,7 +64,7 @@
     box-shadow: inset 0 1px 0 var(--glass-highlight);
 }
 /* active repo tab reads as a raised segmented-control thumb instead of an accent tint */
-:root[data-theme='dark'] .repo-tab.active {
+:root[data-theme='dark'] :is(.repo-tab.active, .terminal-tab.active) {
     background: var(--surface-hover);
     border-color: var(--glass-border);
     box-shadow:
@@ -339,6 +339,7 @@
         .workspace-btn,
         .setting-chip,
         .repo-tab,
+        .terminal-tab,
         .segmented-btn,
         .diff-nav,
         .segmented,
@@ -362,6 +363,7 @@
         .clone-dest-field:active,
         .setting-chip.active,
         .repo-tab.active,
+        .terminal-tab.active,
         .segmented-btn.active
     ) {
     box-shadow:
@@ -570,6 +572,7 @@
         .workspace-btn,
         .setting-chip,
         .repo-tab,
+        .terminal-tab,
         .segmented-btn,
         .diff-nav,
         .segmented
@@ -599,6 +602,7 @@
         .workspace-btn:hover,
         .setting-chip:hover,
         .repo-tab:hover,
+        .terminal-tab:hover,
         .segmented-btn:hover,
         .tab-sync-actions .toolbar-action:hover:not(:disabled)
     ) {
@@ -771,6 +775,7 @@
         .workspace-btn,
         .setting-chip,
         .repo-tab,
+        .terminal-tab,
         .segmented-btn,
         .diff-nav,
         .segmented,
@@ -794,6 +799,7 @@
         .clone-dest-field:active,
         .setting-chip.active,
         .repo-tab.active,
+        .terminal-tab.active,
         .segmented-btn.active
     ) {
     box-shadow:
@@ -996,6 +1002,7 @@
         .workspace-btn,
         .setting-chip,
         .repo-tab,
+        .terminal-tab,
         .segmented-btn,
         .diff-nav,
         .segmented
@@ -1025,6 +1032,7 @@
         .workspace-btn:hover,
         .setting-chip:hover,
         .repo-tab:hover,
+        .terminal-tab:hover,
         .segmented-btn:hover,
         .tab-sync-actions .toolbar-action:hover:not(:disabled)
     ) {
@@ -6434,39 +6442,40 @@ body {
     /* sm + 6px = the auto height of the right-hand `.segmented` groups (sm buttons + 2px padding +
        1px border per side), so every pill in the strip lines up — same scale as diff-view. */
     height: calc(var(--control-h-sm) + 6px);
+    color: var(--text-muted);
     background: transparent;
     border: 1px solid transparent;
     border-radius: var(--radius-pill);
     transition:
         color 0.15s ease,
-        background 0.15s ease;
+        background 0.15s ease,
+        border-color 0.15s ease;
 }
 
+/* Hover/active mirror `.repo-tab` (and its dark / win9x overrides) so both tab strips read as one family. */
 .terminal-tab:hover {
+    color: var(--text);
     background: var(--surface-hover);
 }
 
 .terminal-tab.active {
-    color: var(--teal);
-    background: color-mix(in srgb, var(--teal) 13%, transparent);
-    border-color: color-mix(in srgb, var(--teal) 22%, transparent);
+    color: var(--text);
+    font-weight: 650;
+    background: color-mix(in srgb, var(--teal) 10%, transparent);
+    border-color: color-mix(in srgb, var(--teal) 35%, transparent);
 }
 
 .terminal-tab-label {
     min-width: 0;
     padding: 0 6px 0 11px;
     overflow: hidden;
-    color: var(--text-muted);
+    color: inherit;
     background: transparent;
     border: none;
     font-family: var(--font-ui);
     font-size: var(--font-base);
     text-overflow: ellipsis;
     white-space: nowrap;
-}
-
-.terminal-tab.active .terminal-tab-label {
-    color: var(--teal);
 }
 
 .terminal-tab-close {
