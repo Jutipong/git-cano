@@ -9,6 +9,7 @@ Testing rules for the two layers. Overall architecture lives in the root `AGENTS
       helpers there or in `src/shared/` instead of inside a `git/` slice.
     - Split- and compare-view row planning lives in `src/renderer/src/utils/diffPlan.ts` for the same reason,
       and wrapped-row counting in `src/renderer/src/utils/wrapRows.ts` (`tests/unit/wrapRows.test.ts`).
+      ErrorDialog's message parsing lives in `src/renderer/src/utils/errorParts.ts` (`tests/unit/errorParts.test.ts`).
     - `tests/unit/diffPlan.test.ts` is a parity fuzz against a reference implementation — when the row mapping
       changes intentionally (e.g. meta rows became separators), update the reference in the test too.
 - `tests/e2e` — Playwright driving the **built** Electron app (`pnpm test:e2e` builds `out/` first).

@@ -30,7 +30,9 @@ test('error dialog traps focus and restores it on escape', async () => {
     await expect(dialog).toHaveAttribute('role', 'alertdialog')
     await expect(dialog).toHaveAttribute('aria-modal', 'true')
     await expect(dialog).toHaveAttribute('aria-labelledby', 'error-dialog-title')
-    await expect(page.locator('#error-dialog-title')).toHaveText('Error')
+    // git prints "Pushing to origin" before the fatal line; the fatal line must win the title
+    await expect(page.locator('#error-dialog-title')).toContainText('does not appear to be a git repository')
+    await expect(dialog.getByRole('button', { name: 'Copy error' })).toBeVisible()
 
     const closeBtn = page.locator('.error-dialog-actions .btn.primary')
     const closeX = page.locator('.error-dialog .commit-close-btn')

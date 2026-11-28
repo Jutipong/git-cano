@@ -5725,41 +5725,159 @@ body {
     background: color-mix(in srgb, var(--canvas) 50%, transparent);
 }
 
+/* error dialog: git's first fatal/error line as the title, indented paths as a file card, the rest as prose,
+   raw text behind a toggle — the structure comes from utils/errorParts.ts */
 .error-dialog {
-    width: min(560px, 92vw);
+    width: min(480px, 92vw);
     overflow: hidden;
     background: var(--surface-1);
-    border: 1px solid color-mix(in srgb, var(--red) 45%, var(--line));
+    border: 1px solid var(--line);
     border-radius: var(--radius-card);
     box-shadow: 0 24px 80px var(--shadow);
 }
 
 .error-dialog-header {
     display: flex;
-    align-items: center;
-    gap: 9px;
-    padding: 12px 15px;
-    color: var(--red);
-    border-bottom: 1px solid var(--line-soft);
+    align-items: flex-start;
+    gap: var(--space-4);
+    padding: 12px 12px 12px 15px;
 }
 
-.error-dialog-header strong {
+.error-dialog-icon {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: var(--control-h-md);
+    height: var(--control-h-md);
+    color: var(--red);
+    background: color-mix(in srgb, var(--red) 16%, transparent);
+    border-radius: var(--radius-pill);
+}
+
+#error-dialog-title {
+    flex: 1;
+    min-width: 0;
+    /* a long one-line message (no body to move it into) scrolls here instead of pushing the buttons off screen */
+    max-height: 30vh;
+    overflow-y: auto;
+    /* centres a one-line title on the 28px icon; longer titles wrap downward */
+    padding-top: 5px;
     color: var(--text);
-    font-size: 13px;
+    font-size: var(--font-md);
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+    user-select: text;
+}
+
+.error-dialog-header .commit-close-btn {
+    flex: none;
 }
 
 .error-dialog-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
     max-height: 48vh;
     overflow: auto;
     padding: 14px 16px;
+    border-top: 1px solid var(--line-soft);
 }
 
-.error-dialog-body pre {
+.error-dialog-files {
+    flex: none;
+    overflow: hidden;
+    border: 1px solid var(--line-soft);
+    border-radius: var(--radius-md);
+}
+
+.error-dialog-files-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: var(--control-h-md);
+    padding: 0 var(--space-4);
+    color: var(--text-muted);
+    background: var(--surface-2);
+    font-size: var(--font-xs);
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.error-dialog-file {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    height: 26px;
+    padding: 0 var(--space-4);
+    color: var(--text-muted);
+    border-top: 1px solid var(--line-soft);
+    font-size: var(--font-base);
+}
+
+.error-dialog-file > svg {
+    flex: none;
+}
+
+.error-dialog-file-path {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    user-select: text;
+}
+
+.error-dialog-file-dir {
+    color: var(--text-muted);
+}
+
+.error-dialog-note {
     margin: 0;
     color: var(--text-secondary);
-    font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--font-base);
     line-height: 1.5;
+    overflow-wrap: anywhere;
+    user-select: text;
+}
+
+.error-dialog-raw-toggle {
+    display: inline-flex;
+    align-self: flex-start;
+    align-items: center;
+    gap: var(--space-1);
+    padding: 0;
+    color: var(--text-muted);
+    background: none;
+    border: 0;
+    font-size: var(--font-sm);
+    cursor: pointer;
+}
+
+.error-dialog-raw-toggle:hover {
+    color: var(--text);
+}
+
+.error-dialog-raw-toggle > svg {
+    transition: transform var(--duration-fast);
+}
+
+.error-dialog-raw-toggle.open > svg {
+    transform: rotate(90deg);
+}
+
+.error-dialog-raw {
+    flex: none;
+    margin: 0;
+    padding: var(--space-4) var(--space-5);
+    color: var(--text-secondary);
+    background: var(--surface-0);
+    border: 1px solid var(--line-soft);
+    border-radius: var(--radius-md);
+    font-family: var(--font-mono);
+    font-size: var(--font-sm);
+    line-height: 1.55;
     white-space: pre-wrap;
     word-break: break-word;
     user-select: text;
@@ -5767,8 +5885,8 @@ body {
 
 .error-dialog-actions {
     display: flex;
-    justify-content: flex-end;
-    gap: 8px;
+    align-items: center;
+    gap: var(--space-3);
     padding: 10px 15px;
     border-top: 1px solid var(--line-soft);
 }

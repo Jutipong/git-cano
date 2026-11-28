@@ -391,6 +391,14 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
 - **Errors open `ErrorDialog.vue` (a modal), not a toast.** `App.vue` renders it from
   `uiTransient.errorDialog`; it closes via X / Close button / ESC. Everything non-error becomes a
   transient toast (auto-dismisses).
+- **The dialog still receives one string**; `utils/errorParts.ts` (`parseErrorMessage`, unit-tested) recovers
+  the layout from it: the first `fatal:`/`error:` line is the title (git prints progress such as
+  `Pushing to origin` before it), indented lines become the Files card, the rest become paragraphs (a
+  prefixed line starts one, an unprefixed line continues git's wrapped sentence, the closing `Aborting` is
+  dropped). `Raw output` shows the untouched message whenever it differs from the title, and `Copy error`
+  copies that raw text — its result stays on the button, never `notify()`, which would replace the dialog's
+  own message. The preload already unwraps IPC errors (`__error` → plain `Error`), so there is no channel
+  name to show.
 - Rule: when a failure must surface clearly, ALWAYS pass the type explicitly —
   `notify(msg, 'error')`. Do not rely on keyword inference, or messages like
   "Model returned an empty response (…json…)" silently degrade to a toast. Example to follow:
