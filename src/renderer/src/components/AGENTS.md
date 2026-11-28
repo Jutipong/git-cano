@@ -150,9 +150,11 @@ Panel/modal component patterns. Loaded automatically when working under
   the overlay leaves a ~14px sliver on the right edge where it would otherwise peek
   out beside the diff's own button.
 - **Lane colours** (`DARK_LANE_COLORS` / `LIGHT_LANE_COLORS` in `GraphView.vue`, picked by
-  `isLightTheme()`): the same eight hues in a dark-theme tone and an ink tone for the light paper
-  themes. The first five (pink, blue, green, violet, orange) are a product pick; the rest are ordered so
-  every neighbouring lane (wrap included) stays ≥ 0.15 apart in OKLab — check
+  `isLightTheme()`): the same ten OKLCH hues in a soft dark-theme tone (C 0.10) and an ink tone for
+  the light paper themes (C 0.09) — deliberately muted, not neon — with lightness alternating
+  bright/deep so hue neighbours still differ. The first four (pink, green, blue, orange) are a
+  product pick; the rest are ordered so every neighbouring lane (wrap included) stays ≥ 0.15 apart
+  in OKLab — check
   contrast against each theme's `--canvas` before changing a value. Branch chips take their commit's
   lane colour (`chipColor(commit, ref)`), tags keep `--orange`; HEAD is solid + bold, local is a
   tint, remote is outline only. Edges are a single 2px `edge-core` path — no glow layer.

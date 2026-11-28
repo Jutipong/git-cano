@@ -54,13 +54,14 @@
     }>()
 
     /*
-     * Lane palettes: the same eight hues (pink, blue, green, violet, orange, cyan, magenta, gold) in two tones. Dark themes get
-     * OKLCH L 0.72 / C 0.14 tones (≥ 6.3:1 on every dark canvas); light paper themes get ink tones (≥ 3.3:1 on every light canvas).
-     * The first five are a product pick; the rest are ordered so every neighbouring pair — including the wrap from lane 7 back to
-     * lane 0 — stays at least 0.15 apart in OKLab. Branch chips take their commit's lane colour, so the palette also drives the chips.
+     * Lane palettes: the same ten OKLCH hues (pink, green, blue, orange, teal, magenta, gold, violet, brick, cyan) in two soft
+     * tones — C 0.10 for dark themes (≥ 5.1:1 on every dark canvas), C 0.09 ink for light paper themes (≥ 3.25:1 on every light
+     * canvas). Lightness alternates bright/deep around the hue wheel, so hue neighbours (orange/gold, teal/cyan) still differ.
+     * The first four (pink, green, blue, orange) are a product pick; the rest are ordered so every neighbouring lane — including
+     * the wrap from lane 9 back to lane 0 — stays at least 0.15 apart in OKLab. Branch chips take their commit's lane colour too.
      */
-    const DARK_LANE_COLORS = ['#EC7C99', '#4DACF6', '#2DC08E', '#9C96F8', '#EB8656', '#00BDCE', '#D084D5', '#CD9C1F']
-    const LIGHT_LANE_COLORS = ['#8A1D41', '#094F8C', '#085C3A', '#3F3492', '#8F3510', '#00595F', '#7A2575', '#624800']
+    const DARK_LANE_COLORS = ['#ED9CB5', '#95CF96', '#6D9BD5', '#ECAF79', '#3EA692', '#B47CB1', '#A9994C', '#BFB2F9', '#C87B6A', '#70D5ED']
+    const LIGHT_LANE_COLORS = ['#7A3B50', '#2F5F32', '#1B406E', '#754614', '#01483D', '#562A55', '#4B4001', '#544880', '#64281C', '#065D6D']
     /* Vivid avatar colors: deliberately spaced apart and without yellow. */
     const AVATAR_COLORS = ['#FF4D6D', '#FF8A3D', '#58E06B', '#22D3A7', '#29A8FF', '#6B7CFF', '#A855F7', '#E879F9']
     const laneW = 32
