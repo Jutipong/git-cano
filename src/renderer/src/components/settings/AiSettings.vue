@@ -6,26 +6,31 @@
     import ILucideDownload from '~icons/lucide/download'
     import ILucideFlaskConical from '~icons/lucide/flask-conical'
     import ILucideSave from '~icons/lucide/save'
-    import ILucideSparkles from '~icons/lucide/sparkles'
 
     import { useAiStore } from '../../stores/ai'
     import { useUiStore } from '../../stores/ui'
+    import AppSwitch from '../AppSwitch.vue'
     import ThinkSpinner from '../ThinkSpinner.vue'
 
     import type { ToastKind } from '../../stores/uiTransient'
     import type { AiConfig, AiProvider, AiProviderConfig, GoModel } from '@shared/types'
 
-    const emit = defineEmits<{ (e: 'close'): void }>()
     const notify = inject<(m: string, t?: ToastKind) => void>('notify', () => {})
     const ui = useUiStore()
 
     const ai = useAiStore()
-    const PROVIDER_OPTIONS: { value: AiProvider; label: string }[] = [
-        { value: 'none', label: 'None' },
-        { value: 'opencode-go', label: 'OpenCode Go' },
-        { value: 'openrouter', label: 'OpenRouter' },
+    const PROVIDER_OPTIONS: { value: AiProvider; label: string; hint: string }[] = [
+        { value: 'none', label: 'None', hint: 'AI features off' },
+        { value: 'opencode-go', label: 'OpenCode Go', hint: 'Token from opencode.ai/auth' },
+        { value: 'openrouter', label: 'OpenRouter', hint: 'Any model, key from openrouter.ai' },
     ]
+    /** Per-provider wording for the credential + model rows; the fields themselves are shared. */
+    const PROVIDER_FORM: Record<Exclude<AiProvider, 'none'>, { tokenLabel: string; placeholder: string; url: string; catalog: string }> = {
+        'opencode-go': { tokenLabel: 'Token', placeholder: 'opencode token', url: 'https://opencode.ai/auth', catalog: 'OpenCode Go' },
+        openrouter: { tokenLabel: 'API key', placeholder: 'sk-or-v1-...', url: 'https://openrouter.ai/keys', catalog: 'OpenRouter' },
+    }
     const selectedProvider = ref<AiProvider>('opencode-go')
+    const providerForm = computed(() => (selectedProvider.value === 'none' ? null : PROVIDER_FORM[selectedProvider.value]))
     const commitInstructions = ref('')
     const providerDrafts = reactive<Record<Exclude<AiProvider, 'none'>, AiProviderConfig>>({
         'opencode-go': { token: '', modelId: '', models: [] },
@@ -189,11 +194,11 @@
         }
     }
 
+    // Saving keeps the dialog open (product decision) — the toast confirms it and the user can keep adjusting.
     async function saveAi() {
         try {
             await ai.save(currentConfig())
             notify('AI settings saved', 'success')
-            emit('close')
         } catch (error) {
             notify(errorMessage(error), 'error')
         }
@@ -203,278 +208,188 @@
 </script>
 
 <template>
-    <div class="tools-section ai-provider-section">
-        <strong class="tools-section-title">
-            <i-lucide-sparkles
-                width="13"
-                height="13" />
-            AI Provider
-        </strong>
-        <label class="ai-field">
-            <span>Provider</span>
-            <div class="ai-field-select">
-                <select v-model="selectedProvider">
-                    <option
-                        v-for="option in PROVIDER_OPTIONS"
-                        :key="option.value"
-                        :value="option.value">
+    <section class="settings-group">
+        <h3
+            id="ai-provider-label"
+            class="settings-group-label">
+            Provider
+        </h3>
+        <div class="settings-card">
+            <div
+                class="settings-choice-grid"
+                role="group"
+                aria-labelledby="ai-provider-label">
+                <button
+                    v-for="option in PROVIDER_OPTIONS"
+                    :key="option.value"
+                    type="button"
+                    class="settings-choice-card"
+                    :class="{ active: selectedProvider === option.value }"
+                    :aria-pressed="selectedProvider === option.value"
+                    @click="selectedProvider = option.value">
+                    <span class="settings-choice-title">
                         {{ option.label }}
-                    </option>
-                </select>
-                <i-lucide-chevron-down
-                    class="ai-select-caret"
-                    width="14"
-                    height="14" />
-            </div>
-        </label>
-    </div>
-
-    <div
-        v-if="selectedProvider === 'opencode-go'"
-        class="tools-section">
-        <strong class="tools-section-title">OpenCode Go</strong>
-        <p class="tools-section-hint">
-            Generate commit messages from your staged changes. Get a token at
-            <a
-                href="https://opencode.ai/auth"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="ai-link"
-                >opencode.ai/auth</a
-            >.
-        </p>
-        <label class="ai-field">
-            <span>Token</span>
-            <div class="ai-token-row">
-                <input
-                    v-model="aiToken"
-                    type="password"
-                    placeholder="opencode token"
-                    autocomplete="off" />
-                <button
-                    class="btn small"
-                    :disabled="!aiToken.trim() || connecting"
-                    @click="connectProvider()">
-                    <ThinkSpinner
-                        v-if="connecting"
-                        compact />
-                    <i-lucide-download
-                        v-else
-                        width="13"
-                        height="13" />
-                    {{ connecting ? 'Getting models…' : 'Get models' }}
+                        <i-lucide-check
+                            class="settings-choice-check"
+                            width="13"
+                            height="13" />
+                    </span>
+                    <span class="settings-choice-hint">{{ option.hint }}</span>
                 </button>
             </div>
-            <span
-                v-if="connectResult"
-                class="ai-test-result"
-                :class="connectResult.ok ? 'ok' : 'err'"
-                >{{ connectResult.message }}</span
-            >
-        </label>
-        <label class="ai-field">
-            <span>Model ID</span>
-            <p class="tools-section-hint ai-model-source">
-                {{ modelOptions.length }} models from the OpenCode Go catalog — press Get models to refresh.
-            </p>
-            <div class="ai-model-picker">
-                <input
-                    ref="modelInput"
-                    :value="modelQuery"
-                    type="text"
-                    placeholder="Search models"
-                    autocomplete="off"
-                    @input="onModelInput"
-                    @focus="modelDropdownOpen = true"
-                    @blur="closeModelDropdown"
-                    @keydown.escape.stop="modelDropdownOpen = false" />
-                <div
-                    v-if="modelDropdownOpen"
-                    class="ai-model-options"
-                    :style="modelDropdownStyle">
-                    <button
-                        v-for="m in filteredModelOptions"
-                        :key="m.id"
-                        type="button"
-                        class="ai-model-option"
-                        @mousedown.prevent="selectModel(m)">
-                        <span class="ai-model-name"
-                            >{{ m.name
-                            }}<em
-                                v-if="m.free"
-                                class="ai-model-free"
-                                >Free</em
-                            ></span
+
+            <template v-if="providerForm">
+                <div class="settings-row stack">
+                    <div class="settings-row-text">
+                        <span
+                            id="ai-token-label"
+                            class="settings-row-label"
+                            >{{ providerForm.tokenLabel }}</span
                         >
-                        <small>{{ m.id }}</small>
-                    </button>
+                        <span class="settings-row-hint">
+                            Get one at
+                            <a
+                                :href="providerForm.url"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                class="ai-link"
+                                >{{ providerForm.url.replace('https://', '') }}</a
+                            >.
+                        </span>
+                    </div>
+                    <div class="ai-token-row">
+                        <input
+                            v-model="aiToken"
+                            type="password"
+                            :placeholder="providerForm.placeholder"
+                            autocomplete="off"
+                            aria-labelledby="ai-token-label" />
+                        <button
+                            class="btn"
+                            :disabled="!aiToken.trim() || connecting"
+                            @click="connectProvider()">
+                            <ThinkSpinner
+                                v-if="connecting"
+                                compact />
+                            <i-lucide-download
+                                v-else
+                                width="13"
+                                height="13" />
+                            {{ connecting ? 'Getting models…' : 'Get models' }}
+                        </button>
+                    </div>
                     <span
-                        v-if="filteredModelOptions.length === 0"
-                        class="ai-model-empty"
-                        >No models found</span
+                        v-if="connectResult"
+                        class="ai-test-result"
+                        :class="connectResult.ok ? 'ok' : 'err'"
+                        >{{ connectResult.message }}</span
                     >
                 </div>
-                <i-lucide-chevron-down
-                    class="ai-select-caret"
-                    width="14"
-                    height="14" />
-            </div>
-        </label>
-    </div>
-
-    <div
-        v-else-if="selectedProvider === 'openrouter'"
-        class="tools-section">
-        <strong class="tools-section-title">OpenRouter</strong>
-        <p class="tools-section-hint">
-            Use any model available on OpenRouter. Create an API key at
-            <a
-                href="https://openrouter.ai/keys"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="ai-link"
-                >openrouter.ai/keys</a
-            >.
-        </p>
-        <label class="ai-field">
-            <span>API key</span>
-            <div class="ai-token-row">
-                <input
-                    v-model="aiToken"
-                    type="password"
-                    placeholder="sk-or-v1-..."
-                    autocomplete="off" />
-                <button
-                    class="btn small"
-                    :disabled="!aiToken.trim() || connecting"
-                    @click="connectProvider()">
-                    <ThinkSpinner
-                        v-if="connecting"
-                        compact />
-                    <i-lucide-download
-                        v-else
-                        width="13"
-                        height="13" />
-                    {{ connecting ? 'Getting models…' : 'Get models' }}
-                </button>
-            </div>
-            <span
-                v-if="connectResult"
-                class="ai-test-result"
-                :class="connectResult.ok ? 'ok' : 'err'"
-                >{{ connectResult.message }}</span
-            >
-        </label>
-        <label class="ai-field">
-            <span>Model</span>
-            <p class="tools-section-hint ai-model-source">
-                {{ modelOptions.length }} models from the OpenRouter catalog — press Get models to refresh.
-            </p>
-            <div class="ai-model-picker">
-                <input
-                    ref="modelInput"
-                    :value="modelQuery"
-                    type="text"
-                    placeholder="Search models"
-                    autocomplete="off"
-                    @input="onModelInput"
-                    @focus="modelDropdownOpen = true"
-                    @blur="closeModelDropdown"
-                    @keydown.escape.stop="modelDropdownOpen = false" />
-                <div
-                    v-if="modelDropdownOpen"
-                    class="ai-model-options"
-                    :style="modelDropdownStyle">
-                    <button
-                        v-for="m in filteredModelOptions"
-                        :key="m.id"
-                        type="button"
-                        class="ai-model-option"
-                        @mousedown.prevent="selectModel(m)">
-                        <span class="ai-model-name"
-                            >{{ m.name
-                            }}<em
-                                v-if="m.free"
-                                class="ai-model-free"
-                                >Free</em
-                            ></span
+                <div class="settings-row">
+                    <div class="settings-row-text">
+                        <span
+                            id="ai-model-label"
+                            class="settings-row-label"
+                            >Model</span
                         >
-                        <small>{{ m.id }}</small>
-                    </button>
-                    <span
-                        v-if="filteredModelOptions.length === 0"
-                        class="ai-model-empty"
-                        >No models found</span
-                    >
+                        <span class="settings-row-hint"
+                            >{{ modelOptions.length }} models from the {{ providerForm.catalog }} catalog — Get models refreshes the list.</span
+                        >
+                    </div>
+                    <div class="ai-model-picker">
+                        <input
+                            ref="modelInput"
+                            :value="modelQuery"
+                            type="text"
+                            placeholder="Search models"
+                            autocomplete="off"
+                            aria-labelledby="ai-model-label"
+                            @input="onModelInput"
+                            @focus="modelDropdownOpen = true"
+                            @blur="closeModelDropdown"
+                            @keydown.escape.stop="modelDropdownOpen = false" />
+                        <div
+                            v-if="modelDropdownOpen"
+                            class="ai-model-options"
+                            :style="modelDropdownStyle">
+                            <button
+                                v-for="m in filteredModelOptions"
+                                :key="m.id"
+                                type="button"
+                                class="ai-model-option"
+                                @mousedown.prevent="selectModel(m)">
+                                <span class="ai-model-name"
+                                    >{{ m.name
+                                    }}<em
+                                        v-if="m.free"
+                                        class="ai-model-free"
+                                        >Free</em
+                                    ></span
+                                >
+                                <small>{{ m.id }}</small>
+                            </button>
+                            <span
+                                v-if="filteredModelOptions.length === 0"
+                                class="ai-model-empty"
+                                >No models found</span
+                            >
+                        </div>
+                        <i-lucide-chevron-down
+                            class="ai-select-caret"
+                            width="14"
+                            height="14" />
+                    </div>
                 </div>
-                <i-lucide-chevron-down
-                    class="ai-select-caret"
-                    width="14"
-                    height="14" />
-            </div>
-        </label>
-    </div>
-
-    <div
-        v-else
-        class="tools-section">
-        <strong class="tools-section-title">No AI</strong>
-        <p class="tools-section-hint">AI features are disabled. Select a provider above to enable commit-message generation.</p>
-    </div>
-    <div
-        v-if="selectedProvider !== 'none'"
-        class="tools-section">
-        <strong class="tools-section-title">
-            <i-lucide-sparkles
-                width="13"
-                height="13" />
-            Custom instructions
-        </strong>
-        <label class="ai-field">
-            <span>Extra rules for generated commit messages</span>
-            <textarea
-                v-model="commitInstructions"
-                rows="3"
-                maxlength="2000"
-                placeholder="e.g. Always include a scope like (api) or (ui). Use Thai for the description."
-                autocomplete="off" />
-        </label>
-        <p class="tools-section-hint">Appended to the built-in style rules on every generation.</p>
-    </div>
-    <div class="tools-section">
-        <strong class="tools-section-title">Commit message</strong>
-        <span
-            id="format-before-label"
-            class="setting-label"
-            >Format before generating</span
-        >
-        <div
-            class="setting-choice-row"
-            role="group"
-            aria-labelledby="format-before-label">
-            <button
-                type="button"
-                class="setting-chip"
-                :class="{ active: ui.formatBeforeGenerate }"
-                :aria-pressed="ui.formatBeforeGenerate"
-                @click="ui.formatBeforeGenerate = !ui.formatBeforeGenerate">
-                <i-lucide-check
-                    v-if="ui.formatBeforeGenerate"
-                    width="13"
-                    height="13" />
-                {{ ui.formatBeforeGenerate ? 'On' : 'Off' }}
-            </button>
+            </template>
         </div>
-        <p class="tools-section-hint">
-            When enabled, the repository's format command runs first if it has an
-            <code>.oxfmtrc.json</code>; otherwise the message is generated as-is. Formatting worktree files cannot affect a staged-only
-            message, so it applies to the Auto Commit modes and is skipped for Generate Only.
-        </p>
-    </div>
-    <div class="tools-actions">
+    </section>
+
+    <section class="settings-group">
+        <h3 class="settings-group-label">Commit message</h3>
+        <div class="settings-card">
+            <div
+                v-if="selectedProvider !== 'none'"
+                class="settings-row stack">
+                <div class="settings-row-text">
+                    <span
+                        id="ai-instructions-label"
+                        class="settings-row-label"
+                        >Custom instructions</span
+                    >
+                    <span class="settings-row-hint">Appended to the built-in style rules on every generation.</span>
+                </div>
+                <textarea
+                    v-model="commitInstructions"
+                    rows="3"
+                    maxlength="2000"
+                    placeholder="e.g. Always include a scope like (api) or (ui). Use Thai for the description."
+                    autocomplete="off"
+                    aria-labelledby="ai-instructions-label" />
+            </div>
+            <div class="settings-row">
+                <div class="settings-row-text">
+                    <span
+                        id="format-before-label"
+                        class="settings-row-label"
+                        >Format before generating</span
+                    >
+                    <span class="settings-row-hint">
+                        When enabled, the repository's format command runs first if it has an <code>.oxfmtrc.json</code>; otherwise the
+                        message is generated as-is. Formatting worktree files cannot affect a staged-only message, so it applies to the Auto
+                        Commit modes and is skipped for Generate Only.
+                    </span>
+                </div>
+                <AppSwitch
+                    v-model="ui.formatBeforeGenerate"
+                    labelled-by="format-before-label" />
+            </div>
+        </div>
+    </section>
+
+    <div class="settings-footer">
         <template v-if="selectedProvider !== 'none'">
             <button
-                class="btn success small"
+                class="btn success"
                 :disabled="!aiToken.trim() || !aiModel.trim() || aiTesting"
                 @click="testAi()">
                 <i-lucide-flask-conical
@@ -484,7 +399,7 @@
                 <ThinkSpinner
                     v-else
                     compact />
-                {{ aiTesting ? 'Testing…' : 'Test connect' }}
+                {{ aiTesting ? 'Testing…' : 'Test connection' }}
             </button>
             <span
                 v-if="aiTestResult?.ok"
@@ -492,9 +407,14 @@
                 >{{ aiTestResult.message }}</span
             >
         </template>
+        <span
+            v-else
+            class="settings-footer-note"
+            >AI features are disabled. Pick a provider to enable commit-message generation.</span
+        >
         <span class="spacer" />
         <button
-            class="btn primary small"
+            class="btn primary"
             :disabled="aiTesting"
             @click="saveAi()">
             <i-lucide-save

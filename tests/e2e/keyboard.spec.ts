@@ -226,19 +226,19 @@ test('terminal splitter resizes with arrows', async () => {
 
 test('settings tabs move with arrows, Home and End', async () => {
     await page.keyboard.press('Control+,')
-    const tabs = page.locator('.tools-tabs .graph-filter')
+    const tabs = page.locator('.settings-nav-item')
     await expect(tabs.first()).toBeVisible()
-    await page.locator('.tools-tabs .graph-filter.active').focus()
+    await page.locator('.settings-nav-item.active').focus()
 
     await page.keyboard.press('ArrowRight')
-    await expect(page.locator('.tools-tabs .graph-filter.active')).toContainText('Appearance')
+    await expect(page.locator('.settings-nav-item.active')).toContainText('Appearance')
     await expect(page.locator('#settings-panel')).toBeVisible()
     await expect(page.locator('#settings-panel')).toHaveAttribute('aria-labelledby', 'settings-tab-appearance')
 
     await page.keyboard.press('End')
-    await expect(page.locator('.tools-tabs .graph-filter.active')).toContainText('Shortcuts')
+    await expect(page.locator('.settings-nav-item.active')).toContainText('Shortcuts')
     await page.keyboard.press('Home')
-    await expect(page.locator('.tools-tabs .graph-filter.active')).toContainText('General')
+    await expect(page.locator('.settings-nav-item.active')).toContainText('General')
 
     await page.keyboard.press('Escape')
     await expect(page.locator('.tools-modal')).toHaveCount(0)

@@ -2,7 +2,6 @@
     import { errorMessage } from '@shared/errors'
     import { inject, onMounted, ref } from 'vue'
     import ILucideCheck from '~icons/lucide/check'
-    import ILucideGlobe2 from '~icons/lucide/globe2'
     import ILucidePlugZap from '~icons/lucide/plug-zap'
     import ILucidePlus from '~icons/lucide/plus'
 
@@ -79,74 +78,72 @@
 </script>
 
 <template>
-    <div class="tools-section">
-        <strong class="tools-section-title">
-            <i-lucide-globe2
-                width="13"
-                height="13" />
-            Remotes
-        </strong>
+    <section class="settings-group">
+        <h3 class="settings-group-label">Origin <span class="settings-group-note">· this repository</span></h3>
+        <div class="settings-card">
+            <div class="settings-row stack">
+                <div class="remote-list">
+                    <div
+                        v-if="loaded && hasOrigin"
+                        class="remote-row">
+                        <span class="remote-name">origin</span>
+                        <input
+                            v-model="originUrl"
+                            class="remote-url"
+                            placeholder="https://github.com/user/repo.git"
+                            @keydown.enter.prevent="save()" />
+                    </div>
+                    <span
+                        v-else-if="loaded"
+                        class="settings-row-hint"
+                        >origin is not configured yet</span
+                    >
+                </div>
 
-        <div class="remote-list">
-            <div
-                v-if="loaded && hasOrigin"
-                class="remote-row">
-                <strong>origin</strong>
-                <input
-                    v-model="originUrl"
-                    class="remote-url"
-                    placeholder="https://github.com/user/repo.git"
-                    @keydown.enter.prevent="save()" />
-            </div>
-            <div
-                v-else-if="loaded"
-                class="sidebar-empty">
-                origin is not configured yet
+                <form
+                    v-if="loaded && !hasOrigin"
+                    class="remote-add origin-add"
+                    @submit.prevent="addOrigin()">
+                    <input
+                        v-model="originUrl"
+                        placeholder="https://github.com/user/repo.git" />
+                    <button
+                        type="submit"
+                        class="btn primary">
+                        <i-lucide-plus
+                            width="13"
+                            height="13" />
+                        Add origin
+                    </button>
+                </form>
+
+                <div class="settings-row-actions">
+                    <button
+                        class="btn success"
+                        :disabled="!originUrl.trim() || testing"
+                        title="Check that this URL is reachable"
+                        @click="testUrl()">
+                        <ThinkSpinner
+                            v-if="testing"
+                            compact />
+                        <i-lucide-plug-zap
+                            v-else
+                            width="13"
+                            height="13" />
+                        {{ testing ? 'Testing…' : 'Test URL' }}
+                    </button>
+                    <span class="spacer" />
+                    <button
+                        class="btn primary"
+                        :disabled="saving || !hasOrigin || !originUrl.trim()"
+                        @click="save()">
+                        <i-lucide-check
+                            width="13"
+                            height="13" />
+                        Save
+                    </button>
+                </div>
             </div>
         </div>
-
-        <form
-            v-if="loaded && !hasOrigin"
-            class="remote-add origin-add"
-            @submit.prevent="addOrigin()">
-            <input
-                v-model="originUrl"
-                placeholder="https://github.com/user/repo.git" />
-            <button
-                type="submit"
-                class="btn primary small">
-                <i-lucide-plus
-                    width="13"
-                    height="13" />
-                Add origin
-            </button>
-        </form>
-
-        <div class="tools-actions">
-            <button
-                class="btn success small"
-                :disabled="!originUrl.trim() || testing"
-                title="Check that this URL is reachable"
-                @click="testUrl()">
-                <ThinkSpinner
-                    v-if="testing"
-                    compact />
-                <i-lucide-plug-zap
-                    v-else
-                    width="13"
-                    height="13" />
-                {{ testing ? 'Testing…' : 'Test URL' }}
-            </button>
-            <span class="spacer" />
-            <button
-                class="btn primary small"
-                :disabled="saving || !hasOrigin || !originUrl.trim()"
-                @click="save()">
-                <i-lucide-check
-                    width="13"
-                    height="13" />
-                Save
-            </button>
-        </div>
-    </div>
+    </section>
 </template>

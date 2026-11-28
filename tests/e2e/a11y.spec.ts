@@ -54,9 +54,9 @@ test('confirm dialog is modal, traps tab and keeps the settings modal open', asy
     await expect(settings).toHaveAttribute('role', 'dialog')
     await expect(settings).toHaveAttribute('aria-modal', 'true')
     await expect(settings).toHaveAttribute('aria-labelledby', 'tools-modal-title')
-    await page.locator('.tools-tabs .graph-filter', { hasText: 'Shortcuts' }).click()
+    await page.locator('.settings-nav-item', { hasText: 'Shortcuts' }).click()
 
-    const defaultBtn = page.getByRole('button', { name: 'Default', exact: true })
+    const defaultBtn = page.getByRole('button', { name: 'Reset shortcuts', exact: true })
     await defaultBtn.focus()
     await page.keyboard.press('Enter')
 
@@ -85,9 +85,9 @@ test('confirm dialog is modal, traps tab and keeps the settings modal open', asy
 
 test('enter on a confirm cancel button cancels instead of confirming', async () => {
     await page.keyboard.press('Control+,')
-    await page.locator('.tools-tabs .graph-filter', { hasText: 'Shortcuts' }).click()
+    await page.locator('.settings-nav-item', { hasText: 'Shortcuts' }).click()
 
-    const defaultBtn = page.getByRole('button', { name: 'Default', exact: true })
+    const defaultBtn = page.getByRole('button', { name: 'Reset shortcuts', exact: true })
     await defaultBtn.focus()
     await page.keyboard.press('Enter')
 
@@ -136,9 +136,9 @@ test('settings choice groups expose labels and pressed state', async () => {
 
 test('shortcuts dialog stacks over settings and closes only itself', async () => {
     await page.keyboard.press('Control+,')
-    await page.locator('.tools-tabs .graph-filter', { hasText: 'Shortcuts' }).click()
+    await page.locator('.settings-nav-item', { hasText: 'Shortcuts' }).click()
 
-    const shortcutsBtn = page.getByRole('button', { name: 'Keyboard shortcuts…' })
+    const shortcutsBtn = page.getByRole('button', { name: 'All shortcuts' })
     await shortcutsBtn.focus()
     await page.keyboard.press('Enter')
 

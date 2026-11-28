@@ -248,7 +248,8 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   closes it. Do not add per-menu document Escape listeners next to the composable.
 - **Tabs**: repo tabs (`TabBar.vue`), terminal tabs (`TerminalPanel.vue`) and Settings tabs
   (`ToolsModal.vue`) are `role="tablist"` / `role="tab"` with `aria-selected` and a roving
-  tabindex (active 0, the rest -1). Arrow Left/Right and Home/End move and activate the tab.
+  tabindex (active 0, the rest -1). Arrow Left/Right and Home/End move and activate the tab (the
+  Settings nav is vertical, so Up/Down move it too).
   Tab close buttons stay `tabindex="-1"` (Ctrl+W closes the active tab); Settings content is
   a `role="tabpanel"` tied to the active tab.
 - **List rows**: sidebar branches/tags, stashes, the Changes file list, Reflog and file
@@ -455,8 +456,8 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   install and must never open it. Notes come from the GitHub release body
   (`loadChangelog()` → `releases/tags/v<version>`, cached per version, failure leaves
   `notes` null and the modal says so — never an `ErrorDialog`). `changelogOpen` is the
-  single flag behind all three entry points: the auto-open, Settings → General →
-  Updates, and the native Window menu. Body text is rendered as plain text inside a
+  single flag behind all three entry points: the auto-open, the What's new link in the
+  Settings nav footer, and the native Window menu. Body text is rendered as plain text inside a
   `pre-wrap` block via `utils/changelog.ts` `stripMarkdown()` — never `v-html`, never add
   a markdown library. Its footer follows the app-standard action row (`.changelog-actions`:
   `border-top` separator, `align-items: center`, plain `btn` + `btn primary`) — do not go

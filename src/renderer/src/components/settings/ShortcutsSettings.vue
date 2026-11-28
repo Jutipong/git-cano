@@ -1,6 +1,7 @@
 <script setup lang="ts">
     import { inject, onBeforeUnmount, ref, watch } from 'vue'
     import ILucideKeyboard from '~icons/lucide/keyboard'
+    import ILucidePencil from '~icons/lucide/pencil'
     import ILucideRotateCcw from '~icons/lucide/rotate-ccw'
 
     import { useRepoStore } from '../../stores/repo'
@@ -34,14 +35,25 @@
         commandPalette: 'Command palette',
         terminal: 'Toggle / focus terminal',
     }
+    const PLATFORMS: { key: ShortcutPlatform; label: string }[] = [
+        { key: 'mac', label: 'macOS' },
+        { key: 'win', label: 'Windows' },
+    ]
     const recording = ref<{ id: CustomShortcutId; platform: ShortcutPlatform } | null>(null)
 
-    function startRecording(id: CustomShortcutId, platform: ShortcutPlatform) {
-        recording.value = { id, platform }
+    /** One keycap per '+'-separated key, like the shortcuts help sheet ("Ctrl+Shift+↓" → three caps). */
+    function keycaps(id: CustomShortcutId, platform: ShortcutPlatform): string[] {
+        const combo = ui.getShortcut(id, platform)
+        return (platform === 'mac' ? formatComboMac(combo) : formatCombo(combo)).split('+')
     }
 
-    function cancelRecording() {
-        recording.value = null
+    function isCustomized(id: CustomShortcutId, platform: ShortcutPlatform) {
+        return !!ui.shortcutOverrides[id]?.[platform]
+    }
+
+    /** Clicking the key starts recording; clicking it again while recording cancels. */
+    function toggleRecording(id: CustomShortcutId, platform: ShortcutPlatform) {
+        recording.value = isRecording(id, platform) ? null : { id, platform }
     }
 
     function isRecording(id: CustomShortcutId, platform: ShortcutPlatform) {
@@ -105,92 +117,89 @@
 </script>
 
 <template>
-    <div class="tools-section">
-        <strong class="tools-section-title">
+    <section class="settings-group">
+        <h3 class="settings-group-label">Keyboard shortcuts</h3>
+        <div class="settings-card">
+            <table class="settings-shortcut-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Action</th>
+                        <th
+                            v-for="platform in PLATFORMS"
+                            :key="platform.key"
+                            scope="col">
+                            {{ platform.label }}
+                        </th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr
+                        v-for="id in CUSTOM_SHORTCUT_IDS"
+                        :key="id">
+                        <th scope="row">{{ SHORTCUT_LABELS[id] }}</th>
+                        <td
+                            v-for="platform in PLATFORMS"
+                            :key="platform.key">
+                            <button
+                                type="button"
+                                class="settings-shortcut-key"
+                                :class="{ recording: isRecording(id, platform.key) }"
+                                :title="
+                                    isRecording(id, platform.key)
+                                        ? 'Press keys, Esc to cancel'
+                                        : `Change ${SHORTCUT_LABELS[id]} shortcut (${platform.label})`
+                                "
+                                @click="toggleRecording(id, platform.key)">
+                                <template v-if="isRecording(id, platform.key)">Press keys…</template>
+                                <template v-else>
+                                    <kbd
+                                        v-for="(cap, index) in keycaps(id, platform.key)"
+                                        :key="index"
+                                        >{{ cap }}</kbd
+                                    >
+                                    <span
+                                        v-if="isCustomized(id, platform.key)"
+                                        class="settings-shortcut-custom"
+                                        >custom</span
+                                    >
+                                    <i-lucide-pencil
+                                        class="settings-shortcut-edit"
+                                        width="12"
+                                        height="12"
+                                        aria-hidden="true" />
+                                </template>
+                            </button>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        <p class="settings-group-hint">
+            Duplicates are rejected per platform. Command palette also opens with double-Shift (fixed); fixed combos such as zoom, Ctrl+W and
+            the terminal tab keys are listed in the shortcuts sheet.
+        </p>
+    </section>
+
+    <div class="settings-footer">
+        <button
+            class="btn"
+            title="Show the keyboard shortcuts list (?)"
+            @click="openShortcuts()">
             <i-lucide-keyboard
                 width="13"
                 height="13" />
-            Keyboard shortcuts
-        </strong>
-        <div class="shortcut-list">
-            <div
-                class="shortcut-row shortcut-head-row"
-                aria-hidden="true">
-                <span />
-                <span class="shortcut-head">macOS</span>
-                <span />
-                <span class="shortcut-head">Windows</span>
-                <span />
-            </div>
-            <div
-                v-for="id in CUSTOM_SHORTCUT_IDS"
-                :key="id"
-                class="shortcut-row">
-                <span class="shortcut-name">{{ SHORTCUT_LABELS[id] }}</span>
-                <kbd
-                    class="shortcut-kbd"
-                    title="macOS (⌘ works as Ctrl)"
-                    >{{ formatComboMac(ui.getShortcut(id, 'mac')) }}</kbd
-                >
-                <button
-                    v-if="!isRecording(id, 'mac')"
-                    class="btn small"
-                    :title="`Change ${SHORTCUT_LABELS[id]} shortcut (macOS)`"
-                    @click="startRecording(id, 'mac')">
-                    Change…
-                </button>
-                <button
-                    v-else
-                    class="btn small shortcut-recording"
-                    title="Press keys, Esc to cancel"
-                    @click="cancelRecording()">
-                    Press keys…
-                </button>
-                <kbd class="shortcut-kbd">{{ formatCombo(ui.getShortcut(id, 'win')) }}</kbd>
-                <button
-                    v-if="!isRecording(id, 'win')"
-                    class="btn small"
-                    :title="`Change ${SHORTCUT_LABELS[id]} shortcut (Windows)`"
-                    @click="startRecording(id, 'win')">
-                    Change…
-                </button>
-                <button
-                    v-else
-                    class="btn small shortcut-recording"
-                    title="Press keys, Esc to cancel"
-                    @click="cancelRecording()">
-                    Press keys…
-                </button>
-            </div>
-        </div>
-        <span class="setting-hint">
-            Click Change… under macOS or Windows then press keys (must include Ctrl or Cmd). Esc cancels. Duplicates are rejected per
-            platform. Command palette also opens with double-Shift (fixed).
-        </span>
-        <div class="tools-actions">
-            <button
-                class="btn small"
-                title="Show the keyboard shortcuts list"
-                @click="openShortcuts()">
-                <i-lucide-keyboard
-                    width="13"
-                    height="13" />
-                Keyboard shortcuts…
-            </button>
-        </div>
-        <span class="setting-hint"> Press <kbd>?</kbd> anywhere to see the full list. </span>
-    </div>
-
-    <div class="tools-actions tools-reset-row">
+            All shortcuts
+            <kbd>?</kbd>
+        </button>
         <span class="spacer" />
         <button
-            class="btn danger small"
+            class="btn settings-reset-btn"
             title="Reset all custom shortcuts to defaults"
             @click="resetShortcutsToDefaults()">
             <i-lucide-rotate-ccw
                 width="13"
                 height="13" />
-            Default
+            Reset shortcuts
         </button>
     </div>
 </template>

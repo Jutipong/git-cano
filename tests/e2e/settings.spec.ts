@@ -11,10 +11,10 @@ let handle: AppHandle
 let page: Page
 
 const TABS: { key: string; title: string }[] = [
-    { key: 'general', title: 'Refresh' },
-    { key: 'appearance', title: 'Appearance' },
-    { key: 'auth', title: 'Active SSH key' },
-    { key: 'ai', title: 'AI Provider' },
+    { key: 'general', title: 'Updates' },
+    { key: 'appearance', title: 'Theme' },
+    { key: 'auth', title: 'Origin' },
+    { key: 'ai', title: 'Provider' },
     { key: 'terminal', title: 'Text' },
     { key: 'shortcuts', title: 'Keyboard shortcuts' },
 ]
@@ -36,7 +36,7 @@ for (const tab of TABS) {
 
         await page.locator(`#settings-tab-${tab.key}`).click()
         await expect(page.locator('#settings-panel')).toHaveAttribute('aria-labelledby', `settings-tab-${tab.key}`)
-        await expect(page.locator('#settings-panel .tools-section-title', { hasText: tab.title }).first()).toBeVisible()
+        await expect(page.locator('#settings-panel .settings-group-label', { hasText: tab.title }).first()).toBeVisible()
 
         await page.keyboard.press('Escape')
         await expect(page.locator('.tools-modal')).toHaveCount(0)
@@ -62,15 +62,15 @@ test('an unsaved AI token survives a trip to another tab', async () => {
 test('a visited Remotes or AI tab stays hidden on every other tab', async () => {
     await page.keyboard.press('Control+,')
     await page.locator('#settings-tab-auth').click()
-    const sshTitle = page.locator('#settings-panel .tools-section-title', { hasText: 'Active SSH key' })
+    const sshTitle = page.locator('#settings-panel .settings-row-label', { hasText: 'Active SSH key' })
     await expect(sshTitle).toBeVisible()
 
     await page.locator('#settings-tab-shortcuts').click()
-    await expect(page.locator('#settings-panel .tools-section-title', { hasText: 'Keyboard shortcuts' })).toBeVisible()
+    await expect(page.locator('#settings-panel .settings-group-label', { hasText: 'Keyboard shortcuts' })).toBeVisible()
     await expect(sshTitle).toBeHidden()
 
     await page.locator('#settings-tab-ai').click()
-    const aiTitle = page.locator('#settings-panel .tools-section-title', { hasText: 'AI Provider' })
+    const aiTitle = page.locator('#settings-panel .settings-group-label', { hasText: 'Provider' })
     await expect(aiTitle).toBeVisible()
     await expect(sshTitle).toBeHidden()
 

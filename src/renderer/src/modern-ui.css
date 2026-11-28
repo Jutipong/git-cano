@@ -331,7 +331,7 @@
         .tab-new,
         .open-in-btn,
         .workspace-btn,
-        .setting-chip,
+        .settings-font-chip,
         .repo-tab,
         .terminal-tab,
         .segmented-btn,
@@ -355,7 +355,7 @@
         .toolbar-icon-button:active:not(:disabled),
         .icon-btn:active:not(:disabled),
         .clone-dest-field:active,
-        .setting-chip.active,
+        .settings-font-chip.active,
         .repo-tab.active,
         .terminal-tab.active,
         .segmented-btn.active
@@ -405,7 +405,7 @@
 
 /* settings groupbox — etched groove on gray (Win95 group box), so child
    edit fields stay single-frame white sunken instead of nesting */
-:root[data-theme='win9x-opencode'] .tools-section {
+:root[data-theme='win9x-opencode'] .settings-card {
     background: var(--surface-1);
     border: 0;
     border-radius: 0;
@@ -566,7 +566,7 @@
         .tab-new,
         .open-in-btn,
         .workspace-btn,
-        .setting-chip,
+        .settings-font-chip,
         .repo-tab,
         .terminal-tab,
         .segmented-btn,
@@ -596,7 +596,7 @@
         .icon-btn:hover,
         .open-in-btn:hover,
         .workspace-btn:hover,
-        .setting-chip:hover,
+        .settings-font-chip:hover,
         .repo-tab:hover,
         .terminal-tab:hover,
         .segmented-btn:hover,
@@ -614,7 +614,7 @@
 
 /* toggled tools look pressed, not tinted */
 :root[data-theme='win9x-opencode']
-    :is(.icon-btn.active, .toolbar-icon-button.active, .tools-tabs .graph-filter.active, .segmented-btn.active, .setting-chip.active) {
+    :is(.icon-btn.active, .toolbar-icon-button.active, .settings-nav-item.active, .segmented-btn.active, .settings-font-chip.active) {
     color: #000000;
     background: var(--surface-1);
     border: 0;
@@ -626,7 +626,7 @@
         inset 2px 2px #808080;
 }
 
-:root[data-theme='win9x-opencode'] .tools-tabs .graph-filter.active {
+:root[data-theme='win9x-opencode'] .settings-nav-item.active {
     color: #000000;
 }
 
@@ -769,7 +769,7 @@
         .tab-new,
         .open-in-btn,
         .workspace-btn,
-        .setting-chip,
+        .settings-font-chip,
         .repo-tab,
         .terminal-tab,
         .segmented-btn,
@@ -793,7 +793,7 @@
         .toolbar-icon-button:active:not(:disabled),
         .icon-btn:active:not(:disabled),
         .clone-dest-field:active,
-        .setting-chip.active,
+        .settings-font-chip.active,
         .repo-tab.active,
         .terminal-tab.active,
         .segmented-btn.active
@@ -843,7 +843,7 @@
 
 /* settings groupbox — etched groove on navy (Win95 group box), so child
    edit fields stay single-frame sunken instead of nesting */
-:root[data-theme='win9x-dark'] .tools-section {
+:root[data-theme='win9x-dark'] .settings-card {
     background: var(--surface-1);
     border: 0;
     border-radius: 0;
@@ -998,7 +998,7 @@
         .tab-new,
         .open-in-btn,
         .workspace-btn,
-        .setting-chip,
+        .settings-font-chip,
         .repo-tab,
         .terminal-tab,
         .segmented-btn,
@@ -1028,7 +1028,7 @@
         .icon-btn:hover,
         .open-in-btn:hover,
         .workspace-btn:hover,
-        .setting-chip:hover,
+        .settings-font-chip:hover,
         .repo-tab:hover,
         .terminal-tab:hover,
         .segmented-btn:hover,
@@ -1046,7 +1046,7 @@
 
 /* toggled tools look pressed, not tinted */
 :root[data-theme='win9x-dark']
-    :is(.icon-btn.active, .toolbar-icon-button.active, .tools-tabs .graph-filter.active, .segmented-btn.active, .setting-chip.active) {
+    :is(.icon-btn.active, .toolbar-icon-button.active, .settings-nav-item.active, .segmented-btn.active, .settings-font-chip.active) {
     color: #e8eaf2;
     background: var(--surface-1);
     border: 0;
@@ -1058,7 +1058,7 @@
         inset 2px 2px #0a0b12;
 }
 
-:root[data-theme='win9x-dark'] .tools-tabs .graph-filter.active {
+:root[data-theme='win9x-dark'] .settings-nav-item.active {
     color: #e8eaf2;
 }
 
@@ -8390,136 +8390,556 @@ body {
     background: transparent;
 }
 
-/* ---------- Settings modal ---------- */
+/* ---------- Settings modal ----------
+   Left nav (vertical tablist) | right pane: title, scrolling groups of rows, and a sticky footer that
+   each tab renders as its last child (`.settings-footer`). */
 .tools-modal {
-    width: min(720px, 92vw);
-    max-height: 88vh;
+    position: relative;
+    display: grid;
+    grid-template-columns: 196px minmax(0, 1fr);
+    width: min(860px, 94vw);
+    height: min(620px, 88vh);
+    max-height: none;
 }
 
-.tools-modal .rebase-modal-header {
-    padding: 14px 18px;
-    border-bottom: none;
+/* First in the DOM (initial focus) but drawn in the pane's top-right corner. */
+.tools-modal .settings-close {
+    position: absolute;
+    top: var(--space-6);
+    right: var(--space-6);
+    z-index: 2;
 }
 
-.tools-modal-title {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 13px;
-}
-
-.tools-modal-title svg {
-    color: var(--teal);
-}
-
-/* Segmented pill tabs */
-.tools-tabs {
-    gap: 4px;
-    margin: 14px 18px 0;
-    padding: 3px;
+.settings-nav {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-height: 0;
+    padding: var(--space-5) var(--space-3);
     background: var(--surface-0);
-    border: 1px solid var(--line-soft);
-    border-radius: var(--radius-pill);
-    overflow: hidden;
+    border-right: 1px solid var(--line-soft);
 }
 
-.tools-tabs .graph-filter {
-    display: inline-flex;
-    flex: 1 1 0;
-    min-width: 0;
+.settings-nav-title {
+    display: flex;
     align-items: center;
-    justify-content: center;
-    gap: 5px;
-    padding: 6px 10px;
-    white-space: nowrap;
-    color: var(--text-muted);
-    font-size: 12px;
-    font-weight: 550;
-    background: transparent;
-    border: none;
-    border-radius: var(--radius-pill);
-    transition:
-        color 0.15s ease,
-        background 0.15s ease;
-}
-
-.tools-tabs .graph-filter:hover {
+    gap: var(--space-3);
+    padding: 2px var(--space-3) var(--space-5);
     color: var(--text);
-    background: transparent;
+    font-size: var(--font-lg);
+    font-weight: 600;
 }
 
-.tools-tabs .graph-filter.active {
+.settings-nav-title svg {
     color: var(--teal);
-    background: color-mix(in srgb, var(--teal) 13%, transparent);
 }
 
-/* Section cards */
+.settings-nav-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.settings-nav-item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    height: var(--control-h-lg);
+    padding: 0 var(--space-4);
+    color: var(--text-secondary);
+    font-size: var(--font-base);
+    text-align: left;
+    background: transparent;
+    border: 0;
+    border-radius: var(--radius-pill);
+    cursor: pointer;
+    transition:
+        color var(--duration-fast) ease,
+        background var(--duration-fast) ease;
+}
+
+.settings-nav-item:hover {
+    color: var(--text);
+    background: var(--surface-hover);
+}
+
+.settings-nav-item.active {
+    color: var(--text);
+    font-weight: 600;
+    background: var(--surface-selected);
+}
+
+.settings-nav-item.active svg {
+    color: var(--teal);
+}
+
+.settings-nav-badge {
+    width: 7px;
+    height: 7px;
+    margin-left: auto;
+    background: var(--green);
+    border-radius: 50%;
+}
+
+.settings-nav-foot {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    margin-top: auto;
+    padding: var(--space-3);
+    color: var(--text-muted);
+    font-size: var(--font-sm);
+}
+
+.settings-link {
+    padding: 0;
+    color: var(--teal);
+    font-size: var(--font-sm);
+    background: none;
+    border: 0;
+    cursor: pointer;
+}
+
+.settings-link:hover {
+    text-decoration: underline;
+}
+
+.settings-pane {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+}
+
+/* Right padding leaves room for the absolutely placed ✕. */
+.settings-pane-head {
+    padding: var(--space-6) 56px var(--space-5) var(--space-7);
+}
+
+.settings-pane-title {
+    margin: 0;
+    color: var(--text);
+    font-size: var(--font-2xl);
+    font-weight: 650;
+}
+
+.settings-pane-desc {
+    margin: 2px 0 0;
+    color: var(--text-muted);
+    font-size: var(--font-md);
+}
+
+/* The scroll container: groups stack with a 16px gap and the tab's footer is pushed to the bottom
+   (margin-top: auto) and stuck there (sticky) however long the tab is. */
 .tools-body {
-    gap: 12px;
-    padding: 14px 18px 16px;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: var(--space-6);
+    min-height: 0;
+    padding: 0 var(--space-7);
+    overflow-y: auto;
 }
 
-.tools-section {
-    gap: 7px;
-    padding: 13px 15px;
+/* Wrapper for tabs that stay mounted (v-show) — it fills the body so its footer still reaches the bottom. */
+.settings-tab-pane {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    gap: var(--space-6);
+}
+
+.settings-group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+.settings-group-label {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0 0 0 var(--space-1);
+    color: var(--text-muted);
+    font-size: var(--font-sm);
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.settings-group-note {
+    font-weight: 400;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+.settings-group-hint {
+    margin: var(--space-1) var(--space-1) 0;
+    color: var(--text-muted);
+    font-size: var(--font-sm);
+    line-height: 1.5;
+}
+
+.settings-card {
     background: color-mix(in srgb, var(--surface-2) 55%, transparent);
     border: 1px solid var(--line-soft);
     border-radius: var(--radius-card);
 }
 
-.tools-body .tools-section:first-child {
-    padding-top: 13px;
+.settings-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-6);
+    min-height: 52px;
+    padding: var(--space-5) var(--space-6);
+}
+
+.settings-card > * + .settings-row {
     border-top: 1px solid var(--line-soft);
 }
 
-.tools-section-title {
+.settings-row.stack {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-4);
+}
+
+.settings-row-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.settings-row-label {
     display: inline-flex;
     align-items: center;
-    gap: 7px;
+    gap: var(--space-2);
     color: var(--text);
-    font-size: 12px;
-    font-weight: 600;
-    letter-spacing: 0;
-    text-transform: none;
+    font-size: var(--font-base);
+    font-weight: 500;
 }
 
-.tools-section-title svg {
-    color: var(--teal);
-}
-
-.tools-section-hint {
-    margin-top: -2px;
+.settings-row-hint {
     color: var(--text-muted);
-    font-size: 11px;
-    line-height: 1.5;
+    font-size: var(--font-md);
+    line-height: 1.45;
 }
 
-/* Terminal font availability — dot on every preset chip plus the applied-font status line. */
+.settings-row-hint code {
+    font-family: var(--font-mono);
+    font-size: var(--font-sm);
+}
+
+.settings-mono {
+    font-family: var(--font-mono);
+    font-size: var(--font-sm);
+    overflow-wrap: anywhere;
+}
+
+.settings-row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+/* Option rows reuse the diff toolbar's segmented pill (green active segment). */
+.settings-segmented {
+    flex: none;
+}
+
+.settings-segmented .segmented-btn.labeled {
+    justify-content: center;
+    min-width: 36px;
+    padding: 0 var(--space-4);
+    font-size: var(--font-md);
+    white-space: nowrap;
+}
+
+.settings-segmented .segmented-btn.active {
+    font-weight: 600;
+}
+
+/* On/off switch (AppSwitch.vue) */
+.app-switch {
+    position: relative;
+    flex: none;
+    width: 36px;
+    height: 20px;
+    padding: 0;
+    background: var(--surface-hover);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-pill);
+    cursor: pointer;
+    transition:
+        background var(--duration) ease,
+        border-color var(--duration) ease;
+}
+
+.app-switch::after {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 14px;
+    height: 14px;
+    content: '';
+    background: var(--text-secondary);
+    border-radius: 50%;
+    transition:
+        transform var(--duration) ease,
+        background var(--duration) ease;
+}
+
+.app-switch.on {
+    background: var(--green);
+    border-color: var(--green);
+}
+
+.app-switch.on::after {
+    background: var(--canvas);
+    transform: translateX(16px);
+}
+
+.app-switch:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+/* Selectable cards: theme previews, AI providers, terminal panel width. */
+.settings-theme-card,
+.settings-choice-card,
+.settings-layout-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    color: var(--text-secondary);
+    text-align: left;
+    background: var(--surface-1);
+    border: 1px solid var(--line-soft);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    transition:
+        border-color var(--duration-fast) ease,
+        color var(--duration-fast) ease;
+}
+
+.settings-theme-card:hover,
+.settings-choice-card:hover,
+.settings-layout-card:hover {
+    color: var(--text);
+    border-color: var(--line);
+}
+
+.settings-theme-card.active,
+.settings-choice-card.active,
+.settings-layout-card.active {
+    color: var(--text);
+    border-color: var(--teal);
+    box-shadow: 0 0 0 1px var(--teal);
+}
+
+.settings-theme-grid,
+.settings-choice-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-4);
+    padding: var(--space-5) var(--space-6);
+}
+
+.settings-theme-card {
+    padding: var(--space-2);
+}
+
+/* Drawn from the previewed theme's own tokens via `data-theme-preview` (styles.css). */
+.settings-theme-preview {
+    display: grid;
+    grid-template-columns: 28% 1fr;
+    gap: 3px;
+    height: 60px;
+    padding: 4px;
+    background: var(--canvas);
+    border-radius: var(--radius-sm);
+}
+
+/* The hairline keeps the panes visible on themes whose surface equals the canvas (both Win9x). */
+.settings-theme-preview-side,
+.settings-theme-preview-main {
+    background: var(--surface-1);
+    border: 1px solid var(--line-soft);
+    border-radius: 3px;
+}
+
+.settings-theme-preview-main {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 6px;
+}
+
+.settings-theme-preview-accent,
+.settings-theme-preview-line {
+    height: 4px;
+    border-radius: 2px;
+}
+
+.settings-theme-preview-accent {
+    width: 40%;
+    background: var(--teal);
+}
+
+.settings-theme-preview-line {
+    width: 80%;
+    background: var(--line);
+}
+
+.settings-theme-preview-line.short {
+    width: 55%;
+}
+
+.settings-theme-name,
+.settings-choice-title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-weight: 500;
+}
+
+.settings-theme-name {
+    padding: 0 2px 2px;
+    font-size: var(--font-md);
+}
+
+.settings-theme-check,
+.settings-choice-check {
+    margin-left: auto;
+    color: var(--teal);
+    visibility: hidden;
+}
+
+.settings-theme-card.active .settings-theme-check,
+.settings-choice-card.active .settings-choice-check {
+    visibility: visible;
+}
+
+.settings-choice-card {
+    gap: 2px;
+    padding: var(--space-4) var(--space-5);
+}
+
+.settings-choice-title {
+    color: var(--text);
+    font-size: var(--font-base);
+    font-weight: 600;
+}
+
+.settings-choice-hint {
+    color: var(--text-muted);
+    font-size: var(--font-sm);
+}
+
+.settings-layout-pick {
+    display: flex;
+    flex: none;
+    gap: var(--space-3);
+}
+
+.settings-layout-card {
+    align-items: center;
+    width: 112px;
+    padding: var(--space-2);
+    font-size: var(--font-sm);
+}
+
+/* Window pictogram: three columns plus the terminal strip floating over the bottom. */
+.settings-layout-art {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1.6fr 1fr;
+    gap: 2px;
+    width: 100%;
+    height: 48px;
+    padding: 3px;
+    background: var(--surface-0);
+    border-radius: var(--radius-xs);
+}
+
+.settings-layout-art > span {
+    background: var(--surface-3);
+    border-radius: 2px;
+}
+
+.settings-layout-art > .settings-layout-terminal {
+    position: absolute;
+    right: calc(28% + 2px);
+    bottom: 3px;
+    left: 3px;
+    height: 15px;
+    background: color-mix(in srgb, var(--green) 70%, transparent);
+}
+
+.settings-layout-art.full > .settings-layout-terminal {
+    right: 3px;
+}
+
+/* Terminal → font family */
+.settings-font-groups {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-3);
+}
+
+.settings-font-group {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.settings-font-group-label {
+    margin-bottom: 2px;
+    color: var(--text-muted);
+    font-size: var(--font-sm);
+    font-weight: 600;
+}
+
+.settings-font-chip {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    height: var(--control-h-md);
+    padding: 0 var(--space-4);
+    overflow: hidden;
+    color: var(--text-secondary);
+    font-size: var(--font-md);
+    white-space: nowrap;
+    background: var(--surface-1);
+    border: 1px solid transparent;
+    border-radius: var(--radius-pill);
+    cursor: pointer;
+}
+
+.settings-font-chip:hover {
+    color: var(--text);
+    background: var(--surface-hover);
+}
+
+.settings-font-chip.active {
+    color: var(--green);
+    font-weight: 600;
+    background: color-mix(in srgb, var(--green) 14%, transparent);
+    border-color: color-mix(in srgb, var(--green) 45%, transparent);
+}
+
+/* Terminal font availability — dot on every preset chip plus the applied-font status. */
 .font-state-dot {
     flex: none;
     width: 6px;
     height: 6px;
     border-radius: 999px;
     background: var(--text-muted);
-}
-
-.preset-groups {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
-
-.preset-group {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-}
-
-.preset-group-label {
-    color: var(--text-muted);
-    font-size: 11px;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
 }
 
 .font-state-dot.installed {
@@ -8530,50 +8950,237 @@ body {
     background: var(--red);
 }
 
-.tools-section-hint.font-state-line {
-    display: flex;
+.settings-font-state {
+    display: inline-flex;
+    flex: none;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-2);
+    color: var(--green);
+    font-size: var(--font-md);
 }
 
-.tools-section-hint.font-state-line.missing {
+.settings-font-state.missing {
     color: var(--red);
 }
 
-.setting-label {
-    margin-top: 14px;
+.settings-terminal-preview {
+    padding: var(--space-4) var(--space-5);
+    overflow: hidden;
     color: var(--text-secondary);
-    font-size: 12px;
-    font-weight: 550;
+    line-height: 1.35;
+    white-space: nowrap;
+    background: var(--canvas);
+    border: 1px solid var(--line-soft);
+    border-radius: var(--radius-md);
 }
 
-.tools-section .setting-label:first-of-type {
-    margin-top: 3px;
+.settings-terminal-preview-prompt {
+    color: var(--green);
 }
 
-.setting-choice-row {
-    gap: 7px;
+.settings-terminal-preview-branch {
+    color: var(--teal);
 }
 
-/* theme picker: dark row on top, light row below */
-.theme-rows {
+.settings-terminal-preview-modified {
+    color: var(--orange);
+}
+
+/* Shortcuts table: click a key to record a new combo. */
+.settings-shortcut-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.settings-shortcut-table :is(th, td) {
+    padding: 5px var(--space-6);
+    text-align: left;
+}
+
+.settings-shortcut-table thead th {
+    padding-top: var(--space-4);
+    padding-bottom: var(--space-3);
+    color: var(--text-muted);
+    font-size: var(--font-sm);
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.settings-shortcut-table tbody tr {
+    border-top: 1px solid var(--line-soft);
+}
+
+.settings-shortcut-table tbody th {
+    color: var(--text);
+    font-size: var(--font-base);
+    font-weight: 500;
+}
+
+.settings-shortcut-key {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    min-width: 150px;
+    height: var(--control-h-md);
+    padding: 0 var(--space-3);
+    color: var(--text);
+    font-size: var(--font-md);
+    background: transparent;
+    border: 1px dashed transparent;
+    border-radius: var(--radius-pill);
+    cursor: pointer;
+}
+
+.settings-shortcut-key:hover {
+    background: var(--surface-1);
+    border-color: var(--line);
+}
+
+.settings-shortcut-key.recording {
+    color: var(--orange);
+    background: color-mix(in srgb, var(--orange) 12%, transparent);
+    border: 1px solid var(--orange);
+}
+
+.settings-shortcut-custom {
+    margin-left: var(--space-2);
+    padding: 0 5px;
+    color: var(--orange);
+    font-size: var(--font-xs);
+    border: 1px solid color-mix(in srgb, var(--orange) 45%, transparent);
+    border-radius: var(--radius-pill);
+}
+
+.settings-shortcut-edit {
+    margin-left: auto;
+    color: var(--text-muted);
+    opacity: 0;
+}
+
+.settings-shortcut-key:hover .settings-shortcut-edit {
+    opacity: 1;
+}
+
+/* Collapsible section toggle (Remotes → Generate a new key) */
+.settings-disclosure {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: 0;
+    color: var(--teal);
+    font-size: var(--font-md);
+    background: none;
+    border: 0;
+    cursor: pointer;
+}
+
+.settings-disclosure svg {
+    transform: rotate(-90deg);
+    transition: transform var(--duration) ease;
+}
+
+.settings-disclosure.open svg {
+    transform: none;
+}
+
+.settings-form-grid {
+    display: grid;
+    grid-template-columns: 130px minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-3) var(--space-5);
+}
+
+.settings-form-grid > label {
+    color: var(--text-secondary);
+    font-size: var(--font-md);
+}
+
+.settings-form-field {
     display: flex;
     flex-direction: column;
-    gap: 7px;
+    gap: var(--space-1);
 }
 
-.setting-chip {
-    min-height: var(--control-h-md);
-    padding: 0 14px;
+/* Remotes → origin */
+.remote-list {
+    display: flex;
+    flex-direction: column;
+}
+
+.remote-name {
+    flex: none;
+    padding: 2px var(--space-3);
+    color: var(--teal);
+    font-family: var(--font-mono);
+    font-size: var(--font-md);
+    font-weight: 600;
+    background: color-mix(in srgb, var(--teal) 14%, transparent);
+    border-radius: var(--radius-pill);
+}
+
+.settings-row .ssh-key-wrap {
+    flex: none;
+    width: 260px;
+}
+
+.settings-row .ai-model-picker {
+    flex: none;
+    width: 280px;
+}
+
+.settings-row .github-account {
+    flex: 1;
+    min-width: 0;
+}
+
+.tools-body textarea {
+    width: 100%;
+    min-height: 72px;
+    padding: var(--space-4) var(--space-5);
+    color: var(--text);
+    font: inherit;
+    font-size: var(--font-md);
+    background: var(--surface-0);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    resize: vertical;
+}
+
+/* Sticky footer each tab renders last — Reset / Save never scroll away. */
+.settings-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 52px;
+    margin: auto calc(-1 * var(--space-7)) 0;
+    padding: var(--space-4) var(--space-7);
     background: var(--surface-1);
+    border-top: 1px solid var(--line-soft);
 }
 
-.setting-chip:hover {
-    background: var(--surface-hover);
+.settings-footer-note {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--text-muted);
+    font-size: var(--font-md);
 }
 
-.setting-chip.active {
-    background: color-mix(in srgb, var(--green) 14%, transparent);
+/* Reset / sign-out stay quiet until targeted, then turn red. */
+.btn.settings-reset-btn {
+    color: var(--text-muted);
+    background: transparent;
+    border-color: transparent;
+}
+
+.btn.settings-reset-btn:hover {
+    color: var(--red);
+    background: color-mix(in srgb, var(--red) 12%, transparent);
+    border-color: color-mix(in srgb, var(--red) 35%, transparent);
 }
 
 /* settings fields speak the same pill language as the create-form inputs */
@@ -8583,21 +9190,10 @@ body {
     border-radius: var(--radius-pill);
 }
 
-.setting-toggle {
-    gap: 8px;
-    color: var(--text-secondary);
-    font-size: 12px;
-    line-height: 1.4;
-}
-
 /* Authentication tab */
 .auth-gen-error {
     color: var(--red);
     font-size: 12px;
-}
-
-.ssh-key-actions {
-    justify-content: flex-end;
 }
 
 /* Real GitHub avatar on graph commit nodes (matches the signed-in user) */
@@ -8719,25 +9315,7 @@ body {
     max-height: 240px;
 }
 
-.tools-reset-row {
-    padding: 0 2px;
-    border-top: none;
-}
-
 /* AI tab */
-.tools-body .ai-field {
-    gap: 6px;
-    color: var(--text-secondary);
-    font-size: 12px;
-    font-weight: 550;
-}
-
-.tools-body .ai-field input,
-.tools-body .ai-field select {
-    padding: 8px 10px;
-    font-weight: 400;
-}
-
 .tools-body .ai-token-row .btn {
     min-width: 78px;
 }
@@ -8812,14 +9390,10 @@ body {
     font-weight: 400;
 }
 
-.tools-actions {
-    margin-top: 2px;
-}
-
 /* Update download progress (Settings → General → Updates) */
 .update-progress {
     height: 6px;
-    margin-top: 8px;
+    margin: 0 var(--space-6) var(--space-5);
     overflow: hidden;
     background: color-mix(in srgb, var(--teal) 18%, transparent);
     border-radius: var(--radius-pill);
@@ -8830,55 +9404,6 @@ body {
     background: var(--teal);
     border-radius: var(--radius-pill);
     transition: width 0.3s ease;
-}
-
-/* Customizable shortcuts (Settings → Shortcuts) — two-column (macOS / Windows) like the help modal */
-.shortcut-list {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-}
-
-.shortcut-row {
-    display: grid;
-    grid-template-columns: 118px 1fr auto 1fr auto;
-    align-items: center;
-    gap: 4px 10px;
-    padding: 3px 6px;
-    margin: 0 -6px;
-    border-radius: var(--radius-md);
-}
-
-.shortcut-row:not(.shortcut-head-row):hover {
-    background: color-mix(in srgb, var(--text-muted) 8%, transparent);
-}
-
-.shortcut-head-row {
-    padding-bottom: 2px;
-}
-
-.shortcut-head {
-    color: var(--text-muted);
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    text-align: center;
-    opacity: 0.85;
-}
-
-.shortcut-name {
-    color: var(--text-secondary);
-    font-size: 12px;
-    font-weight: 550;
-}
-
-.shortcut-kbd {
-    justify-self: center;
-}
-
-.shortcut-recording {
-    border-style: dashed;
 }
 
 /* ---- ConflictView (ours | theirs + live Output, conflict navigator on the right) ----
@@ -9866,13 +10391,14 @@ body {
     white-space: nowrap;
 }
 
-/* Settings → Shortcuts keycaps (unchanged from the help modal's old shared rule). */
+/* Settings keycaps — one compact cap per key inside the shortcut buttons and the footer's "?". */
 .tools-body kbd {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 28px;
-    padding: 4px 11px;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
     color: var(--text);
     background: linear-gradient(
         180deg,
@@ -9881,12 +10407,11 @@ body {
     );
     border: 1px solid var(--line);
     border-bottom-width: 2px;
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-xs);
     box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
-    font-family: var(--font-mono);
-    font-size: 11.5px;
+    font-family: var(--font-ui);
+    font-size: var(--font-sm);
     font-weight: 600;
-    letter-spacing: 0.02em;
     white-space: nowrap;
 }
 

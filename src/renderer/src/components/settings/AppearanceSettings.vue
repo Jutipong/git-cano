@@ -1,7 +1,7 @@
 <script setup lang="ts">
-    import { computed, inject } from 'vue'
+    import { inject } from 'vue'
+    import ILucideCheck from '~icons/lucide/check'
     import Moon from '~icons/lucide/moon'
-    import ILucidePalette from '~icons/lucide/palette'
     import ILucideRotateCcw from '~icons/lucide/rotate-ccw'
     import Sun from '~icons/lucide/sun'
 
@@ -13,12 +13,11 @@
     const notify = inject<(m: string, t?: ToastKind) => void>('notify', () => {})
     const ui = useUiStore()
 
-    /** Appearance → Font size chips (px labels). */
+    /** Appearance → Font size segments (px labels). */
     const FONT_OPTIONS = FONT_SIZE_OPTIONS.map(value => ({ value, label: `${value}px` }))
     const themeIcon = (option: ThemeOption) => (option.icon === 'sun' ? Sun : Moon)
-    const darkThemeOptions = computed(() => ui.themeOptions.filter(option => option.kind === 'dark' && !option.value.startsWith('win9x')))
-    const lightThemeOptions = computed(() => ui.themeOptions.filter(option => option.kind === 'light' && !option.value.startsWith('win9x')))
-    const win9xThemeOptions = computed(() => ui.themeOptions.filter(option => option.value.startsWith('win9x')))
+    /** Dark themes fill the top row of the grid, light themes the bottom one. */
+    const themeCards = [...ui.themeOptions.filter(option => option.kind === 'dark'), ...ui.themeOptions.filter(option => option.kind === 'light')]
 
     async function resetAppearance() {
         const ok = await confirmDialog({
@@ -36,103 +35,101 @@
 </script>
 
 <template>
-    <div class="tools-section">
-        <strong class="tools-section-title">
-            <i-lucide-palette
+    <section class="settings-group">
+        <h3
+            id="theme-label"
+            class="settings-group-label">
+            Theme
+        </h3>
+        <div class="settings-card">
+            <div
+                class="settings-theme-grid"
+                role="group"
+                aria-labelledby="theme-label">
+                <button
+                    v-for="option in themeCards"
+                    :key="option.value"
+                    type="button"
+                    class="settings-theme-card"
+                    :class="{ active: ui.theme === option.value }"
+                    :aria-pressed="ui.theme === option.value"
+                    :title="option.description"
+                    @click="ui.setTheme(option.value)">
+                    <!-- data-theme-preview pulls that theme's own tokens (styles.css), so the swatch needs no colours of its own. -->
+                    <span
+                        class="settings-theme-preview"
+                        :data-theme-preview="option.value"
+                        aria-hidden="true">
+                        <span class="settings-theme-preview-side" />
+                        <span class="settings-theme-preview-main">
+                            <span class="settings-theme-preview-accent" />
+                            <span class="settings-theme-preview-line" />
+                            <span class="settings-theme-preview-line short" />
+                        </span>
+                    </span>
+                    <span class="settings-theme-name">
+                        <component
+                            :is="themeIcon(option)"
+                            width="13"
+                            height="13" />
+                        {{ option.label }}
+                        <i-lucide-check
+                            class="settings-theme-check"
+                            width="13"
+                            height="13" />
+                    </span>
+                </button>
+            </div>
+        </div>
+    </section>
+
+    <section class="settings-group">
+        <h3 class="settings-group-label">Text</h3>
+        <div class="settings-card">
+            <div class="settings-row">
+                <div class="settings-row-text">
+                    <span
+                        id="appearance-font-size-label"
+                        class="settings-row-label"
+                        >Font size</span
+                    >
+                    <span class="settings-row-hint">Interface text. Zoom stays on Ctrl + − 0 and Ctrl+wheel.</span>
+                </div>
+                <div
+                    class="segmented settings-segmented"
+                    role="group"
+                    aria-labelledby="appearance-font-size-label">
+                    <button
+                        v-for="option in FONT_OPTIONS"
+                        :key="option.value"
+                        type="button"
+                        class="segmented-btn labeled"
+                        :class="{ active: ui.fontSize === option.value }"
+                        :aria-pressed="ui.fontSize === option.value"
+                        @click="ui.fontSize = option.value">
+                        {{ option.label }}
+                    </button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <div class="settings-footer">
+        <span class="settings-footer-note">
+            <i-lucide-check
                 width="13"
                 height="13" />
-            Appearance
-        </strong>
-        <span
-            id="theme-label"
-            class="setting-label"
-            >Theme</span
-        >
-        <div
-            class="theme-rows"
-            role="group"
-            aria-labelledby="theme-label">
-            <div class="setting-choice-row">
-                <button
-                    v-for="option in darkThemeOptions"
-                    :key="option.value"
-                    type="button"
-                    class="setting-chip"
-                    :class="{ active: ui.theme === option.value }"
-                    :aria-pressed="ui.theme === option.value"
-                    @click="ui.setTheme(option.value)">
-                    <component
-                        :is="themeIcon(option)"
-                        width="13"
-                        height="13" />
-                    {{ option.label }}
-                </button>
-            </div>
-            <div class="setting-choice-row">
-                <button
-                    v-for="option in lightThemeOptions"
-                    :key="option.value"
-                    type="button"
-                    class="setting-chip"
-                    :class="{ active: ui.theme === option.value }"
-                    :aria-pressed="ui.theme === option.value"
-                    @click="ui.setTheme(option.value)">
-                    <component
-                        :is="themeIcon(option)"
-                        width="13"
-                        height="13" />
-                    {{ option.label }}
-                </button>
-            </div>
-            <div class="setting-choice-row">
-                <button
-                    v-for="option in win9xThemeOptions"
-                    :key="option.value"
-                    type="button"
-                    class="setting-chip"
-                    :class="{ active: ui.theme === option.value }"
-                    :aria-pressed="ui.theme === option.value"
-                    @click="ui.setTheme(option.value)">
-                    <component
-                        :is="themeIcon(option)"
-                        width="13"
-                        height="13" />
-                    {{ option.label }}
-                </button>
-            </div>
-        </div>
-        <span
-            id="appearance-font-size-label"
-            class="setting-label"
-            >Font size</span
-        >
-        <div
-            class="setting-choice-row"
-            role="group"
-            aria-labelledby="appearance-font-size-label">
-            <button
-                v-for="option in FONT_OPTIONS"
-                :key="option.value"
-                type="button"
-                class="setting-chip"
-                :class="{ active: ui.fontSize === option.value }"
-                :aria-pressed="ui.fontSize === option.value"
-                @click="ui.fontSize = option.value">
-                {{ option.label }}
-            </button>
-        </div>
-    </div>
-
-    <div class="tools-actions tools-reset-row">
+            Changes apply instantly
+        </span>
         <span class="spacer" />
         <button
-            class="btn danger small"
+            class="btn settings-reset-btn"
             title="Restore appearance settings to defaults"
             @click="resetAppearance()">
             <i-lucide-rotate-ccw
                 width="13"
                 height="13" />
-            Reset to defaults
+            Reset appearance
         </button>
     </div>
 </template>

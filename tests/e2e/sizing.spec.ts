@@ -70,14 +70,14 @@ test('create-branch prompt input and buttons are md', async () => {
     await expect(page.locator('.confirm-dialog')).toHaveCount(0)
 })
 
-test('settings fields are lg, chips md and dense buttons sm', async () => {
+test('settings fields are lg, segments sm and buttons md', async () => {
     await page.keyboard.press('Control+,')
     await expect(page.locator('.tools-modal')).toBeVisible()
-    expect(await height(page.locator('.tools-modal .setting-chip').first())).toBe(28)
+    expect(await height(page.locator('.tools-modal .settings-segmented .segmented-btn').first())).toBe(24)
     await page.locator('#settings-tab-terminal').click()
     expect(await height(page.locator('.tools-body input[type="text"]').first())).toBe(32)
     await page.locator('#settings-tab-shortcuts').click()
-    expect(await height(page.locator('.tools-modal .btn.small').first())).toBe(24)
+    expect(await height(page.locator('.tools-modal .settings-footer .btn').first())).toBe(28)
     await page.keyboard.press('Escape')
     await expect(page.locator('.tools-modal')).toHaveCount(0)
 })

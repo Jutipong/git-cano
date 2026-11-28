@@ -1,19 +1,17 @@
 <script setup lang="ts">
     import { errorMessage } from '@shared/errors'
     import { computed, inject, onMounted, ref } from 'vue'
-    import ILucideBell from '~icons/lucide/bell'
+    import ILucideCheck from '~icons/lucide/check'
     import ILucideDownload from '~icons/lucide/download'
     import ILucideExternalLink from '~icons/lucide/external-link'
     import ILucideRefreshCw from '~icons/lucide/refresh-cw'
     import ILucideRotateCcw from '~icons/lucide/rotate-ccw'
-    import ILucideSparkles from '~icons/lucide/sparkles'
-    import ILucideZap from '~icons/lucide/zap'
 
     import { REFRESH_INTERVAL_OPTIONS, TOAST_DURATION_OPTIONS, UPDATE_CHECK_HOURS_OPTIONS, useUiStore } from '../../stores/ui'
     import { useUpdaterStore } from '../../stores/updater'
     import { confirmDialog } from '../../utils/confirm'
     import { isWindows } from '../../utils/shortcuts'
-    import AppCheckbox from '../AppCheckbox.vue'
+    import AppSwitch from '../AppSwitch.vue'
     import ThinkSpinner from '../ThinkSpinner.vue'
 
     import type { ToastKind } from '../../stores/uiTransient'
@@ -67,7 +65,7 @@
     function openReleaseManual() {
         void updater.openRelease(notify)
     }
-    const REFRESH_OPTIONS = REFRESH_INTERVAL_OPTIONS.map(value => ({ value, label: `${value} min` }))
+    const REFRESH_OPTIONS = REFRESH_INTERVAL_OPTIONS.map(value => ({ value, label: `${value}m` }))
     const UPDATE_OPTIONS = UPDATE_CHECK_HOURS_OPTIONS.map(value => ({ value, label: value === 0 ? 'Off' : `${value}h` }))
     const TOAST_OPTIONS = TOAST_DURATION_OPTIONS.map(value => ({ value, label: `${value}s` }))
     async function resetGeneral() {
@@ -86,198 +84,205 @@
 </script>
 
 <template>
-    <div class="tools-section">
-        <strong class="tools-section-title">
-            <i-lucide-refresh-cw
-                width="13"
-                height="13" />
-            Refresh
-        </strong>
-        <span
-            id="refresh-interval-label"
-            class="setting-label"
-            >Auto-refresh interval</span
-        >
-        <div
-            class="setting-choice-row"
-            role="group"
-            aria-labelledby="refresh-interval-label">
-            <button
-                v-for="option in REFRESH_OPTIONS"
-                :key="option.value"
-                type="button"
-                class="setting-chip"
-                :class="{ active: ui.refreshInterval === option.value }"
-                :aria-pressed="ui.refreshInterval === option.value"
-                @click="ui.refreshInterval = option.value">
-                {{ option.label }}
-            </button>
-        </div>
-    </div>
-
-    <div class="tools-section">
-        <strong class="tools-section-title">
-            <i-lucide-download
-                width="13"
-                height="13" />
-            Updates
-        </strong>
-        <span
-            id="update-check-label"
-            class="setting-label"
-            >Check for updates every</span
-        >
-        <div
-            class="setting-choice-row"
-            role="group"
-            aria-labelledby="update-check-label">
-            <button
-                v-for="option in UPDATE_OPTIONS"
-                :key="option.value"
-                type="button"
-                class="setting-chip"
-                :class="{ active: ui.updateCheckHours === option.value }"
-                :aria-pressed="ui.updateCheckHours === option.value"
-                @click="ui.updateCheckHours = option.value">
-                {{ option.label }}
-            </button>
-        </div>
-        <div class="tools-actions">
-            <button
-                class="btn small"
-                title="Show the release notes of the installed version"
-                @click="updater.changelogOpen = true">
-                <i-lucide-sparkles
-                    width="13"
-                    height="13" />
-                What's new
-            </button>
-            <button
-                class="btn small"
-                :disabled="updateChecking"
-                title="Check GitHub Releases for a newer version now"
-                @click="checkForUpdateManual()">
-                <i-lucide-refresh-cw
-                    v-if="!updateChecking"
-                    width="13"
-                    height="13" />
-                <ThinkSpinner
-                    v-else
-                    compact />
-                {{ updateChecking ? 'Checking…' : 'Check now' }}
-            </button>
-            <button
-                v-if="updater.status === 'available' && updater.canAuto !== false"
-                class="btn small"
-                title="Download the update in the background"
-                @click="downloadUpdateManual()">
-                <i-lucide-download
-                    width="13"
-                    height="13" />
-                Download
-            </button>
-            <button
-                v-if="updater.status === 'available' && updater.canAuto === false"
-                class="btn small"
-                title="Open the release page to download manually"
-                @click="openReleaseManual()">
-                <i-lucide-external-link
-                    width="13"
-                    height="13" />
-                Download
-            </button>
-            <button
-                v-if="updater.status === 'downloaded'"
-                class="btn small"
-                title="Restart the app to install the downloaded update"
-                @click="installUpdateManual()">
-                <i-lucide-refresh-cw
-                    width="13"
-                    height="13" />
-                Restart to install
-            </button>
-            <span
-                v-if="updateStatus"
-                class="setting-hint"
-                >{{ updateStatus }}</span
-            >
-        </div>
-        <div
-            v-if="updater.status === 'downloading'"
-            class="update-progress"
-            role="progressbar"
-            :aria-valuenow="updater.progress"
-            aria-valuemin="0"
-            aria-valuemax="100">
+    <section class="settings-group">
+        <h3 class="settings-group-label">Updates</h3>
+        <div class="settings-card">
+            <div class="settings-row">
+                <div class="settings-row-text">
+                    <span class="settings-row-label">{{ updateStatus ?? 'Check GitHub Releases for a newer version' }}</span>
+                    <span class="settings-row-hint"
+                        >The installed Windows app downloads and installs here; macOS downloads manually.</span
+                    >
+                </div>
+                <div class="settings-row-actions">
+                    <button
+                        class="btn"
+                        :disabled="updateChecking"
+                        title="Check GitHub Releases for a newer version now"
+                        @click="checkForUpdateManual()">
+                        <i-lucide-refresh-cw
+                            v-if="!updateChecking"
+                            width="13"
+                            height="13" />
+                        <ThinkSpinner
+                            v-else
+                            compact />
+                        {{ updateChecking ? 'Checking…' : 'Check now' }}
+                    </button>
+                    <button
+                        v-if="updater.status === 'available' && updater.canAuto !== false"
+                        class="btn primary"
+                        title="Download the update in the background"
+                        @click="downloadUpdateManual()">
+                        <i-lucide-download
+                            width="13"
+                            height="13" />
+                        Download
+                    </button>
+                    <button
+                        v-if="updater.status === 'available' && updater.canAuto === false"
+                        class="btn primary"
+                        title="Open the release page to download manually"
+                        @click="openReleaseManual()">
+                        <i-lucide-external-link
+                            width="13"
+                            height="13" />
+                        Download
+                    </button>
+                    <button
+                        v-if="updater.status === 'downloaded'"
+                        class="btn primary"
+                        title="Restart the app to install the downloaded update"
+                        @click="installUpdateManual()">
+                        <i-lucide-refresh-cw
+                            width="13"
+                            height="13" />
+                        Restart to install
+                    </button>
+                </div>
+            </div>
             <div
-                class="update-progress-bar"
-                :style="{ width: `${updater.progress}%` }" />
+                v-if="updater.status === 'downloading'"
+                class="update-progress"
+                role="progressbar"
+                :aria-valuenow="updater.progress"
+                aria-valuemin="0"
+                aria-valuemax="100">
+                <div
+                    class="update-progress-bar"
+                    :style="{ width: `${updater.progress}%` }" />
+            </div>
+            <div class="settings-row">
+                <div class="settings-row-text">
+                    <span
+                        id="update-check-label"
+                        class="settings-row-label"
+                        >Check for updates every</span
+                    >
+                    <span class="settings-row-hint">Off = manual check only.</span>
+                </div>
+                <div
+                    class="segmented settings-segmented"
+                    role="group"
+                    aria-labelledby="update-check-label">
+                    <button
+                        v-for="option in UPDATE_OPTIONS"
+                        :key="option.value"
+                        type="button"
+                        class="segmented-btn labeled"
+                        :class="{ active: ui.updateCheckHours === option.value }"
+                        :aria-pressed="ui.updateCheckHours === option.value"
+                        @click="ui.updateCheckHours = option.value">
+                        {{ option.label }}
+                    </button>
+                </div>
+            </div>
         </div>
-        <span class="setting-hint">
-            Off = manual check only. The installed Windows app downloads and installs here; macOS downloads manually.
-        </span>
-    </div>
+    </section>
 
-    <div class="tools-section">
-        <strong class="tools-section-title">
-            <i-lucide-bell
-                width="13"
-                height="13" />
-            Notifications
-        </strong>
-        <span
-            id="toast-duration-label"
-            class="setting-label"
-            >Toast auto-dismiss after</span
-        >
-        <div
-            class="setting-choice-row"
-            role="group"
-            aria-labelledby="toast-duration-label">
-            <button
-                v-for="option in TOAST_OPTIONS"
-                :key="option.value"
-                type="button"
-                class="setting-chip"
-                :class="{ active: ui.toastDurationSec === option.value }"
-                :aria-pressed="ui.toastDurationSec === option.value"
-                @click="ui.toastDurationSec = option.value">
-                {{ option.label }}
-            </button>
+    <section class="settings-group">
+        <h3 class="settings-group-label">Refresh</h3>
+        <div class="settings-card">
+            <div class="settings-row">
+                <div class="settings-row-text">
+                    <span
+                        id="refresh-interval-label"
+                        class="settings-row-label"
+                        >Auto-refresh interval</span
+                    >
+                </div>
+                <div
+                    class="segmented settings-segmented"
+                    role="group"
+                    aria-labelledby="refresh-interval-label">
+                    <button
+                        v-for="option in REFRESH_OPTIONS"
+                        :key="option.value"
+                        type="button"
+                        class="segmented-btn labeled"
+                        :class="{ active: ui.refreshInterval === option.value }"
+                        :aria-pressed="ui.refreshInterval === option.value"
+                        :title="`${option.value} min`"
+                        @click="ui.refreshInterval = option.value">
+                        {{ option.label }}
+                    </button>
+                </div>
+            </div>
         </div>
-    </div>
+    </section>
 
-    <div
+    <section class="settings-group">
+        <h3 class="settings-group-label">Notifications</h3>
+        <div class="settings-card">
+            <div class="settings-row">
+                <div class="settings-row-text">
+                    <span
+                        id="toast-duration-label"
+                        class="settings-row-label"
+                        >Toast auto-dismiss after</span
+                    >
+                    <span class="settings-row-hint">Hovering a toast pauses its countdown.</span>
+                </div>
+                <div
+                    class="segmented settings-segmented"
+                    role="group"
+                    aria-labelledby="toast-duration-label">
+                    <button
+                        v-for="option in TOAST_OPTIONS"
+                        :key="option.value"
+                        type="button"
+                        class="segmented-btn labeled"
+                        :class="{ active: ui.toastDurationSec === option.value }"
+                        :aria-pressed="ui.toastDurationSec === option.value"
+                        @click="ui.toastDurationSec = option.value">
+                        {{ option.label }}
+                    </button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section
         v-if="isWindows"
-        class="tools-section">
-        <strong class="tools-section-title">
-            <i-lucide-zap
+        class="settings-group">
+        <h3 class="settings-group-label">Performance <span class="settings-group-note">· Windows only</span></h3>
+        <div class="settings-card">
+            <div class="settings-row">
+                <div class="settings-row-text">
+                    <span
+                        id="status-accelerators-label"
+                        class="settings-row-label"
+                        >Speed up git status (large repos)</span
+                    >
+                    <span class="settings-row-hint">
+                        Lets git cache worktree state (fsmonitor + untracked cache) so refreshes are much faster. Writes to each opened
+                        repository's local git config; takes effect the next time the repo is opened.
+                    </span>
+                </div>
+                <AppSwitch
+                    :model-value="statusAccelerators"
+                    labelled-by="status-accelerators-label"
+                    @update:model-value="toggleStatusAccelerators" />
+            </div>
+        </div>
+    </section>
+
+    <div class="settings-footer">
+        <span class="settings-footer-note">
+            <i-lucide-check
                 width="13"
                 height="13" />
-            Performance
-        </strong>
-        <AppCheckbox
-            class="setting-toggle"
-            :model-value="statusAccelerators"
-            @update:model-value="toggleStatusAccelerators">
-            Speed up git status (large repos / Windows)
-        </AppCheckbox>
-        <span class="setting-hint">
-            Lets git cache worktree state (fsmonitor + untracked cache) so refreshes are much faster. Writes to each opened repository's
-            local git config; takes effect the next time the repo is opened.
+            Changes apply instantly
         </span>
-    </div>
-
-    <div class="tools-actions tools-reset-row">
         <span class="spacer" />
         <button
-            class="btn danger small"
+            class="btn settings-reset-btn"
             title="Restore general settings to defaults"
             @click="resetGeneral()">
             <i-lucide-rotate-ccw
                 width="13"
                 height="13" />
-            Reset to defaults
+            Reset general
         </button>
     </div>
 </template>

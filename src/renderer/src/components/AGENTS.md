@@ -630,18 +630,35 @@ Panel/modal component patterns. Loaded automatically when working under
       icon for a compact `ThinkSpinner` with a phase label (`Creating…`/`Pushing…`/`Saving…`) and
       disable its inputs (plus `AppCheckbox` via its `disabled` prop) — never raise the busy overlay,
       it would bury `ErrorDialog` (also z-90).
-- **Settings-family modals keep their own structure**: `ToolsModal.vue` (720px, teal identity,
-  dense `btn small` buttons, section cards) and `GraphSettingsModal.vue` (760px two-pane: column
-  switches + date presets on the left, a live preview of the first 6 repo commits on the right;
-  presets only write `ui.commitDateFormat`, the active one is derived from the string) stay on
-  `.rebase-modal`/`.modal-overlay` — only the create forms use the confirm family. Their text
-  inputs/selects still speak the same pill language (`7px 12px`, `var(--radius-pill)`), header
-  icons are `17px`, and the readonly column checks match the `18px` checkbox boxes. Its tab strip is
-  a single non-wrapping row of equal-width pills (`flex: 1 1 0`), six tabs (Appearance / General /
-  Remotes / AI / Terminal / Shortcuts) measuring ~110px each in the ~680px strip, so a seventh tab
-  needs a measured width check, not a guess — and its key/label belongs in `SETTINGS_TABS`
+- **Settings-family modals keep their own structure**: `ToolsModal.vue` and `GraphSettingsModal.vue`
+  (760px two-pane: column switches + date presets on the left, a live preview of the first 6 repo
+  commits on the right; presets only write `ui.commitDateFormat`, the active one is derived from the
+  string) stay on `.rebase-modal`/`.modal-overlay` — only the create forms use the confirm family.
+  Their text inputs/selects still speak the same pill language (`7px 12px`, `var(--radius-pill)`),
+  header icons are `17px`, and the readonly column checks match the `18px` checkbox boxes.
+- **Settings (`ToolsModal.vue`) layout** (860px × 620px, teal identity): a 196px **left nav**
+  (`.settings-nav`, vertical `role="tablist"`, Up/Down — Left/Right still work — plus Home/End; the
+  General row carries a green `.settings-nav-badge` while an update is available / downloading /
+  downloaded; the nav footer shows the app version and the **What's new** link, the Settings entry
+  point for `updater.changelogOpen`) next to a pane with the tab's title + one-line description and
+  the scrolling `.tools-body`. The ✕ is first in the DOM (initial focus) but absolutely placed in the
+  pane's corner. Every tab is built from `.settings-group` (uppercase muted `.settings-group-label`
+  over a `.settings-card`) holding `.settings-row`s — label + hint left (`.settings-row-text`),
+  control right; `.settings-row.stack` stacks for wide controls. Option sets use the shared
+  `.segmented` pill (`.settings-segmented`, `segmented-btn labeled`, `aria-pressed`, the group named
+  by `aria-labelledby` on the row label), on/off rows use `AppSwitch.vue` (`role="switch"`, named via
+  its `labelled-by` prop), and picks with a visual use cards with a teal ring
+  (`.settings-theme-card` / `.settings-choice-card` / `.settings-layout-card`). Theme cards draw
+  their swatch from the theme's own tokens through `data-theme-preview` (each theme block in
+  `styles.css` also matches `[data-theme-preview='…']`) — never hard-code preview colours. Every tab
+  ends with a `.settings-footer` (sticky, pushed down by `margin-top: auto`): "Changes apply
+  instantly" + a quiet `btn settings-reset-btn` ("Reset <tab>", red only on hover, behind a confirm);
+  AI puts Test connection + Save there, and **Save keeps the dialog open** (toast only). Shortcuts
+  record by clicking the key button itself (one `<kbd>` per key, `custom` tag when overridden), and
+  Terminal's Full window setting is the "Panel width" layout picker (`Sidebar + Graph` / `Full
+  window`). Adding a tab means its key/label goes in `SETTINGS_TABS`
   (`utils/settingsTabs.ts`), the single source of truth shared by the store's `toolsTab`, the modal
-  strip and the palette's Settings rows. `repoStore.toolsTab` is a **one-shot deep-link** for those
+  nav and the palette's Settings rows, plus a description in `TAB_DESCRIPTIONS`. `repoStore.toolsTab` is a **one-shot deep-link** for those
   palette rows: `closeTools` in `App.vue` clears it back to `'general'` on every close (Esc / ✕),
   so a plain open (`Ctrl+,` / the sidebar gear / the palette's plain Settings row) always starts on
   the first tab, General, instead of the last palette pick — never treat it as "remember the last

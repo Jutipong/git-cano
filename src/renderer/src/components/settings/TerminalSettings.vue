@@ -1,10 +1,7 @@
 <script setup lang="ts">
     import { computed, inject, onMounted, ref } from 'vue'
-    import IAndrsrxnTerminalSquare from '~icons/andrsrxn/terminal-square'
-    import ILucideMaximize from '~icons/lucide/maximize'
-    import ILucidePanelTop from '~icons/lucide/panel-top'
+    import ILucideCheck from '~icons/lucide/check'
     import ILucideRotateCcw from '~icons/lucide/rotate-ccw'
-    import ILucideSettings2 from '~icons/lucide/settings2'
 
     import {
         useUiStore,
@@ -16,8 +13,13 @@
     } from '../../stores/ui'
     import { confirmDialog } from '../../utils/confirm'
     import { isWindows } from '../../utils/shortcuts'
-    import { buildTerminalFontFamily, isFontInstalled, primaryFontFamily } from '../../utils/terminalFont'
-    import AppCheckbox from '../AppCheckbox.vue'
+    import {
+        buildTerminalFontFamily,
+        isFontInstalled,
+        primaryFontFamily,
+        resolveTerminalFontFamily,
+        terminalFontPx,
+    } from '../../utils/terminalFont'
 
     import type { ToastKind } from '../../stores/uiTransient'
     import type { TerminalShell } from '@shared/types'
@@ -25,8 +27,8 @@
     const notify = inject<(m: string, t?: ToastKind) => void>('notify', () => {})
     const ui = useUiStore()
 
-    /** Terminal → its own text size, deliberately independent of the UI font size above. */
-    const TERMINAL_FONT_OPTIONS = TERMINAL_FONT_SIZE_OPTIONS.map(value => ({ value, label: `${value}px` }))
+    /** Terminal → its own text size, deliberately independent of the UI font size. */
+    const TERMINAL_FONT_OPTIONS = TERMINAL_FONT_SIZE_OPTIONS.map(value => ({ value, label: `${value}` }))
     /**
      * Shell choices — PowerShell 7 is the default, and the resolver in `main/terminal.ts` falls back to Command Prompt on machines where
      * pwsh is not installed. Hidden off Windows, following the repo's rule for Windows-only settings (elsewhere the terminal always uses
@@ -36,6 +38,11 @@
         { value: 'cmd', label: 'Command Prompt' },
         { value: 'powershell', label: 'Windows PowerShell' },
         { value: 'pwsh', label: 'PowerShell 7' },
+    ]
+    /** Panel width picker: `false` floats over Sidebar + Graph, `true` spans the whole window. */
+    const WIDTH_OPTIONS: { value: boolean; label: string }[] = [
+        { value: false, label: 'Sidebar + Graph' },
+        { value: true, label: 'Full window' },
     ]
 
     /**
@@ -47,6 +54,11 @@
     const terminalFontMissing = computed(() => !isFontInstalled(terminalFontPrimary.value))
     /** Per-preset installation state, so every chip can show an installed/missing dot (checked once per settings visit). */
     const presetInstalled = computed(() => new Map(TERMINAL_FONT_FAMILY_PRESETS.map(name => [name, isFontInstalled(name)])))
+    /** The sample renders with the stack and size the terminal itself would use (same helpers as TerminalView). */
+    const previewStyle = computed(() => ({
+        fontFamily: resolveTerminalFontFamily(ui.terminalFontFamily, DEFAULT_TERMINAL_FONT_FAMILY),
+        fontSize: `${terminalFontPx(ui.terminalFontSize, ui.fontScale)}px`,
+    }))
     function syncTerminalFontInput() {
         terminalFontInput.value = terminalFontPrimary.value
     }
@@ -77,190 +89,225 @@
 </script>
 
 <template>
-    <div
+    <section
         v-if="isWindows"
-        class="tools-section">
-        <strong class="tools-section-title">
-            <i-andrsrxn-terminal-square
-                width="13"
-                height="13" />
-            Shell
-        </strong>
-        <span
-            id="terminal-shell-label"
-            class="setting-label"
-            >Shell for new terminals</span
-        >
-        <div
-            class="setting-choice-row"
-            role="group"
-            aria-labelledby="terminal-shell-label">
-            <button
-                v-for="option in TERMINAL_SHELL_OPTIONS"
-                :key="option.value"
-                type="button"
-                class="setting-chip"
-                :class="{ active: ui.terminalShell === option.value }"
-                :aria-pressed="ui.terminalShell === option.value"
-                @click="ui.terminalShell = option.value">
-                {{ option.label }}
-            </button>
-        </div>
-        <p
-            v-if="ui.terminalShell === 'pwsh'"
-            class="tools-section-hint">
-            PowerShell 7 falls back to Command Prompt on machines where it is not installed.
-        </p>
-    </div>
-
-    <div class="tools-section">
-        <strong class="tools-section-title">
-            <i-lucide-settings-2
-                width="13"
-                height="13" />
-            Text
-        </strong>
-        <span
-            id="terminal-font-size-label"
-            class="setting-label"
-            >Font size</span
-        >
-        <div
-            class="setting-choice-row"
-            role="group"
-            aria-labelledby="terminal-font-size-label">
-            <button
-                v-for="option in TERMINAL_FONT_OPTIONS"
-                :key="option.value"
-                type="button"
-                class="setting-chip"
-                :class="{ active: ui.terminalFontSize === option.value }"
-                :aria-pressed="ui.terminalFontSize === option.value"
-                @click="ui.terminalFontSize = option.value">
-                {{ option.label }}
-            </button>
-        </div>
-        <p class="tools-section-hint">
-            Independent of the interface font size — the A− / A+ buttons in the terminal panel header change this too, and open terminals
-            follow along.
-        </p>
-        <span
-            id="terminal-font-family-label"
-            class="setting-label"
-            >Font family</span
-        >
-        <div class="preset-groups">
-            <div
-                v-for="group in TERMINAL_FONT_PRESET_GROUPS"
-                :key="group.label"
-                class="preset-group">
-                <span class="preset-group-label">{{ group.label }}</span>
+        class="settings-group">
+        <h3 class="settings-group-label">Shell <span class="settings-group-note">· Windows only</span></h3>
+        <div class="settings-card">
+            <div class="settings-row">
+                <div class="settings-row-text">
+                    <span
+                        id="terminal-shell-label"
+                        class="settings-row-label"
+                        >Shell for new terminals</span
+                    >
+                    <span
+                        v-if="ui.terminalShell === 'pwsh'"
+                        class="settings-row-hint"
+                        >PowerShell 7 falls back to Command Prompt on machines where it is not installed.</span
+                    >
+                </div>
                 <div
-                    class="setting-choice-row"
+                    class="segmented settings-segmented"
                     role="group"
-                    :aria-label="`${group.label} fonts`">
+                    aria-labelledby="terminal-shell-label">
                     <button
-                        v-for="name in group.presets"
-                        :key="name"
+                        v-for="option in TERMINAL_SHELL_OPTIONS"
+                        :key="option.value"
                         type="button"
-                        class="setting-chip"
-                        :class="{ active: terminalFontPrimary === name }"
-                        :aria-pressed="terminalFontPrimary === name"
-                        :title="presetInstalled.get(name) ? 'Installed' : 'Not installed'"
-                        @click="setTerminalFontPreset(name)">
-                        <span
-                            class="font-state-dot"
-                            :class="presetInstalled.get(name) ? 'installed' : 'missing'"
-                            aria-hidden="true" />
-                        {{ name }}
+                        class="segmented-btn labeled"
+                        :class="{ active: ui.terminalShell === option.value }"
+                        :aria-pressed="ui.terminalShell === option.value"
+                        @click="ui.terminalShell = option.value">
+                        {{ option.label }}
                     </button>
                 </div>
             </div>
         </div>
-        <label class="ai-field">
-            <span>Custom font (must be installed on this machine)</span>
-            <input
-                v-model="terminalFontInput"
-                type="text"
-                placeholder="e.g. Fira Code"
-                autocomplete="off"
-                spellcheck="false"
-                @keydown.enter.prevent="commitTerminalFontInput"
-                @keydown.esc.stop="syncTerminalFontInput"
-                @blur="commitTerminalFontInput" />
-        </label>
-        <p
-            class="tools-section-hint font-state-line"
-            :class="terminalFontMissing ? 'missing' : 'installed'">
-            <span
-                class="font-state-dot"
-                :class="terminalFontMissing ? 'missing' : 'installed'"
-                aria-hidden="true" />
-            {{ terminalFontMissing ? 'Font not installed — using default.' : 'Installed' }}
-        </p>
-    </div>
+    </section>
 
-    <div class="tools-section">
-        <strong class="tools-section-title">
-            <i-lucide-panel-top
-                width="13"
-                height="13" />
-            Tabs
-        </strong>
-        <span
-            id="terminal-max-tabs-label"
-            class="setting-label"
-            >Maximum tabs per repo</span
-        >
-        <div
-            class="setting-choice-row"
-            role="group"
-            aria-labelledby="terminal-max-tabs-label">
-            <button
-                v-for="value in TERMINAL_MAX_TABS_OPTIONS"
-                :key="value"
-                type="button"
-                class="setting-chip"
-                :class="{ active: ui.terminalMaxTabs === value }"
-                :aria-pressed="ui.terminalMaxTabs === value"
-                @click="ui.terminalMaxTabs = value">
-                {{ value }}
-            </button>
+    <section class="settings-group">
+        <h3 class="settings-group-label">Text</h3>
+        <div class="settings-card">
+            <div class="settings-row">
+                <div class="settings-row-text">
+                    <span
+                        id="terminal-font-size-label"
+                        class="settings-row-label"
+                        >Font size</span
+                    >
+                    <span class="settings-row-hint"
+                        >Independent of the interface size — the A− / A+ buttons in the panel header change it too, and open terminals
+                        follow along.</span
+                    >
+                </div>
+                <div
+                    class="segmented settings-segmented"
+                    role="group"
+                    aria-labelledby="terminal-font-size-label">
+                    <button
+                        v-for="option in TERMINAL_FONT_OPTIONS"
+                        :key="option.value"
+                        type="button"
+                        class="segmented-btn labeled"
+                        :class="{ active: ui.terminalFontSize === option.value }"
+                        :aria-pressed="ui.terminalFontSize === option.value"
+                        :title="`${option.value}px`"
+                        @click="ui.terminalFontSize = option.value">
+                        {{ option.label }}
+                    </button>
+                </div>
+            </div>
+            <div class="settings-row stack">
+                <span
+                    id="terminal-font-family-label"
+                    class="settings-row-label"
+                    >Font family</span
+                >
+                <div class="settings-font-groups">
+                    <div
+                        v-for="group in TERMINAL_FONT_PRESET_GROUPS"
+                        :key="group.label"
+                        class="settings-font-group"
+                        role="group"
+                        :aria-label="`${group.label} fonts`">
+                        <span class="settings-font-group-label">{{ group.label }}</span>
+                        <button
+                            v-for="name in group.presets"
+                            :key="name"
+                            type="button"
+                            class="settings-font-chip"
+                            :class="{ active: terminalFontPrimary === name }"
+                            :aria-pressed="terminalFontPrimary === name"
+                            :title="presetInstalled.get(name) ? 'Installed' : 'Not installed'"
+                            @click="setTerminalFontPreset(name)">
+                            <span
+                                class="font-state-dot"
+                                :class="presetInstalled.get(name) ? 'installed' : 'missing'"
+                                aria-hidden="true" />
+                            {{ name }}
+                        </button>
+                    </div>
+                </div>
+                <div class="ai-token-row">
+                    <input
+                        v-model="terminalFontInput"
+                        type="text"
+                        placeholder="e.g. Fira Code"
+                        aria-label="Custom font (must be installed on this machine)"
+                        autocomplete="off"
+                        spellcheck="false"
+                        @keydown.enter.prevent="commitTerminalFontInput"
+                        @keydown.esc.stop="syncTerminalFontInput"
+                        @blur="commitTerminalFontInput" />
+                    <span
+                        class="settings-font-state"
+                        :class="terminalFontMissing ? 'missing' : 'installed'">
+                        <span
+                            class="font-state-dot"
+                            :class="terminalFontMissing ? 'missing' : 'installed'"
+                            aria-hidden="true" />
+                        {{ terminalFontMissing ? 'Font not installed — using default.' : 'Installed' }}
+                    </span>
+                </div>
+                <div
+                    class="settings-terminal-preview"
+                    :style="previewStyle"
+                    aria-hidden="true">
+                    <span class="settings-terminal-preview-prompt">PS D:\code\git-cano&gt;</span> git status<br />
+                    On branch <span class="settings-terminal-preview-branch">main</span> · ภาษาไทย น้ำ ที่ จำ<br />
+                    <span class="settings-terminal-preview-modified">modified:</span> src/renderer/src/App.vue
+                </div>
+            </div>
         </div>
-        <p class="tools-section-hint">
-            Each tab runs its own shell process. Lowering the limit keeps open shells running — it only stops new ones. Ctrl+Tab cycles
-            through the tabs while the terminal panel has focus.
-        </p>
-    </div>
+    </section>
 
-    <div class="tools-section">
-        <strong class="tools-section-title">
-            <i-lucide-maximize
+    <section class="settings-group">
+        <h3 class="settings-group-label">Panel</h3>
+        <div class="settings-card">
+            <div class="settings-row">
+                <div class="settings-row-text">
+                    <span
+                        id="terminal-max-tabs-label"
+                        class="settings-row-label"
+                        >Maximum tabs per repo</span
+                    >
+                    <span class="settings-row-hint"
+                        >Each tab runs its own shell process. Lowering the limit keeps open shells running — it only stops new ones.</span
+                    >
+                </div>
+                <div
+                    class="segmented settings-segmented"
+                    role="group"
+                    aria-labelledby="terminal-max-tabs-label">
+                    <button
+                        v-for="value in TERMINAL_MAX_TABS_OPTIONS"
+                        :key="value"
+                        type="button"
+                        class="segmented-btn labeled"
+                        :class="{ active: ui.terminalMaxTabs === value }"
+                        :aria-pressed="ui.terminalMaxTabs === value"
+                        @click="ui.terminalMaxTabs = value">
+                        {{ value }}
+                    </button>
+                </div>
+            </div>
+            <div class="settings-row">
+                <div class="settings-row-text">
+                    <span
+                        id="terminal-width-label"
+                        class="settings-row-label"
+                        >Panel width</span
+                    >
+                    <span class="settings-row-hint"
+                        >Full window also lets the maximized panel (Alt+Enter) cover the repo tab bar; otherwise it stays below the tab bar,
+                        clear of the Changes pane.</span
+                    >
+                </div>
+                <div
+                    class="settings-layout-pick"
+                    role="group"
+                    aria-labelledby="terminal-width-label">
+                    <button
+                        v-for="option in WIDTH_OPTIONS"
+                        :key="option.label"
+                        type="button"
+                        class="settings-layout-card"
+                        :class="{ active: ui.terminalFullWidth === option.value }"
+                        :aria-pressed="ui.terminalFullWidth === option.value"
+                        @click="ui.terminalFullWidth = option.value">
+                        <span
+                            class="settings-layout-art"
+                            :class="{ full: option.value }"
+                            aria-hidden="true">
+                            <span />
+                            <span />
+                            <span />
+                            <span class="settings-layout-terminal" />
+                        </span>
+                        {{ option.label }}
+                    </button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <div class="settings-footer">
+        <span class="settings-footer-note">
+            <i-lucide-check
                 width="13"
                 height="13" />
-            Full window
-        </strong>
-        <AppCheckbox
-            class="setting-toggle"
-            v-model="ui.terminalFullWidth">
-            Terminal covers the whole window
-        </AppCheckbox>
-        <span class="setting-hint">
-            On: the docked strip spans all three columns, and the maximized panel (Alt+Enter) also covers the repo tab bar. Off: the strip
-            floats over the Sidebar and Graph columns, and the maximized panel stays below the tab bar, clear of the Changes pane.
+            Changes apply instantly
         </span>
-    </div>
-
-    <div class="tools-actions tools-reset-row">
         <span class="spacer" />
         <button
-            class="btn danger small"
+            class="btn settings-reset-btn"
             title="Restore terminal settings to defaults"
             @click="resetTerminal()">
             <i-lucide-rotate-ccw
                 width="13"
                 height="13" />
-            Reset to defaults
+            Reset terminal
         </button>
     </div>
 </template>

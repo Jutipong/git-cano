@@ -8,6 +8,7 @@
     import ILucideFlaskConical from '~icons/lucide/flask-conical'
     import ILucideFolderGit2 from '~icons/lucide/folder-git-2'
     import ILucideFolderOpen from '~icons/lucide/folder-open'
+    import ILucideInfo from '~icons/lucide/info'
     import ILucideKeyRound from '~icons/lucide/key-round'
     import ILucidePlus from '~icons/lucide/plus'
     import ILucideTrash2 from '~icons/lucide/trash-2'
@@ -54,6 +55,8 @@
     const genName = ref('')
     const genComment = ref('')
     const genPassphrase = ref('')
+    /** The generate form starts folded — most visits only pick or test a key. */
+    const genOpen = ref(false)
     const githubBusy = ref(false)
     const githubTokenDraft = ref('')
 
@@ -207,304 +210,348 @@
 <template>
     <RemoteManager :refresh="props.refresh" />
 
-    <div class="tools-section">
-        <div class="setting-choice-row">
-            <button
-                type="button"
-                class="setting-chip"
-                :class="{ active: authSub === 'ssh' }"
-                @click="authSub = 'ssh'">
-                SSH
-            </button>
-            <button
-                type="button"
-                class="setting-chip"
-                :class="{ active: authSub === 'github' }"
-                @click="authSub = 'github'">
-                GitHub
-            </button>
-        </div>
-    </div>
-
-    <template v-if="authSub === 'ssh'">
-        <div class="tools-section">
-            <strong class="tools-section-title">
-                <i-lucide-key-round
-                    width="13"
-                    height="13" />
-                Active SSH key
-            </strong>
-            <label class="ai-field">
-                <span>Key used for SSH remotes (applies to all repositories)</span>
-                <div class="ssh-key-wrap">
+    <section class="settings-group">
+        <h3 class="settings-group-label">Authentication <span class="settings-group-note">· all repositories</span></h3>
+        <div class="settings-card">
+            <div class="settings-row">
+                <div class="settings-row-text">
+                    <span
+                        id="auth-method-label"
+                        class="settings-row-label"
+                        >Method</span
+                    >
+                </div>
+                <div
+                    class="segmented settings-segmented"
+                    role="group"
+                    aria-labelledby="auth-method-label">
                     <button
                         type="button"
-                        class="workspace-btn"
-                        title="Choose SSH key"
-                        @click="toggleKeyPop()">
-                        <i-lucide-key-round
-                            width="13"
-                            height="13" />
-                        <span class="workspace-btn-name">
-                            {{ activeKey?.name ?? 'None — use system default' }}
-                        </span>
-                        <i-lucide-chevron-down
-                            width="12"
-                            height="12" />
+                        class="segmented-btn labeled"
+                        :class="{ active: authSub === 'ssh' }"
+                        :aria-pressed="authSub === 'ssh'"
+                        @click="authSub = 'ssh'">
+                        SSH key
                     </button>
-                    <div
-                        v-if="keyOpen"
-                        class="workspace-pop">
+                    <button
+                        type="button"
+                        class="segmented-btn labeled"
+                        :class="{ active: authSub === 'github' }"
+                        :aria-pressed="authSub === 'github'"
+                        @click="authSub = 'github'">
+                        GitHub token
+                    </button>
+                </div>
+            </div>
+
+            <template v-if="authSub === 'ssh'">
+                <div class="settings-row">
+                    <div class="settings-row-text">
+                        <span class="settings-row-label">Active SSH key</span>
+                        <span class="settings-row-hint">Used for SSH remotes in every repository</span>
+                    </div>
+                    <div class="ssh-key-wrap">
                         <button
                             type="button"
-                            class="workspace-item"
-                            :class="{ active: !activeKey }"
-                            @click="selectKey('')">
-                            <i-lucide-check
-                                v-if="!activeKey"
+                            class="workspace-btn"
+                            title="Choose SSH key"
+                            @click="toggleKeyPop()">
+                            <i-lucide-key-round
                                 width="13"
                                 height="13" />
-                            <span
-                                v-else
-                                class="workspace-item-spacer" />
-                            <span class="workspace-item-name">None — use system default</span>
+                            <span class="workspace-btn-name">
+                                {{ activeKey?.name ?? 'None — use system default' }}
+                            </span>
+                            <i-lucide-chevron-down
+                                width="12"
+                                height="12" />
                         </button>
                         <div
-                            v-for="key in auth.keys"
-                            :key="key.privateKeyPath"
-                            class="workspace-row">
+                            v-if="keyOpen"
+                            class="workspace-pop">
                             <button
                                 type="button"
                                 class="workspace-item"
-                                :class="{ active: key.active }"
-                                :title="key.fingerprint || key.publicKeyPath"
-                                @click="selectKey(key.privateKeyPath)">
+                                :class="{ active: !activeKey }"
+                                @click="selectKey('')">
                                 <i-lucide-check
-                                    v-if="key.active"
+                                    v-if="!activeKey"
                                     width="13"
                                     height="13" />
                                 <span
                                     v-else
                                     class="workspace-item-spacer" />
-                                <span class="workspace-item-name">{{ key.name }}</span>
+                                <span class="workspace-item-name">None — use system default</span>
                             </button>
-                            <button
-                                v-if="!key.active"
-                                class="icon-btn danger workspace-item-delete"
-                                title="Delete key pair from ~/.ssh"
-                                @click="deleteKey(key)">
-                                <i-lucide-trash-2
-                                    width="12"
-                                    height="12" />
-                            </button>
+                            <div
+                                v-for="key in auth.keys"
+                                :key="key.privateKeyPath"
+                                class="workspace-row">
+                                <button
+                                    type="button"
+                                    class="workspace-item"
+                                    :class="{ active: key.active }"
+                                    :title="key.fingerprint || key.publicKeyPath"
+                                    @click="selectKey(key.privateKeyPath)">
+                                    <i-lucide-check
+                                        v-if="key.active"
+                                        width="13"
+                                        height="13" />
+                                    <span
+                                        v-else
+                                        class="workspace-item-spacer" />
+                                    <span class="workspace-item-name">{{ key.name }}</span>
+                                </button>
+                                <button
+                                    v-if="!key.active"
+                                    class="icon-btn danger workspace-item-delete"
+                                    title="Delete key pair from ~/.ssh"
+                                    @click="deleteKey(key)">
+                                    <i-lucide-trash-2
+                                        width="12"
+                                        height="12" />
+                                </button>
+                            </div>
+                            <p
+                                v-if="auth.keys.length === 0"
+                                class="settings-row-hint">
+                                No SSH keys found — generate one below.
+                            </p>
                         </div>
-                        <p
-                            v-if="auth.keys.length === 0"
-                            class="tools-section-hint">
-                            No SSH keys found — generate one below.
-                        </p>
                     </div>
                 </div>
-            </label>
-            <template v-if="activeKey">
-                <div class="tools-actions ssh-key-actions">
+
+                <div
+                    v-if="activeKey"
+                    class="settings-row">
+                    <div class="settings-row-text">
+                        <span class="settings-row-hint settings-mono">{{ activeKey.fingerprint || activeKey.publicKeyPath }}</span>
+                        <span
+                            v-if="sshTestResult"
+                            class="ai-test-result"
+                            :class="sshTestResult.ok ? 'ok' : 'err'"
+                            >{{ sshTestResult.message }}</span
+                        >
+                    </div>
+                    <div class="settings-row-actions">
+                        <button
+                            class="btn"
+                            :disabled="sshTesting"
+                            :title="`Test ${activeKey.name} against the repo's SSH remote`"
+                            @click="testKey(activeKey)">
+                            <i-lucide-flask-conical
+                                v-if="!sshTesting"
+                                width="13"
+                                height="13" />
+                            <ThinkSpinner
+                                v-else
+                                compact />
+                            Test
+                        </button>
+                        <button
+                            class="btn"
+                            :title="`Copy ${activeKey.name} public key to clipboard`"
+                            @click="copyPublicKey(activeKey)">
+                            <i-lucide-copy
+                                width="13"
+                                height="13" />
+                            Copy public key
+                        </button>
+                    </div>
+                </div>
+
+                <div class="settings-row stack">
+                    <div class="settings-row-actions">
+                        <button
+                            type="button"
+                            class="settings-disclosure"
+                            :class="{ open: genOpen }"
+                            :aria-expanded="genOpen"
+                            aria-controls="ssh-generate-form"
+                            @click="genOpen = !genOpen">
+                            <i-lucide-chevron-down
+                                width="13"
+                                height="13" />
+                            Generate a new key
+                        </button>
+                        <span class="spacer" />
+                        <button
+                            class="btn"
+                            @click="openSshDir()">
+                            <i-lucide-folder-open
+                                width="13"
+                                height="13" />
+                            Open ~/.ssh
+                        </button>
+                    </div>
+                    <div
+                        v-if="genOpen"
+                        id="ssh-generate-form"
+                        class="settings-form-grid">
+                        <label for="ssh-gen-name">File name</label>
+                        <div class="settings-form-field">
+                            <input
+                                id="ssh-gen-name"
+                                v-model="genName"
+                                type="text"
+                                placeholder="filename.pub"
+                                autocomplete="off" />
+                            <span
+                                v-if="genNameError"
+                                class="auth-gen-error"
+                                >{{ genNameError }}</span
+                            >
+                        </div>
+                        <label for="ssh-gen-comment">Comment (email)</label>
+                        <input
+                            id="ssh-gen-comment"
+                            v-model="genComment"
+                            type="text"
+                            placeholder="you@example.com"
+                            autocomplete="off" />
+                        <label for="ssh-gen-passphrase">Passphrase</label>
+                        <div class="ai-token-row">
+                            <input
+                                id="ssh-gen-passphrase"
+                                v-model="genPassphrase"
+                                type="password"
+                                placeholder="optional, not stored"
+                                autocomplete="new-password" />
+                            <button
+                                class="btn success"
+                                :disabled="generating || !genName.trim() || genNameError !== null"
+                                @click="generateKey()">
+                                <ThinkSpinner
+                                    v-if="generating"
+                                    compact />
+                                <i-lucide-plus
+                                    v-else
+                                    width="13"
+                                    height="13" />
+                                Generate
+                            </button>
+                        </div>
+                        <span />
+                        <span class="settings-row-hint">
+                            Copy the public key to your host (e.g. GitHub → Settings → SSH keys, or GitLab → SSH Keys) then press Test to
+                            verify the connection.
+                        </span>
+                    </div>
+                </div>
+            </template>
+
+            <template v-else>
+                <div class="settings-row">
+                    <div
+                        v-if="auth.githubUser"
+                        class="github-account">
+                        <img
+                            v-if="auth.githubUser.avatarUrl"
+                            class="github-avatar"
+                            :src="auth.githubUser.avatarUrl"
+                            :alt="auth.githubUser.login" />
+                        <div class="github-account-meta">
+                            <strong>
+                                {{ auth.githubUser.login }}
+                                <span
+                                    v-if="auth.githubUser.name"
+                                    class="github-account-name"
+                                    >{{ auth.githubUser.name }}</span
+                                >
+                            </strong>
+                            <small
+                                v-if="auth.githubUser.bio"
+                                class="github-account-bio"
+                                >{{ auth.githubUser.bio }}</small
+                            >
+                            <small class="github-account-stats">
+                                <i-lucide-folder-git-2
+                                    width="12"
+                                    height="12" />
+                                {{ auth.githubUser.publicRepos }} repos
+                                <span class="dot-sep">·</span>
+                                <i-lucide-users
+                                    width="12"
+                                    height="12" />
+                                {{ auth.githubUser.followers }} followers
+                            </small>
+                        </div>
+                    </div>
+                    <div
+                        v-else
+                        class="settings-row-text">
+                        <span class="settings-row-label">
+                            <i-lucide-user-round
+                                width="13"
+                                height="13" />
+                            Not signed in
+                        </span>
+                    </div>
                     <button
-                        class="btn small"
-                        :disabled="sshTesting"
-                        :title="`Test ${activeKey.name} against the repo's SSH remote`"
-                        @click="testKey(activeKey)">
-                        <i-lucide-flask-conical
-                            v-if="!sshTesting"
+                        v-if="auth.githubUser"
+                        class="btn settings-reset-btn"
+                        @click="signOutGithub()">
+                        <i-lucide-trash-2
                             width="13"
                             height="13" />
-                        <ThinkSpinner
-                            v-else
-                            compact />
-                        Test
-                    </button>
-                    <button
-                        class="btn small"
-                        :title="`Copy ${activeKey.name} public key to clipboard`"
-                        @click="copyPublicKey(activeKey)">
-                        <i-lucide-copy
-                            width="13"
-                            height="13" />
-                        Copy
+                        Sign out
                     </button>
                 </div>
-                <span
-                    v-if="sshTestResult"
-                    class="ai-test-result"
-                    :class="sshTestResult.ok ? 'ok' : 'err'"
-                    >{{ sshTestResult.message }}</span
-                >
+
+                <div class="settings-row stack">
+                    <div class="settings-row-text">
+                        <span
+                            id="github-token-label"
+                            class="settings-row-label"
+                            >Personal access token</span
+                        >
+                        <span class="settings-row-hint"
+                            >Scope: repo. Used for HTTPS pushes/pulls to github.com and stored locally in the app data folder.</span
+                        >
+                    </div>
+                    <div class="ai-token-row">
+                        <input
+                            v-model="githubTokenDraft"
+                            type="password"
+                            placeholder="ghp_…"
+                            autocomplete="off"
+                            aria-labelledby="github-token-label" />
+                        <button
+                            class="btn success"
+                            :disabled="!githubTokenDraft.trim() || githubBusy"
+                            @click="saveGithubToken()">
+                            <ThinkSpinner
+                                v-if="githubBusy"
+                                compact />
+                            <i-lucide-check
+                                v-else
+                                width="13"
+                                height="13" />
+                            Verify &amp; save
+                        </button>
+                    </div>
+                    <div class="settings-row-actions">
+                        <button
+                            class="btn"
+                            title="Opens your default browser to create a token"
+                            @click="openTokenPage()">
+                            <i-lucide-external-link
+                                width="13"
+                                height="13" />
+                            Create token in browser
+                        </button>
+                    </div>
+                </div>
             </template>
         </div>
+    </section>
 
-        <div class="tools-section">
-            <strong class="tools-section-title">Generate new key</strong>
-            <label class="ai-field">
-                <span>File name</span>
-                <div class="ai-token-row">
-                    <input
-                        v-model="genName"
-                        type="text"
-                        placeholder="filename.pub"
-                        autocomplete="off" />
-                </div>
-                <div
-                    v-if="genNameError"
-                    class="auth-gen-error">
-                    {{ genNameError }}
-                </div>
-            </label>
-            <label class="ai-field">
-                <span>Comment (email)</span>
-                <div class="ai-token-row">
-                    <input
-                        v-model="genComment"
-                        type="text"
-                        placeholder="you@example.com"
-                        autocomplete="off" />
-                </div>
-            </label>
-            <label class="ai-field">
-                <span>Passphrase (optional, not stored)</span>
-                <div class="ai-token-row">
-                    <input
-                        v-model="genPassphrase"
-                        type="password"
-                        placeholder="leave empty for no passphrase"
-                        autocomplete="new-password" />
-                    <button
-                        class="btn success small"
-                        :disabled="generating || !genName.trim() || genNameError !== null"
-                        @click="generateKey()">
-                        <ThinkSpinner
-                            v-if="generating"
-                            compact />
-                        <i-lucide-plus
-                            v-else
-                            width="13"
-                            height="13" />
-                        Generate
-                    </button>
-                </div>
-            </label>
-            <div class="tools-actions">
-                <button
-                    class="btn small"
-                    @click="openSshDir()">
-                    <i-lucide-folder-open
-                        width="13"
-                        height="13" />
-                    Open ~/.ssh
-                </button>
-            </div>
-            <p class="tools-section-hint">
-                Copy the public key to your host (e.g. GitHub → Settings → SSH keys, or GitLab → SSH Keys) then press Test to verify the
-                connection.
-            </p>
-        </div>
-    </template>
-
-    <template v-else>
-        <div class="tools-section">
-            <strong class="tools-section-title">
-                <i-lucide-user-round
-                    width="13"
-                    height="13" />
-                GitHub account
-            </strong>
-            <div
-                v-if="auth.githubUser"
-                class="github-account">
-                <img
-                    v-if="auth.githubUser.avatarUrl"
-                    class="github-avatar"
-                    :src="auth.githubUser.avatarUrl"
-                    :alt="auth.githubUser.login" />
-                <div class="github-account-meta">
-                    <strong>
-                        {{ auth.githubUser.login }}
-                        <span
-                            v-if="auth.githubUser.name"
-                            class="github-account-name"
-                            >{{ auth.githubUser.name }}</span
-                        >
-                    </strong>
-                    <small
-                        v-if="auth.githubUser.bio"
-                        class="github-account-bio"
-                        >{{ auth.githubUser.bio }}</small
-                    >
-                    <small class="github-account-stats">
-                        <i-lucide-folder-git-2
-                            width="12"
-                            height="12" />
-                        {{ auth.githubUser.publicRepos }} repos
-                        <span class="dot-sep">·</span>
-                        <i-lucide-users
-                            width="12"
-                            height="12" />
-                        {{ auth.githubUser.followers }} followers
-                    </small>
-                </div>
-            </div>
-            <p
-                v-else
-                class="tools-section-hint">
-                Not signed in.
-            </p>
-            <p class="tools-section-hint">
-                The token is used for HTTPS pushes/pulls to github.com and is stored locally in the app data folder.
-            </p>
-        </div>
-
-        <div class="tools-section">
-            <label class="ai-field">
-                <span>Personal access token (scopes: repo)</span>
-                <div class="ai-token-row">
-                    <input
-                        v-model="githubTokenDraft"
-                        type="password"
-                        placeholder="ghp_…"
-                        autocomplete="off" />
-                    <button
-                        class="btn success small"
-                        :disabled="!githubTokenDraft.trim() || githubBusy"
-                        @click="saveGithubToken()">
-                        <ThinkSpinner
-                            v-if="githubBusy"
-                            compact />
-                        <i-lucide-check
-                            v-else
-                            width="13"
-                            height="13" />
-                        Verify &amp; save
-                    </button>
-                </div>
-            </label>
-            <div class="tools-actions">
-                <button
-                    class="btn small"
-                    title="Opens your default browser to create a token"
-                    @click="openTokenPage()">
-                    <i-lucide-external-link
-                        width="13"
-                        height="13" />
-                    Create token in browser
-                </button>
-                <button
-                    v-if="auth.githubUser"
-                    class="btn danger small"
-                    @click="signOutGithub()">
-                    <i-lucide-trash-2
-                        width="13"
-                        height="13" />
-                    Sign out
-                </button>
-            </div>
-        </div>
-    </template>
+    <div class="settings-footer">
+        <span class="settings-footer-note">
+            <i-lucide-info
+                width="13"
+                height="13" />
+            Origin applies to this repository · authentication to all repositories
+        </span>
+    </div>
 </template>

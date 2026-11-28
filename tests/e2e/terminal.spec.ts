@@ -22,8 +22,8 @@ test.beforeAll(async () => {
     // Pin the shell for this file: the shipped default is PowerShell 7, which may or may not exist on
     // the machine running the suite, and every test below asserts the resolved tab label.
     await page.keyboard.press('Control+,')
-    await page.locator('.tools-tabs .graph-filter', { hasText: 'Terminal' }).click()
-    await page.locator('.setting-chip', { hasText: 'Command Prompt' }).click()
+    await page.locator('.settings-nav-item', { hasText: 'Terminal' }).click()
+    await page.locator('.settings-segmented .segmented-btn', { hasText: 'Command Prompt' }).click()
     await page.locator('.tools-modal .commit-close-btn').click()
     await expect(page.locator('.tools-modal')).toHaveCount(0)
 })
@@ -229,8 +229,8 @@ test('the full-width setting widens the full-height overlay over the Changes pan
     // Flipping the setting re-lays the open overlay live: the right edge lands on `.app`'s 6px padding
     // and the top rises over the repo tab bar (`.terminal-overlay-window`).
     await page.keyboard.press('Control+,')
-    await page.locator('.tools-tabs .graph-filter', { hasText: 'Terminal' }).click()
-    await page.locator('.setting-toggle', { hasText: 'Terminal covers the whole window' }).click()
+    await page.locator('.settings-nav-item', { hasText: 'Terminal' }).click()
+    await page.locator('.tools-modal').getByRole('button', { name: 'Full window', exact: true }).click()
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('ui') ?? '{}').terminalFullWidth)).toBe(true)
     await page.locator('.tools-modal .commit-close-btn').click()
     const widened = await page.locator('.terminal-panel.terminal-overlay').boundingBox()
@@ -240,8 +240,8 @@ test('the full-width setting widens the full-height overlay over the Changes pan
 
     // Restore the shipped default so the serial tests below start where the file expects them to.
     await page.keyboard.press('Control+,')
-    await page.locator('.tools-tabs .graph-filter', { hasText: 'Terminal' }).click()
-    await page.locator('.setting-toggle', { hasText: 'Terminal covers the whole window' }).click()
+    await page.locator('.settings-nav-item', { hasText: 'Terminal' }).click()
+    await page.locator('.tools-modal').getByRole('button', { name: 'Sidebar + Graph', exact: true }).click()
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('ui') ?? '{}').terminalFullWidth)).toBe(false)
     await page.locator('.tools-modal .commit-close-btn').click()
     // Dropping the setting puts the overlay back under the tab bar before it is closed.
@@ -273,8 +273,8 @@ test('the docked strip floats over the Sidebar + Graph, and Full window widens i
 
     // Full window floats the same card across all three columns instead.
     await page.keyboard.press('Control+,')
-    await page.locator('.tools-tabs .graph-filter', { hasText: 'Terminal' }).click()
-    await page.locator('.setting-toggle', { hasText: 'Terminal covers the whole window' }).click()
+    await page.locator('.settings-nav-item', { hasText: 'Terminal' }).click()
+    await page.locator('.tools-modal').getByRole('button', { name: 'Full window', exact: true }).click()
     await page.locator('.tools-modal .commit-close-btn').click()
     const floating = page.locator('.terminal-panel.terminal-docked-full')
     await expect(floating).toHaveCount(1)
@@ -290,8 +290,8 @@ test('the docked strip floats over the Sidebar + Graph, and Full window widens i
 
     // Restore the shipped default so the serial tests below start where the file expects them to.
     await page.keyboard.press('Control+,')
-    await page.locator('.tools-tabs .graph-filter', { hasText: 'Terminal' }).click()
-    await page.locator('.setting-toggle', { hasText: 'Terminal covers the whole window' }).click()
+    await page.locator('.settings-nav-item', { hasText: 'Terminal' }).click()
+    await page.locator('.tools-modal').getByRole('button', { name: 'Sidebar + Graph', exact: true }).click()
     await page.locator('.tools-modal .commit-close-btn').click()
     await expect(page.locator('.terminal-panel.terminal-docked-full')).toHaveCount(0)
     await expect(page.locator('.terminal-panel.terminal-docked-wide')).toHaveCount(1)
@@ -683,11 +683,11 @@ test('the command palette toggles the panel and offers kill all', async () => {
 
 test('Settings → Terminal picks the shell of new terminals and sizes the text live', async () => {
     await page.keyboard.press('Control+,')
-    await page.locator('.tools-tabs .graph-filter', { hasText: 'Terminal' }).click()
+    await page.locator('.settings-nav-item', { hasText: 'Terminal' }).click()
 
     // Three shells are offered (no `Default` chip); PowerShell 7 resolves to Command Prompt when
     // pwsh.exe is missing, which is what the resolved tab label reports.
-    const chips = page.locator('.setting-choice-row .setting-chip')
+    const chips = page.locator('.settings-segmented .segmented-btn')
     await expect(chips.filter({ hasText: 'Command Prompt' })).toHaveCount(1)
     await expect(chips.filter({ hasText: 'Windows PowerShell' })).toHaveCount(1)
     await expect(chips.filter({ hasText: 'PowerShell 7' })).toHaveCount(1)
@@ -707,8 +707,8 @@ test('Settings → Terminal picks the shell of new terminals and sizes the text 
     await expect(page.locator('.terminal-panel')).toHaveCount(0)
 
     await page.keyboard.press('Control+,')
-    await page.locator('.tools-tabs .graph-filter', { hasText: 'Terminal' }).click()
-    await page.locator('.setting-chip', { hasText: 'Windows PowerShell' }).click()
+    await page.locator('.settings-nav-item', { hasText: 'Terminal' }).click()
+    await page.locator('.settings-segmented .segmented-btn', { hasText: 'Windows PowerShell' }).click()
     await page.locator('.tools-modal .commit-close-btn').click()
 
     // A terminal opened after the change uses the new shell; the setting survives the dialog.
@@ -719,8 +719,8 @@ test('Settings → Terminal picks the shell of new terminals and sizes the text 
     const readUi = () => page.evaluate(() => JSON.parse(localStorage.getItem('ui') ?? '{}'))
     const sizeBefore = (await readUi()).terminalFontSize
     await page.keyboard.press('Control+,')
-    await page.locator('.tools-tabs .graph-filter', { hasText: 'Terminal' }).click()
-    await page.locator('.setting-choice-row .setting-chip', { hasText: '18px' }).click()
+    await page.locator('.settings-nav-item', { hasText: 'Terminal' }).click()
+    await page.locator('.settings-segmented .segmented-btn', { hasText: /^18$/ }).click()
     await page.locator('.tools-modal .commit-close-btn').click()
     expect((await readUi()).terminalFontSize).toBe(18)
     expect((await readUi()).terminalShell).toBe('powershell')
@@ -737,7 +737,7 @@ test('Settings → Terminal picks the shell of new terminals and sizes the text 
 
 test('Settings → Terminal picks a font family with fallback to default', async () => {
     await page.keyboard.press('Control+,')
-    await page.locator('.tools-tabs .graph-filter', { hasText: 'Terminal' }).click()
+    await page.locator('.settings-nav-item', { hasText: 'Terminal' }).click()
     const readUi = () => page.evaluate(() => JSON.parse(localStorage.getItem('ui') ?? '{}'))
 
     // A preset chip persists the full stack (primary + Thai fallback). Exact labels: "Maple Mono" is a substring of
@@ -766,10 +766,10 @@ test('Settings → Terminal picks a font family with fallback to default', async
     await input.press('Enter')
     expect((await readUi()).terminalFontFamily).toContain('No Such Font On Earth')
     await expect(page.getByText('Font not installed — using default.')).toBeVisible()
-    await expect(page.locator('.tools-section-hint.font-state-line.missing .font-state-dot.missing')).toHaveCount(1)
+    await expect(page.locator('.settings-font-state.missing .font-state-dot.missing')).toHaveCount(1)
 
     // Reset restores the Consolas default behind a confirm.
-    await page.locator('.tools-modal .tools-reset-row button', { hasText: 'Reset to defaults' }).click()
+    await page.locator('.tools-modal .settings-footer button', { hasText: 'Reset terminal' }).click()
     await page.locator('.confirm-dialog button', { hasText: 'Reset' }).click()
     expect((await readUi()).terminalFontFamily).toContain('Consolas')
 
@@ -809,8 +809,8 @@ test('the tab limit setting raises the cap, and lowering it keeps open shells', 
 
     // Settings → Terminal → Tabs: raise the per-repo cap to 6.
     await page.keyboard.press('Control+,')
-    await page.locator('.tools-tabs .graph-filter', { hasText: 'Terminal' }).click()
-    await page.locator('.setting-chip', { hasText: /^6$/ }).click()
+    await page.locator('.settings-nav-item', { hasText: 'Terminal' }).click()
+    await page.locator('.settings-segmented .segmented-btn', { hasText: /^6$/ }).click()
     expect((await readUi()).terminalMaxTabs).toBe(6)
     await page.locator('.tools-modal .commit-close-btn').click()
 
@@ -835,8 +835,8 @@ test('the tab limit setting raises the cap, and lowering it keeps open shells', 
     // Lowering the limit back to 4 must not kill anything — the six shells keep running, the panel
     // just refuses to add a seventh until the count drops below the limit again.
     await page.keyboard.press('Control+,')
-    await page.locator('.tools-tabs .graph-filter', { hasText: 'Terminal' }).click()
-    await page.locator('.setting-chip', { hasText: /^4$/ }).click()
+    await page.locator('.settings-nav-item', { hasText: 'Terminal' }).click()
+    await page.locator('.settings-segmented .segmented-btn', { hasText: /^4$/ }).click()
     expect((await readUi()).terminalMaxTabs).toBe(4)
     await page.locator('.tools-modal .commit-close-btn').click()
     await expect(panel.locator('.terminal-tab')).toHaveCount(6)
