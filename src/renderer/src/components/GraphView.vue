@@ -53,12 +53,14 @@
         (e: 'toggle-terminal'): void
     }>()
 
-    /* One lane palette for every theme: lane 0 is the accent pink, the rest cycle through the four company hues. */
-    const LANE_COLORS = ['#F15BB5', '#00BBF9', '#9B5DE5', '#00F5D4', '#FEE440']
-    /* Branch/tag chip colours keep their own theme-aware sets (readable ink on light paper, vivid on dark surfaces). */
-    const COLORS = ['#FF8A2A', '#FFCB00', '#4FE05E', '#16D6A4', '#19C3F0', '#4D9CFF', '#8B7BFF', '#F05CFF']
-    const LIGHT_COLORS = ['#99335A', '#6A2203', '#7A560A', '#424E06', '#0C6F49', '#094649', '#0B6493', '#3C3990']
-    const DARK_COLORS = ['#EB8656', '#CD9C1F', '#91B349', '#2DC08E', '#00BDCE', '#4DACF6', '#9C96F8', '#D084D5']
+    /*
+     * Lane palettes: the same eight hues (pink, blue, green, violet, orange, cyan, magenta, gold) in two tones. Dark themes get
+     * OKLCH L 0.72 / C 0.14 tones (≥ 6.3:1 on every dark canvas); light paper themes get ink tones (≥ 3.3:1 on every light canvas).
+     * The first five are a product pick; the rest are ordered so every neighbouring pair — including the wrap from lane 7 back to
+     * lane 0 — stays at least 0.15 apart in OKLab. Branch chips take their commit's lane colour, so the palette also drives the chips.
+     */
+    const DARK_LANE_COLORS = ['#EC7C99', '#4DACF6', '#2DC08E', '#9C96F8', '#EB8656', '#00BDCE', '#D084D5', '#CD9C1F']
+    const LIGHT_LANE_COLORS = ['#8A1D41', '#094F8C', '#085C3A', '#3F3492', '#8F3510', '#00595F', '#7A2575', '#624800']
     /* Vivid avatar colors: deliberately spaced apart and without yellow. */
     const AVATAR_COLORS = ['#FF4D6D', '#FF8A3D', '#58E06B', '#22D3A7', '#29A8FF', '#6B7CFF', '#A855F7', '#E879F9']
     const laneW = 32
@@ -551,13 +553,13 @@
         return ui.theme === 'light' || ui.theme === 'light-retro' || ui.theme === 'win9x-opencode'
     }
 
-    function chipPalette(): string[] {
-        if (isLightTheme()) return LIGHT_COLORS
-        return ui.theme === 'dark' ? DARK_COLORS : COLORS
+    function lanePalette(): string[] {
+        return isLightTheme() ? LIGHT_LANE_COLORS : DARK_LANE_COLORS
     }
 
     function nodeColor(commit: CommitNode) {
-        return LANE_COLORS[commit.lane % LANE_COLORS.length]
+        const palette = lanePalette()
+        return palette[commit.lane % palette.length]
     }
     function isMergeEdge(commit: CommitNode, parent: string) {
         return commit.parents.indexOf(parent) > 0
@@ -745,21 +747,16 @@
             return refLabel(a).localeCompare(refLabel(b))
         })
     }
-    function chipColor(ref: string): string {
-        const kind = refKind(ref)
-        if (kind === 'tag') return 'var(--orange)'
-        const name = refLabel(ref)
-        return nameColor(kind === 'remote' ? name.slice(name.lastIndexOf('/') + 1) : name)
+    /** Branch chips wear their commit's lane colour so a chip points at its line; tags keep the theme orange. */
+    function chipColor(commit: CommitNode, ref: string): string {
+        if (refKind(ref) === 'tag') return 'var(--orange)'
+        return nodeColor(commit)
     }
 
     function hashString(s: string): number {
         let h = 0
         for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0
         return h
-    }
-    function nameColor(name: string): string {
-        const palette = chipPalette()
-        return palette[hashString(name) % palette.length]
     }
     const avatarAssignments = new Map<string, number>()
     /** Lazily fetched commit bodies (`%b`) for the message popover — the log itself only carries a `hasBody` marker. */
@@ -1081,12 +1078,6 @@
                         v-for="{ commit, parent, childIndex, parentIndex } in renderEdges"
                         :key="`${commit.hash}:${parent}`">
                         <path
-                            class="edge-glow"
-                            :class="{ merge: isMergeEdge(commit, parent) }"
-                            :d="edgePath(commit, parent, childIndex, parentIndex)"
-                            :stroke="edgeColor(commit, parent)"
-                            fill="none" />
-                        <path
                             class="edge-core"
                             :class="{ merge: isMergeEdge(commit, parent) }"
                             :d="edgePath(commit, parent, childIndex, parentIndex)"
@@ -1151,8 +1142,8 @@
                                 :class="refKind(ref)"
                                 :title="refLabel(ref)"
                                 :style="{
-                                    '--chip-color': chipColor(ref),
-                                    '--chip-fg': contrastText(chipColor(ref)),
+                                    '--chip-color': chipColor(commit, ref),
+                                    '--chip-fg': contrastText(chipColor(commit, ref)),
                                 }">
                                 <i-lucide-git-branch
                                     v-if="refKind(ref) === 'head' || refKind(ref) === 'local'"
@@ -1274,8 +1265,8 @@
                     class="ref-chip"
                     :class="refKind(ref)"
                     :style="{
-                        '--chip-color': chipColor(ref),
-                        '--chip-fg': contrastText(chipColor(ref)),
+                        '--chip-color': chipColor(tip.commit, ref),
+                        '--chip-fg': contrastText(chipColor(tip.commit, ref)),
                     }">
                     <i-lucide-git-branch
                         v-if="refKind(ref) === 'head' || refKind(ref) === 'local'"

@@ -3288,20 +3288,10 @@ body {
     background: color-mix(in srgb, var(--row-color, var(--teal)) 14%, transparent);
 }
 
-.edge-glow {
-    stroke-width: 6;
-    stroke-opacity: 0.11;
-    stroke-linecap: round;
-}
-
 .edge-core {
-    stroke-width: 2.5;
+    stroke-width: 2;
     stroke-opacity: 0.92;
     stroke-linecap: round;
-}
-
-.edge-glow.merge {
-    stroke-opacity: 0.13;
 }
 
 .edge-core.merge {
@@ -3455,17 +3445,24 @@ body {
     opacity: 0.85;
 }
 
-.ref-chip.local,
+/* Chips wear the commit's lane colour: HEAD solid + bold, local tinted, remote outline only. */
 .ref-chip.head {
     color: var(--chip-fg, #122d2c);
     background: var(--chip-color, var(--teal));
     border-color: var(--chip-color, var(--teal));
+    font-weight: 700;
+}
+
+.ref-chip.local {
+    color: color-mix(in srgb, var(--chip-color, var(--teal)) 70%, var(--text));
+    background: color-mix(in srgb, var(--chip-color, var(--teal)) 16%, transparent);
+    border-color: color-mix(in srgb, var(--chip-color, var(--teal)) 45%, transparent);
 }
 
 .ref-chip.remote {
-    color: var(--chip-color, var(--teal));
-    background: color-mix(in srgb, var(--chip-color, var(--teal)) 8%, transparent);
-    border-color: color-mix(in srgb, var(--chip-color, var(--teal)) 38%, transparent);
+    color: color-mix(in srgb, var(--chip-color, var(--teal)) 55%, var(--text-muted));
+    background: transparent;
+    border-color: color-mix(in srgb, var(--chip-color, var(--teal)) 40%, transparent);
 }
 
 .ref-chip.tag {
