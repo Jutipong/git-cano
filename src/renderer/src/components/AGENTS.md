@@ -606,7 +606,9 @@ Panel/modal component patterns. Loaded automatically when working under
       disable its inputs (plus `AppCheckbox` via its `disabled` prop) — never raise the busy overlay,
       it would bury `ErrorDialog` (also z-90).
 - **Settings-family modals keep their own structure**: `ToolsModal.vue` (720px, teal identity,
-  dense `btn small` buttons, section cards) and `GraphSettingsModal.vue` (400px) stay on
+  dense `btn small` buttons, section cards) and `GraphSettingsModal.vue` (760px two-pane: column
+  switches + date presets on the left, a live preview of the first 6 repo commits on the right;
+  presets only write `ui.commitDateFormat`, the active one is derived from the string) stay on
   `.rebase-modal`/`.modal-overlay` — only the create forms use the confirm family. Their text
   inputs/selects still speak the same pill language (`7px 12px`, `var(--radius-pill)`), header
   icons are `17px`, and the readonly column checks match the `18px` checkbox boxes. Its tab strip is
