@@ -3,7 +3,17 @@ import * as path from 'node:path'
 import { capDiffLines, parseDiff, parseNameStatus, parseNumstatMap } from '../parsers'
 import { getRepo } from './repo'
 import { pushUndo } from './undo'
-import { gitBinaryBuffer, MIME_BY_EXT, snapshotToCtxLines, toFileContent } from './util'
+import {
+    gitBinaryBuffer,
+    gitBlobHead,
+    looksBinary,
+    MAX_SNAPSHOT_BYTES,
+    MIME_BY_EXT,
+    PREVIEW_MAX_BYTES,
+    readBlobUnder,
+    toFileContent,
+    wholeFileLines,
+} from './util'
 
 import type { CommitFile, DiffLine, DiffMeta, FileContent, GitImage, StashEntry } from '@shared/types'
 
@@ -72,15 +82,6 @@ export async function getStashFiles(hash: string): Promise<CommitFile[]> {
     return files
 }
 
-function stashBlobAddedLines(file: string, snapshot: Buffer): DiffLine[] {
-    const lineTexts = snapshot.toString('utf8').split('\n')
-    if (lineTexts.length && lineTexts[lineTexts.length - 1] === '') lineTexts.pop()
-    const lines: DiffLine[] = [{ type: 'meta', oldNo: null, newNo: null, text: `diff --git a/${file} b/${file}` }]
-    lines.push({ type: 'hunk', oldNo: null, newNo: null, text: `@@ -0,0 +1,${lineTexts.length} @@` })
-    lineTexts.forEach((text, i) => lines.push({ type: 'add', oldNo: null, newNo: i + 1, text: `+${text}` }))
-    return lines
-}
-
 export async function getStashFileDiff(hash: string, file: string, context?: number): Promise<DiffLine[]> {
     const { path: p, git: g } = getRepo()
     let text = ''
@@ -91,26 +92,12 @@ export async function getStashFileDiff(hash: string, file: string, context?: num
 
     // Empty diff: unchanged files (opened from ALL FILES mode) render the stash-tree blob
     // as context; untracked files kept in the 3rd parent keep their added-lines rendering.
-    try {
-        const snapshot = await gitBinaryBuffer(p, ['cat-file', 'blob', `${hash}:${file}`])
-        if (snapshot.subarray(0, 8000).includes(0)) {
-            return [{ type: 'meta', oldNo: null, newNo: null, text: `Binary file ${file} not shown` }]
-        }
-        return capDiffLines(snapshotToCtxLines(file, snapshot.toString('utf8')))
-    } catch {
-        // not in the stash tree — fall through to the 3rd-parent check below
-    }
+    const tracked = await readBlobUnder(p, `${hash}:${file}`, MAX_SNAPSHOT_BYTES).catch(() => null)
+    if (tracked) return wholeFileLines(file, tracked, 'ctx')
     // empty tracked diff + untracked file kept in the stash's 3rd parent
-    let snapshot: Buffer
-    try {
-        snapshot = await gitBinaryBuffer(p, ['cat-file', 'blob', `${hash}^3:${file}`])
-    } catch {
-        return []
-    }
-    if (snapshot.subarray(0, 8000).includes(0)) {
-        return [{ type: 'meta', oldNo: null, newNo: null, text: `Binary file ${file} not shown` }]
-    }
-    return capDiffLines(stashBlobAddedLines(file, snapshot))
+    const untracked = await readBlobUnder(p, `${hash}^3:${file}`, MAX_SNAPSHOT_BYTES).catch(() => null)
+    if (!untracked) return []
+    return wholeFileLines(file, untracked, 'add')
 }
 
 export async function getStashFileMeta(hash: string, file: string): Promise<DiffMeta> {
@@ -118,11 +105,11 @@ export async function getStashFileMeta(hash: string, file: string): Promise<Diff
     const IMAGE_EXTS = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.ico', '.svg']
     const image = IMAGE_EXTS.includes(path.extname(file).toLowerCase())
     // tracked blob lives in the stash tree; untracked one in the 3rd parent
-    const snapshot = await gitBinaryBuffer(p, ['cat-file', 'blob', `${hash}:${file}`])
-        .catch(() => gitBinaryBuffer(p, ['cat-file', 'blob', `${hash}^3:${file}`]))
+    const head = await gitBlobHead(p, `${hash}:${file}`)
+        .catch(() => gitBlobHead(p, `${hash}^3:${file}`))
         .catch(() => null)
-    if (!snapshot) return { binary: false, image: false }
-    return { binary: snapshot.subarray(0, 8000).includes(0), image }
+    if (!head) return { binary: false, image: false }
+    return { binary: looksBinary(head), image }
 }
 
 export async function getStashImageVersion(hash: string, file: string): Promise<GitImage | null> {
@@ -139,10 +126,9 @@ export async function getStashImageVersion(hash: string, file: string): Promise<
 export async function getStashFileContent(hash: string, file: string): Promise<FileContent> {
     const { path: p } = getRepo()
     try {
-        const buf = await gitBinaryBuffer(p, ['cat-file', 'blob', `${hash}:${file}`]).catch(() =>
-            gitBinaryBuffer(p, ['cat-file', 'blob', `${hash}^3:${file}`])
-        )
-        return toFileContent(buf)
+        const read =
+            (await readBlobUnder(p, `${hash}:${file}`, PREVIEW_MAX_BYTES)) ?? (await readBlobUnder(p, `${hash}^3:${file}`, PREVIEW_MAX_BYTES))
+        return toFileContent(read)
     } catch {
         return { content: null, binary: false, tooLarge: false }
     }

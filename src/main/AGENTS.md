@@ -77,7 +77,13 @@ into every command fed a name from the UI:
 - `capDiffLines()` (`MAX_DIFF_LINES` 20k) truncates every diff/snapshot payload with a visible marker; whole-file views
   and untracked files are the reason it exists.
 - `logCache` / `branchCache` are MRU-bounded to 6 repos (`cacheLog`, `listBranches`) and survive `closeRepo` only within
-  that bound; `getCachedLog` touches the entry. Keep new per-repo caches bounded the same way.
+  that bound; `getCachedLog` touches the entry. Keep new per-repo caches bounded the same way. Each log entry also keeps at most
+  `LOG_CACHE_MAX_COMMITS` (1000) commits — the cache only paints the first page, so a load-more-deep log must not stay resident.
+- Size before you read (`git/util.ts`): whole-file views go through `readFileUnder` / `readBlobUnder` (`fs.stat` /
+  `git cat-file -s` first) with `MAX_SNAPSHOT_BYTES` (8 MB → "too large to display" marker) and previews with `PREVIEW_MAX_BYTES`;
+  binary probes read only the 8 KB window (`isBinaryFile` for worktree files, `gitBlobHead` for blobs). `textToDiffLines`
+  (`parsers.ts`) stops at `MAX_DIFF_LINES` while building, so don't wrap its result in `capDiffLines` again (it would re-cut the
+  marker). Never go back to reading a whole file/blob just to sniff it or to reject it as too large.
 - `hasRemoteCache` answers the per-refresh `remote:has` question without a `git remote` spawn. It is
   invalidated when the repo watcher sees `.git/config`, when `addRemote`/`setRemoteUrl` run, and on
   `closeRepo` (reopen re-checks). Any new remote mutation must invalidate it too.

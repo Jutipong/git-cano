@@ -2,7 +2,17 @@ import * as path from 'node:path'
 
 import { capDiffLines, parseDiff } from '../parsers'
 import { getRepo } from './repo'
-import { gitBinaryBuffer, MIME_BY_EXT, snapshotToCtxLines, toFileContent } from './util'
+import {
+    gitBinaryBuffer,
+    gitBlobHead,
+    looksBinary,
+    MAX_SNAPSHOT_BYTES,
+    MIME_BY_EXT,
+    PREVIEW_MAX_BYTES,
+    readBlobUnder,
+    toFileContent,
+    wholeFileLines,
+} from './util'
 
 import type { DiffLine, DiffMeta, FileContent, GitImage } from '@shared/types'
 
@@ -19,17 +29,9 @@ export async function getCommitFileDiff(hash: string, file: string, context?: nu
     } catch {}
     if (text.trim() || text.includes('Binary files')) return capDiffLines(parseDiff(text))
 
-    let snapshot: Buffer
-    try {
-        snapshot = await gitBinaryBuffer(p, ['cat-file', 'blob', `${hash}:${file}`])
-    } catch {
-        return []
-    }
-    if (snapshot.subarray(0, 8000).includes(0)) {
-        return [{ type: 'meta', oldNo: null, newNo: null, text: `Binary file ${file} not shown` }]
-    }
-    const content = snapshot.toString('utf8')
-    return capDiffLines(snapshotToCtxLines(file, content))
+    const snapshot = await readBlobUnder(p, `${hash}:${file}`, MAX_SNAPSHOT_BYTES).catch(() => null)
+    if (!snapshot) return []
+    return wholeFileLines(file, snapshot, 'ctx')
 }
 
 export async function getCommitFileMeta(hash: string, file: string): Promise<DiffMeta> {
@@ -37,8 +39,7 @@ export async function getCommitFileMeta(hash: string, file: string): Promise<Dif
     const IMAGE_EXTS = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.ico', '.svg']
     const image = IMAGE_EXTS.includes(path.extname(file).toLowerCase())
     try {
-        const snapshot = await gitBinaryBuffer(p, ['cat-file', 'blob', `${hash}:${file}`])
-        return { binary: snapshot.subarray(0, 8000).includes(0), image }
+        return { binary: looksBinary(await gitBlobHead(p, `${hash}:${file}`)), image }
     } catch {
         return { binary: false, image: false }
     }
@@ -59,7 +60,7 @@ export async function getCommitImageVersion(hash: string, file: string): Promise
 export async function getCommitFileContent(hash: string, file: string): Promise<FileContent> {
     const { path: p } = getRepo()
     try {
-        return toFileContent(await gitBinaryBuffer(p, ['cat-file', 'blob', `${hash}:${file}`]))
+        return toFileContent(await readBlobUnder(p, `${hash}:${file}`, PREVIEW_MAX_BYTES))
     } catch {
         return { content: null, binary: false, tooLarge: false }
     }

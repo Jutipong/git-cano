@@ -1,6 +1,6 @@
 <script setup lang="ts">
     import { errorMessage } from '@shared/errors'
-    import { inject, onMounted, ref, useTemplateRef } from 'vue'
+    import { inject, onMounted, ref, shallowRef, useTemplateRef } from 'vue'
     import ILucideMaximize from '~icons/lucide/maximize'
     import ILucideMinimize from '~icons/lucide/minimize'
 
@@ -42,7 +42,9 @@
 
     const history = ref<HistoryCommit[]>([])
     const selectedHash = ref<string | null>(null)
-    const diffLines = ref<{ type: string; text: string }[]>([])
+    // shallowRef: up to 20k diff lines, always replaced wholesale.
+    const diffLines = shallowRef<{ type: string; text: string }[]>([])
+    let selectRequest = 0
 
     onMounted(async () => {
         try {
@@ -55,10 +57,13 @@
 
     async function select(hash: string) {
         selectedHash.value = hash
+        // A slower response for an earlier pick must not overwrite the diff of the commit now selected.
+        const request = ++selectRequest
         try {
-            diffLines.value = await window.api.commitFileDiff(hash, props.file)
+            const lines = await window.api.commitFileDiff(hash, props.file)
+            if (request === selectRequest) diffLines.value = lines
         } catch {
-            diffLines.value = []
+            if (request === selectRequest) diffLines.value = []
         }
     }
 </script>

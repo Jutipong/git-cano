@@ -461,6 +461,50 @@
         startSettleRefits(2000)
     }
 
+    // Registered synchronously in setup, not inside onMounted after its awaits: a watcher created after an `await` has no active
+    // component scope, so Vue never stops it on unmount and every closed terminal would leak its closure. All callbacks no-op until
+    // `term` exists.
+
+    // A hidden view reports no box, so refit explicitly when it becomes the showing tab again.
+    watch(
+        () => props.visible,
+        shown => {
+            if (shown) nextTick(() => resizePty())
+        }
+    )
+    // Re-tint when the theme changes while the panel is open. `flush: 'post'` because the store writes `data-theme` from a
+    // component-less `watchEffect`, which Vue queues after this component's pre-flush watchers — reading the tokens earlier
+    // returns the previous theme's colours and the terminal stays on the old background.
+    watch(
+        () => ui.theme,
+        () => {
+            if (term) term.options.theme = { ...term.options.theme, ...themeColors() }
+            resizePty()
+        },
+        { flush: 'post' }
+    )
+    // Page zoom changes the terminal's CSS-pixel box (the ResizeObserver usually catches it, but a
+    // same-size box can slip through), so re-solve the grid on the next layout frame.
+    watch(
+        () => ui.zoom,
+        () => nextTick(() => resizePty())
+    )
+    // The terminal's font is its own setting, decoupled from the UI font size — apply it live to
+    // every open view and re-solve the grid. xterm re-measures the cell box on a later task,
+    // so refitting immediately would compute cols/rows from the stale cell size and clip x/y
+    // for some sizes — refitAfterFontChange waits for the face + stable grid instead.
+    watch(
+        () => [ui.terminalFontSize, ui.terminalFontFamily, ui.fontScale] as const,
+        () => {
+            if (!term) return
+            const familyStack = resolveTerminalFontFamily(ui.terminalFontFamily, DEFAULT_TERMINAL_FONT_FAMILY)
+            term.options.fontSize = fontSizePx()
+            term.options.fontFamily = familyStack
+            fontRefitSeq += 1
+            void refitAfterFontChange(fontRefitSeq, familyStack, fontSizePx())
+        }
+    )
+
     onMounted(async () => {
         await nextTick()
         await setup()
@@ -468,45 +512,6 @@
             resizeObserver = new ResizeObserver(() => resizePty())
             resizeObserver.observe(host.value)
         }
-        // A hidden view reports no box, so refit explicitly when it becomes the showing tab again.
-        watch(
-            () => props.visible,
-            shown => {
-                if (shown) nextTick(() => resizePty())
-            }
-        )
-        // Re-tint when the theme changes while the panel is open. `flush: 'post'` because the store writes `data-theme` from a
-        // component-less `watchEffect`, which Vue queues after this component's pre-flush watchers — reading the tokens earlier
-        // returns the previous theme's colours and the terminal stays on the old background.
-        watch(
-            () => ui.theme,
-            () => {
-                if (term) term.options.theme = { ...term.options.theme, ...themeColors() }
-                resizePty()
-            },
-            { flush: 'post' }
-        )
-        // Page zoom changes the terminal's CSS-pixel box (the ResizeObserver usually catches it, but a
-        // same-size box can slip through), so re-solve the grid on the next layout frame.
-        watch(
-            () => ui.zoom,
-            () => nextTick(() => resizePty())
-        )
-        // The terminal's font is its own setting, decoupled from the UI font size — apply it live to
-        // every open view and re-solve the grid. xterm re-measures the cell box on a later task,
-        // so refitting immediately would compute cols/rows from the stale cell size and clip x/y
-        // for some sizes — refitAfterFontChange waits for the face + stable grid instead.
-        watch(
-            () => [ui.terminalFontSize, ui.terminalFontFamily, ui.fontScale] as const,
-            () => {
-                if (!term) return
-                const familyStack = resolveTerminalFontFamily(ui.terminalFontFamily, DEFAULT_TERMINAL_FONT_FAMILY)
-                term.options.fontSize = fontSizePx()
-                term.options.fontFamily = familyStack
-                fontRefitSeq += 1
-                void refitAfterFontChange(fontRefitSeq, familyStack, fontSizePx())
-            }
-        )
     })
 
     onBeforeUnmount(() => {

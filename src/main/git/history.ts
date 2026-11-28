@@ -14,6 +14,11 @@ import type { BlameLine, CommitDetails, CommitNode, ReflogEntry } from '@shared/
  */
 const logCache = new Map<string, { limit: number; commits: CommitNode[] }>()
 const LOG_CACHE_MAX_REPOS = 6
+/**
+ * Commits kept per cached repo. The cache only paints the first page on a tab switch (`repo:logCached` asks for the page size), so a log
+ * scrolled thousands deep would otherwise stay resident in main for up to six repos with nothing ever reading past the top.
+ */
+const LOG_CACHE_MAX_COMMITS = 1000
 
 function logArgs(limit: number, skip?: number): string[] {
     return [
@@ -33,7 +38,8 @@ function logArgs(limit: number, skip?: number): string[] {
 /** Moves a repo's log entry to the MRU end of the bounded cache, evicting the oldest entry when full. */
 function cacheLog(repoPath: string, limit: number, commits: CommitNode[]): void {
     logCache.delete(repoPath)
-    logCache.set(repoPath, { limit, commits })
+    if (limit > LOG_CACHE_MAX_COMMITS) logCache.set(repoPath, { limit: LOG_CACHE_MAX_COMMITS, commits: commits.slice(0, LOG_CACHE_MAX_COMMITS) })
+    else logCache.set(repoPath, { limit, commits })
     while (logCache.size > LOG_CACHE_MAX_REPOS) {
         const oldest = logCache.keys().next().value
         if (oldest === undefined) break

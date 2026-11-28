@@ -12,6 +12,7 @@ import {
     parseMergeTreeOutput,
     parseNameStatus,
     parseNumstatMap,
+    textToDiffLines,
 } from '../../src/main/parsers'
 
 import type { DiffLine } from '../../src/shared/types'
@@ -148,6 +149,34 @@ describe('capDiffLines', () => {
         expect(capped[MAX_DIFF_LINES]).toMatchObject({ type: 'meta' })
         expect(capped[MAX_DIFF_LINES]!.text).toContain('truncated')
         expect(capped[MAX_DIFF_LINES]!.text).toContain('5 more lines')
+    })
+})
+
+describe('textToDiffLines', () => {
+    it('renders a snapshot as numbered context lines and drops the trailing newline', () => {
+        expect(textToDiffLines('a.txt', 'one\ntwo\n', 'ctx')).toEqual([
+            { type: 'meta', oldNo: null, newNo: null, text: 'snapshot a.txt' },
+            { type: 'hunk', oldNo: null, newNo: null, text: '@@ -1,2 +1,2 @@' },
+            { type: 'ctx', oldNo: 1, newNo: 1, text: ' one' },
+            { type: 'ctx', oldNo: 2, newNo: 2, text: ' two' },
+        ])
+    })
+
+    it('renders an added file as + lines', () => {
+        expect(textToDiffLines('b.txt', 'x', 'add')).toEqual([
+            { type: 'meta', oldNo: null, newNo: null, text: 'diff --git a/b.txt b/b.txt' },
+            { type: 'hunk', oldNo: null, newNo: null, text: '@@ -0,0 +1,1 @@' },
+            { type: 'add', oldNo: null, newNo: 1, text: '+x' },
+        ])
+    })
+
+    it('stops at the cap with the same output capDiffLines gives over the full list', () => {
+        const content = Array.from({ length: MAX_DIFF_LINES + 10 }, (_, i) => `line ${i}`).join('\n')
+        const capped = textToDiffLines('big.txt', content, 'add')
+        expect(capped).toHaveLength(MAX_DIFF_LINES + 1)
+        expect(capped[MAX_DIFF_LINES - 1]).toMatchObject({ type: 'add', newNo: MAX_DIFF_LINES - 2 })
+        // 2 header lines + (MAX + 10) content lines, MAX shown → 12 hidden — what capDiffLines reports for the uncapped list.
+        expect(capped[MAX_DIFF_LINES]!.text).toContain('12 more lines')
     })
 })
 

@@ -669,16 +669,18 @@
         measureCache.set(key, width)
         return width
     }
+    // Sized from the whole log, not the search-filtered rows: re-measuring every author/date on each search keystroke was pure churn,
+    // and the columns now stay put while typing.
     const authorW = computed(() => {
         let widest = 0
-        for (const author of new Set(visibleCommits.value.map(commit => commit.author))) {
+        for (const author of new Set(props.commits.map(commit => commit.author))) {
             widest = Math.max(widest, measureText(author, 13))
         }
         return Math.round(Math.min(AUTHOR_MAX_W, Math.max(AUTHOR_MIN_W, widest + 8)))
     })
     const dateW = computed(() => {
         let widest = 0
-        for (const date of new Set(visibleCommits.value.map(commit => formatDatePattern(commit.date, commitDatePattern.value)))) {
+        for (const date of new Set(props.commits.map(commit => formatDatePattern(commit.date, commitDatePattern.value)))) {
             widest = Math.max(widest, measureText(date, 11))
         }
         return Math.round(Math.min(130, Math.max(DATE_MIN_W, widest + 8)))

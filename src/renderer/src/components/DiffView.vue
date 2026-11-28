@@ -1,6 +1,6 @@
 <script setup lang="ts">
     import { errorMessage } from '@shared/errors'
-    import { nextTick, computed, inject, onBeforeUnmount, onMounted, ref, watch, type FunctionalComponent } from 'vue'
+    import { nextTick, computed, inject, onBeforeUnmount, onMounted, ref, shallowRef, watch, type FunctionalComponent } from 'vue'
     import Rider from '~icons/devicon/rider'
     import VisualStudioCode from '~icons/devicon/vscode'
     import ILucideArrowDown from '~icons/lucide/arrow-down'
@@ -105,12 +105,12 @@
     /** Side whose full file content is being copied (spinner + double-click guard). */
     const copySide = ref<'left' | 'right' | null>(null)
 
-    const lines = ref<DiffLine[]>([])
+    // shallowRef: up to 20k rows, always replaced wholesale — a deep ref would proxy every line on each full-array pass.
+    const lines = shallowRef<DiffLine[]>([])
     const loading = ref(false)
     const isFullscreen = ref(false)
     const meta = ref<{ binary: boolean; image: boolean } | null>(null)
     const images = ref<{ oldUrl: string | null; newUrl: string | null } | null>(null)
-    const rawPatch = ref('')
 
     /** Release the blob URLs backing the image diff (called on every reload and on unmount). */
     function revokeImages(): void {
@@ -159,8 +159,8 @@
     let lensTimer: number | undefined
     let blameKey = ''
     let blameFlight: Promise<void> | null = null
-    const blameNew = ref(new Map<number, BlameLine>())
-    const blameOld = ref(new Map<number, BlameLine>())
+    const blameNew = shallowRef(new Map<number, BlameLine>())
+    const blameOld = shallowRef(new Map<number, BlameLine>())
     const blameNewFailed = ref(false)
 
     const searchQuery = ref('')
@@ -172,7 +172,6 @@
         lines.value = []
         meta.value = null
         revokeImages()
-        rawPatch.value = ''
         currentChange.value = 0
         showToTop.value = false
         htmlCache = new Map()
@@ -212,15 +211,10 @@
                 }
                 return
             }
-            const [diff, diffMeta, patch] = await Promise.all([
-                window.api.diff(f.path, f.staged, context),
-                window.api.diffMeta(f.path, f.staged),
-                window.api.rawPatch(f.path, f.staged),
-            ])
+            const [diff, diffMeta] = await Promise.all([window.api.diff(f.path, f.staged, context), window.api.diffMeta(f.path, f.staged)])
             if (seq !== loadSeq) return
             lines.value = diff
             meta.value = diffMeta
-            rawPatch.value = patch
             if (diffMeta.image) {
                 const [oldImage, newImage] = await Promise.all([
                     window.api.imageVersion(f.path, 'head'),
@@ -634,8 +628,12 @@
     }
 
     async function actOnHunk(hunkOrdinal: number) {
-        if (!props.file || !props.refresh || rawPatch.value.trim() === '') return
+        if (!props.file || !props.refresh) return
         try {
+            // Fetched on click rather than kept per diff: the patch text is a second full copy of the diff, needed only to tell
+            // an untracked file (no patch — nothing to stage hunk-wise) from a real one.
+            const patch = await window.api.rawPatch(props.file.path, props.file.staged)
+            if (patch.trim() === '') return
             await useUiTransientStore().withBusy(
                 () => window.api.stageHunks(props.file!.path, props.file!.staged, [hunkOrdinal], props.file!.staged),
                 props.file.staged ? 'Unstaging…' : 'Staging…'
@@ -954,6 +952,8 @@
         resizeObserver = null
         if (scrollSyncTimer) clearTimeout(scrollSyncTimer)
         window.removeEventListener('keydown', onGlobalKeyDown, true)
+        // Invalidate any image fetch still in flight so setImageUrls() drops it instead of minting blob URLs nobody revokes.
+        loadSeq++
         revokeImages()
     })
 

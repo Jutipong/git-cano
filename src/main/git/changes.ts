@@ -3,7 +3,17 @@ import * as path from 'node:path'
 
 import { capContextSection, capDiffLines, parseDiff } from '../parsers'
 import { getRepo, getRepoFor } from './repo'
-import { gitBinaryBuffer, isBinaryFile, isUntracked, resolveGitDir, snapshotToCtxLines } from './util'
+import {
+    gitBlobHead,
+    isBinaryFile,
+    isUntracked,
+    looksBinary,
+    MAX_SNAPSHOT_BYTES,
+    readBlobUnder,
+    readFileUnder,
+    resolveGitDir,
+    wholeFileLines,
+} from './util'
 
 import type { AiContextScope, DiffLine, DiffMeta } from '@shared/types'
 
@@ -68,8 +78,7 @@ export async function getDiffMeta(file: string, staged: boolean): Promise<DiffMe
             // Probe the content getDiff() will display instead of mislabeling it binary.
             if (staged) {
                 try {
-                    const blob = await gitBinaryBuffer(p, ['cat-file', '-p', `:${file}`])
-                    return { binary: blob.subarray(0, 8000).includes(0), image }
+                    return { binary: looksBinary(await gitBlobHead(p, `:${file}`)), image }
                 } catch {
                     return { binary: false, image }
                 }
@@ -86,7 +95,7 @@ export async function getDiffMeta(file: string, staged: boolean): Promise<DiffMe
 export async function getDiff(file: string, staged: boolean, context?: number): Promise<DiffLine[]> {
     const { path: p, git: g } = getRepo()
     if (!staged && (await isUntracked(g, file))) {
-        return capDiffLines(getUntrackedDiff(p, file))
+        return getUntrackedDiff(p, file)
     }
     const unified = `--unified=${context ?? 3}`
     const args = staged ? ['diff', '--cached', unified, '--no-color', '--', file] : ['diff', unified, '--no-color', '--', file]
@@ -97,22 +106,13 @@ export async function getDiff(file: string, staged: boolean, context?: number): 
     if (text.trim() || text.includes('Binary files')) return capDiffLines(parseDiff(text, file))
     // Empty diff = unchanged file (opened from ALL FILES mode) — show the full content
     // like Fork/GitKraken's file tree instead of an empty diff.
-    return capDiffLines(await fullFileLines(p, file, staged))
+    return fullFileLines(p, file, staged)
 }
 
-function getUntrackedDiff(repoPath: string, file: string): DiffLine[] {
-    let content = ''
-    try {
-        content = fs.readFileSync(path.join(repoPath, file), 'utf8')
-    } catch {
-        return [{ type: 'meta', oldNo: null, newNo: null, text: `diff --git a/${file} b/${file}` }]
-    }
-    const lineTexts = content.split('\n')
-    if (lineTexts.length && lineTexts[lineTexts.length - 1] === '') lineTexts.pop()
-    const lines: DiffLine[] = [{ type: 'meta', oldNo: null, newNo: null, text: `diff --git a/${file} b/${file}` }]
-    lines.push({ type: 'hunk', oldNo: null, newNo: null, text: `@@ -0,0 +1,${lineTexts.length} @@` })
-    lineTexts.forEach((text, i) => lines.push({ type: 'add', oldNo: null, newNo: i + 1, text: `+${text}` }))
-    return lines
+async function getUntrackedDiff(repoPath: string, file: string): Promise<DiffLine[]> {
+    const read = await readFileUnder(path.join(repoPath, file), MAX_SNAPSHOT_BYTES)
+    if (!read) return [{ type: 'meta', oldNo: null, newNo: null, text: `diff --git a/${file} b/${file}` }]
+    return wholeFileLines(file, read, 'add')
 }
 
 /**
@@ -120,25 +120,11 @@ function getUntrackedDiff(repoPath: string, file: string): DiffLine[] {
  * Fork/GitKraken instead of an empty diff. `staged` selects the index blob, otherwise the working-tree file.
  */
 async function fullFileLines(repoPath: string, file: string, staged: boolean): Promise<DiffLine[]> {
-    let buf: Buffer | null = null
-    if (staged) {
-        try {
-            buf = await gitBinaryBuffer(repoPath, ['cat-file', '-p', `:${file}`])
-        } catch {
-            buf = null
-        }
-    } else {
-        try {
-            buf = await fs.promises.readFile(path.join(repoPath, file))
-        } catch {
-            buf = null
-        }
-    }
-    if (!buf) return []
-    if (buf.subarray(0, 8000).includes(0)) {
-        return [{ type: 'meta', oldNo: null, newNo: null, text: `Binary file ${file} not shown` }]
-    }
-    return snapshotToCtxLines(file, buf.toString('utf8'))
+    const read = staged
+        ? await readBlobUnder(repoPath, `:${file}`, MAX_SNAPSHOT_BYTES).catch(() => null)
+        : await readFileUnder(path.join(repoPath, file), MAX_SNAPSHOT_BYTES)
+    if (!read) return []
+    return wholeFileLines(file, read, 'ctx')
 }
 
 export async function getRawPatch(file: string, staged: boolean): Promise<string> {

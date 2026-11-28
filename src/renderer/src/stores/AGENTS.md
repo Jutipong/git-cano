@@ -68,6 +68,14 @@ app-level UI rules live in `src/renderer/AGENTS.md`.
   (`utils/persistStorage.ts`): the persistedstate plugin writes the whole picked state per mutation,
   so a drag would otherwise hit localStorage every frame. Outside a burst writes stay write-through —
   never reintroduce a timed debounce, it can clobber an external localStorage edit on reload.
+- Big payloads that are only ever replaced wholesale stay out of deep reactivity: `commits` entries are `markRaw`, each tab's
+  `status` is assigned as `markRaw(status)`, `branchList` / `tagList` and DiffView's `lines` / blame maps are `shallowRef`.
+  Mutating any of them in place would no longer re-render — replace the value instead.
+- `refresh()` keeps the current `commits` array when the fetched log has the same hashes and refs (`sameLog`), so watcher/focus
+  refreshes don't make GraphView rebuild its per-commit indexes. GraphView sizes the author/date columns from the whole log, not
+  the search-filtered rows.
+- Watchers in a component must be created synchronously in setup — one created after an `await` (e.g. inside an async
+  `onMounted`) has no component scope and is never stopped on unmount (this leaked one closure per closed terminal).
 - `GraphView` keeps a per-commit lowercase search haystack (`searchHaystack`) and `DiffView` keeps
   `searchableLines` per diff; do not go back to building/lowercasing those strings inside the filter
   on every keystroke.

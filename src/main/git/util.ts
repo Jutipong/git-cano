@@ -1,6 +1,8 @@
-import { execFile } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
+
+import { textToDiffLines } from '../parsers'
 
 import type { DiffLine, FileContent } from '@shared/types'
 import type { SimpleGit } from 'simple-git'
@@ -27,12 +29,74 @@ export function gitBinaryBuffer(cwd: string, args: string[]): Promise<Buffer> {
     })
 }
 
+/** Bytes probed for a NUL byte to call content binary (git's own heuristic window). */
+const BINARY_PROBE_BYTES = 8000
+
+export function looksBinary(buf: Buffer): boolean {
+    return buf.subarray(0, BINARY_PROBE_BYTES).includes(0)
+}
+
+/** Reads only the probe window — a multi-GB untracked file must not be pulled into memory just to be called binary. */
 export function isBinaryFile(repoPath: string, file: string): boolean {
+    let fd: number | null = null
     try {
-        const buf = fs.readFileSync(path.join(repoPath, file))
-        return buf.subarray(0, 8000).includes(0)
+        fd = fs.openSync(path.join(repoPath, file), 'r')
+        const head = Buffer.alloc(BINARY_PROBE_BYTES)
+        const bytesRead = fs.readSync(fd, head, 0, BINARY_PROBE_BYTES, 0)
+        return looksBinary(head.subarray(0, bytesRead))
     } catch {
         return false
+    } finally {
+        if (fd !== null) fs.closeSync(fd)
+    }
+}
+
+/** First bytes of a blob spec (`<rev>:<path>`, `:<path>`) for the binary probe; git is stopped once the window is filled. */
+export function gitBlobHead(cwd: string, spec: string): Promise<Buffer> {
+    return new Promise((resolve, reject) => {
+        const child = spawn('git', ['cat-file', 'blob', spec], { cwd })
+        const chunks: Buffer[] = []
+        let size = 0
+        child.stdout.on('data', (chunk: Buffer) => {
+            if (size >= BINARY_PROBE_BYTES) return
+            chunks.push(chunk)
+            size += chunk.length
+            if (size >= BINARY_PROBE_BYTES) child.kill()
+        })
+        child.on('error', reject)
+        child.on('close', code => {
+            if (code === 0 || size >= BINARY_PROBE_BYTES) resolve(Buffer.concat(chunks).subarray(0, BINARY_PROBE_BYTES))
+            else reject(new Error(`git cat-file blob ${spec} failed`))
+        })
+    })
+}
+
+/** A blob/file read only when it fits the limit: `buf` is null when it is bigger (its size is still reported). */
+export interface SizedRead {
+    size: number
+    buf: Buffer | null
+}
+
+/** Reads a blob spec only when it is at most `maxBytes`; null when the spec doesn't resolve. */
+export async function readBlobUnder(cwd: string, spec: string, maxBytes: number): Promise<SizedRead | null> {
+    let size: number
+    try {
+        size = Number((await gitBinaryBuffer(cwd, ['cat-file', '-s', spec])).toString().trim())
+    } catch {
+        return null
+    }
+    if (size > maxBytes) return { size, buf: null }
+    return { size, buf: await gitBinaryBuffer(cwd, ['cat-file', 'blob', spec]) }
+}
+
+/** Reads a working-tree file only when it is at most `maxBytes`; null when it can't be read. */
+export async function readFileUnder(absPath: string, maxBytes: number): Promise<SizedRead | null> {
+    try {
+        const { size } = await fs.promises.stat(absPath)
+        if (size > maxBytes) return { size, buf: null }
+        return { size, buf: await fs.promises.readFile(absPath) }
+    } catch {
+        return null
     }
 }
 
@@ -45,16 +109,20 @@ export async function isUntracked(g: SimpleGit, file: string): Promise<boolean> 
     }
 }
 
-/** Shared blob → context-lines rendering used by the commit/stash/workdir snapshot fallbacks. */
-export function snapshotToCtxLines(file: string, content: string): DiffLine[] {
-    const snapshotLines = content.split('\n')
-    if (snapshotLines[snapshotLines.length - 1] === '') snapshotLines.pop()
-    const lines: DiffLine[] = [{ type: 'meta', oldNo: null, newNo: null, text: `snapshot ${file}` }]
-    lines.push({ type: 'hunk', oldNo: null, newNo: null, text: `@@ -1,${snapshotLines.length} +1,${snapshotLines.length} @@` })
-    snapshotLines.forEach((line, index) => {
-        lines.push({ type: 'ctx', oldNo: index + 1, newNo: index + 1, text: ` ${line}` })
-    })
-    return lines
+/**
+ * Whole-file views (unchanged-file snapshots, untracked/added files) are not rendered past this size: the 20k-line cap bounds the payload,
+ * but reading and splitting a huge file to reach it would still spike main-process memory.
+ */
+export const MAX_SNAPSHOT_BYTES = 8 * 1024 * 1024
+
+/** Shared whole-file rendering for the workdir/commit/stash fallbacks: too-large / binary markers, else capped text lines. */
+export function wholeFileLines(file: string, read: SizedRead, kind: 'ctx' | 'add'): DiffLine[] {
+    if (!read.buf) {
+        const megabytes = (read.size / (1024 * 1024)).toFixed(1)
+        return [{ type: 'meta', oldNo: null, newNo: null, text: `File ${file} is too large to display (${megabytes} MB)` }]
+    }
+    if (looksBinary(read.buf)) return [{ type: 'meta', oldNo: null, newNo: null, text: `Binary file ${file} not shown` }]
+    return textToDiffLines(file, read.buf.toString('utf8'), kind)
 }
 
 /** Resolves the actual git dir — handles linked worktrees where `.git` is a pointer file. */
@@ -77,9 +145,10 @@ export function gitDirFor(repoPath: string): string {
 /** Max bytes read for read-only preview (markdown / JSON) — larger files report tooLarge. */
 export const PREVIEW_MAX_BYTES = 1024 * 1024
 
-export function toFileContent(buf: Buffer | null): FileContent {
-    if (!buf) return { content: null, binary: false, tooLarge: false }
-    if (buf.length > PREVIEW_MAX_BYTES) return { content: null, binary: false, tooLarge: true }
-    if (buf.subarray(0, 8000).includes(0)) return { content: null, binary: true, tooLarge: false }
-    return { content: buf.toString('utf8'), binary: false, tooLarge: false }
+/** Preview content from a read made with PREVIEW_MAX_BYTES (`readBlobUnder` / `readFileUnder`) — oversized files are never read. */
+export function toFileContent(read: SizedRead | null): FileContent {
+    if (!read) return { content: null, binary: false, tooLarge: false }
+    if (!read.buf) return { content: null, binary: false, tooLarge: true }
+    if (looksBinary(read.buf)) return { content: null, binary: true, tooLarge: false }
+    return { content: read.buf.toString('utf8'), binary: false, tooLarge: false }
 }

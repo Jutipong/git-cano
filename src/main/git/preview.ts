@@ -4,7 +4,7 @@ import * as path from 'node:path'
 import { resolveMarkdownImagePath } from '@shared/markdownImages'
 
 import { getRepo } from './repo'
-import { gitBinaryBuffer, MIME_BY_EXT, toFileContent } from './util'
+import { gitBinaryBuffer, MIME_BY_EXT, PREVIEW_MAX_BYTES, readBlobUnder, readFileUnder, toFileContent } from './util'
 
 import type { FileContent, GitImage } from '@shared/types'
 
@@ -37,8 +37,10 @@ export async function getImageVersion(file: string, source: 'workdir' | 'index' 
 export async function getWorkdirFileContent(file: string, staged: boolean): Promise<FileContent> {
     const { path: p } = getRepo()
     try {
-        const buf = staged ? await gitBinaryBuffer(p, ['cat-file', '-p', `:${file}`]) : await fs.promises.readFile(path.join(p, file))
-        return toFileContent(buf)
+        const read = staged
+            ? await readBlobUnder(p, `:${file}`, PREVIEW_MAX_BYTES)
+            : await readFileUnder(path.join(p, file), PREVIEW_MAX_BYTES)
+        return toFileContent(read)
     } catch {
         return { content: null, binary: false, tooLarge: false }
     }

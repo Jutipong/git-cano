@@ -1,7 +1,7 @@
 import { errorMessage } from '@shared/errors'
 import { assignLanes } from '@shared/lanes'
 import { defineStore } from 'pinia'
-import { computed, markRaw, ref, watch } from 'vue'
+import { computed, markRaw, ref, shallowRef, watch } from 'vue'
 
 import { confirmDialog } from '../utils/confirm'
 import { isConflicted } from '../utils/status'
@@ -24,9 +24,21 @@ function rawCommits(list: CommitNode[]): CommitNode[] {
     return list
 }
 
+/** Same commits in the same order with the same ref labels — every other field (parents, subject, lane) is fixed by hash and order. */
+function sameLog(current: CommitNode[], next: CommitNode[]): boolean {
+    if (current.length !== next.length) return false
+    for (let i = 0; i < next.length; i++) {
+        const before = current[i]!
+        const after = next[i]!
+        if (before.hash !== after.hash || before.refs.join('\0') !== after.refs.join('\0')) return false
+    }
+    return true
+}
+
 export interface RepoTab {
     path: string
     name: string
+    /** Always assigned as `markRaw(status)` — status is replaced wholesale, so a deep proxy over every file entry of every tab buys nothing. */
     status: RepoStatus
 }
 
@@ -77,9 +89,9 @@ export const useRepoStore = defineStore('repo', () => {
     const activeTab = ref(0)
     const commits = ref<CommitNode[]>([])
     /** Latest branch list for the active repo — kept here so the sidebar doesn't spawn a second branch fetch per refresh. */
-    const branchList = ref<{ local: BranchInfo[]; remote: BranchInfo[] } | null>(null)
+    const branchList = shallowRef<{ local: BranchInfo[]; remote: BranchInfo[] } | null>(null)
     /** Latest tag data for the active repo — fetched alongside branches in refresh() so the sidebar reads from the store. */
-    const tagList = ref<{ name: string; hash: string }[]>([])
+    const tagList = shallowRef<{ name: string; hash: string }[]>([])
     const loadingTags = ref(false)
     const remoteTagNames = ref<string[]>([])
     const hasRemote = ref(false)
@@ -208,12 +220,12 @@ export const useRepoStore = defineStore('repo', () => {
         void window.api.recentAdd(status.path).catch(() => {})
         const existingIndex = tabs.value.findIndex(tab => tab.path === status.path)
         if (existingIndex >= 0) {
-            tabs.value[existingIndex].status = status
+            tabs.value[existingIndex].status = markRaw(status)
             activeTab.value = existingIndex
             syncSession()
             return
         }
-        tabs.value.push({ path: status.path, name: status.name, status })
+        tabs.value.push({ path: status.path, name: status.name, status: markRaw(status) })
         activeTab.value = tabs.value.length - 1
         // Solo is per-repo view state — a newly opened repo always starts with the full graph,
         // even if it happens to have a branch with the same name as the previous solo.
@@ -297,7 +309,9 @@ export const useRepoStore = defineStore('repo', () => {
             ])
             if (!tabs.value.some(tab => tab.path === status.path)) return
             if (tabs.value[activeTab.value]?.path !== status.path) return
-            commits.value = rawCommits(log)
+            // Watcher/focus refreshes usually return the log unchanged — keeping the old array spares GraphView rebuilding every
+            // per-commit index and width over the whole (possibly load-more deep) log.
+            if (!sameLog(commits.value, log)) commits.value = rawCommits(log)
             // A second solo may have started mid-flight — only apply files for the current one.
             if (soloBranch.value === solo) soloFiles.value = focused
             hasMore.value = log.length >= limit
@@ -308,7 +322,7 @@ export const useRepoStore = defineStore('repo', () => {
             loadedPath.value = status.path
             lastRefreshAt = Date.now()
             const index = tabs.value.findIndex(tab => tab.path === status.path)
-            if (index >= 0) tabs.value[index].status = status
+            if (index >= 0) tabs.value[index].status = markRaw(status)
             // Remote tag lookup is network-bound; do not hold repository switching on it.
             if (needTags) void loadRemoteTags(status.path)
             return branches
@@ -344,13 +358,13 @@ export const useRepoStore = defineStore('repo', () => {
             if (tabs.value[activeTab.value]?.path !== status.path) return
             const prev = tabs.value[activeTab.value]?.status
             if (!prev) {
-                tabs.value[activeTab.value].status = status
+                tabs.value[activeTab.value].status = markRaw(status)
                 return
             }
             // only swap the status object (and escalate) on a real change — an unconditional swap
             // would retrigger the sidebar's repo watcher on every focus, refetching tags for nothing
             if (statusSignature(prev) !== statusSignature(status)) {
-                tabs.value[activeTab.value].status = status
+                tabs.value[activeTab.value].status = markRaw(status)
                 await refresh(status)
             }
         } catch {}
@@ -379,7 +393,7 @@ export const useRepoStore = defineStore('repo', () => {
             const [status, state] = await Promise.all([window.api.status(), window.api.repoState()])
             if (tabs.value[activeTab.value]?.path !== status.path) return
             const index = tabs.value.findIndex(t => t.path === status.path)
-            if (index >= 0) tabs.value[index].status = status
+            if (index >= 0) tabs.value[index].status = markRaw(status)
             repoState.value = state
         } catch {}
     }

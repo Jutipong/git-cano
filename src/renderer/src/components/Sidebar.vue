@@ -290,7 +290,8 @@
     const dropTarget = ref<string | null>(null)
     const activeTag = ref<string | null>(null)
     const tagMenu = ref<TagMenuState | null>(null)
-    const remoteTagNames = computed(() => repoStore.remoteTagNames)
+    // A Set, not the store's array: every tag row asks "is this on the remote?", which was O(tags × remote tags) per render.
+    const remoteTagNames = computed(() => new Set(repoStore.remoteTagNames))
     const hasRemote = computed(() => repoStore.hasRemote)
     const pendingRemoteTag = ref<string | null>(null)
     const refreshingTags = computed(() => loadingTags.value || loadingRemoteTags.value)
@@ -543,7 +544,7 @@
             x: event.clientX,
             y: event.clientY,
             tag,
-            onRemote: remoteTagNames.value.includes(tag.name),
+            onRemote: remoteTagNames.value.has(tag.name),
             canPush: hasRemote.value,
             checkingRemote: loadingRemoteTags.value,
         }
@@ -944,7 +945,7 @@
                             <i-lucide-tag
                                 width="13"
                                 height="13"
-                                :class="{ 'tag-on-remote': remoteTagNames.includes(tag.name) }" />
+                                :class="{ 'tag-on-remote': remoteTagNames.has(tag.name) }" />
                             <ThinkSpinner
                                 v-if="pendingRemoteTag === tag.name"
                                 compact

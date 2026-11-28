@@ -72,17 +72,41 @@ export function parseLog(text: string): CommitNode[] {
  * marker instead of driving the app into swap.
  */
 export const MAX_DIFF_LINES = 20_000
+function truncationMarker(hiddenLines: number): DiffLine {
+    return { type: 'meta', oldNo: null, newNo: null, text: `… truncated — ${hiddenLines} more lines not shown (view too large)` }
+}
+
 export function capDiffLines(lines: DiffLine[]): DiffLine[] {
     if (lines.length <= MAX_DIFF_LINES) return lines
-    return [
-        ...lines.slice(0, MAX_DIFF_LINES),
-        {
-            type: 'meta',
-            oldNo: null,
-            newNo: null,
-            text: `… truncated — ${lines.length - MAX_DIFF_LINES} more lines not shown (view too large)`,
-        },
-    ]
+    return [...lines.slice(0, MAX_DIFF_LINES), truncationMarker(lines.length - MAX_DIFF_LINES)]
+}
+
+/**
+ * Whole-file text → diff lines: `'ctx'` renders an unchanged-file snapshot, `'add'` an untracked/added file. Stops at MAX_DIFF_LINES while
+ * building (same output as capDiffLines over the full list) — capping afterwards would first create one DiffLine per line of the file.
+ */
+export function textToDiffLines(file: string, content: string, kind: 'ctx' | 'add'): DiffLine[] {
+    const texts = content.split('\n')
+    if (texts[texts.length - 1] === '') texts.pop()
+    const count = texts.length
+    const lines: DiffLine[] =
+        kind === 'ctx'
+            ? [
+                  { type: 'meta', oldNo: null, newNo: null, text: `snapshot ${file}` },
+                  { type: 'hunk', oldNo: null, newNo: null, text: `@@ -1,${count} +1,${count} @@` },
+              ]
+            : [
+                  { type: 'meta', oldNo: null, newNo: null, text: `diff --git a/${file} b/${file}` },
+                  { type: 'hunk', oldNo: null, newNo: null, text: `@@ -0,0 +1,${count} @@` },
+              ]
+    const shown = Math.min(count, MAX_DIFF_LINES - lines.length)
+    for (let i = 0; i < shown; i++) {
+        const lineNo = i + 1
+        if (kind === 'ctx') lines.push({ type: 'ctx', oldNo: lineNo, newNo: lineNo, text: ` ${texts[i]}` })
+        else lines.push({ type: 'add', oldNo: null, newNo: lineNo, text: `+${texts[i]}` })
+    }
+    if (shown < count) lines.push(truncationMarker(count - shown))
+    return lines
 }
 
 export function parseDiff(text: string, file?: string): DiffLine[] {
