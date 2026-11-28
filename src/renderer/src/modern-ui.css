@@ -2955,6 +2955,15 @@ body {
     padding-left: 9px;
 }
 
+/* Segoe UI's line box sits glyphs low; trim it so flex centering uses the ink */
+.file-row > .badge,
+.file-row > .file-path,
+.file-row > .commit-file-stats,
+.dir-row .dir-name,
+.dir-row .dir-count {
+    text-box: trim-both cap alphabetic;
+}
+
 /* folder rows share the file rows' pill so chevrons and badges line up (the indent stays inline) */
 .dir-row {
     min-height: 26px;
