@@ -150,14 +150,15 @@ Panel/modal component patterns. Loaded automatically when working under
   the overlay leaves a ~14px sliver on the right edge where it would otherwise peek
   out beside the diff's own button.
 - **Lane colours** (`DARK_LANE_COLORS` / `LIGHT_LANE_COLORS` in `GraphView.vue`, picked by
-  `isLightTheme()`): the same ten OKLCH hues in a soft dark-theme tone (C 0.10) and an ink tone for
-  the light paper themes (C 0.09) — deliberately muted, not neon — with lightness alternating
+  `isLightTheme()`): the same ten OKLCH hues in a dark-theme tone (C ≈ 0.15) and an ink tone for
+  the light paper themes (C ≈ 0.13) — raised from C 0.10 / 0.09 because the muted set read as faded;
+  hues the sRGB gamut cannot carry that far sit at their gamut edge — with lightness alternating
   bright/deep so hue neighbours still differ. The first four (pink, green, blue, orange) are a
   product pick; the rest are ordered so every neighbouring lane (wrap included) stays ≥ 0.15 apart
   in OKLab — check
   contrast against each theme's `--canvas` before changing a value. Branch chips take their commit's
   lane colour (`chipColor(commit, ref)`), tags keep `--orange`; HEAD is solid + bold, local is a
-  tint, remote is outline only. Edges are a single 2px `edge-core` path — no glow layer.
+  tint, remote is outline only. Edges are a single 2px fully opaque `edge-core` path — no glow layer.
 - **Selected commit node** (`.node-ring.selected`, styles in `modern-ui.css`) is a
   static double ring + soft glow in the lane color — deliberately no animation
   (ripple/pulse/dot-orbit variants were tried and rejected as distracting at 20px).

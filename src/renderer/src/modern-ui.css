@@ -3290,12 +3290,8 @@ body {
 
 .edge-core {
     stroke-width: 2;
-    stroke-opacity: 0.92;
     stroke-linecap: round;
-}
-
-.edge-core.merge {
-    stroke-opacity: 0.94;
+    stroke-linejoin: round;
 }
 
 .node-ring {

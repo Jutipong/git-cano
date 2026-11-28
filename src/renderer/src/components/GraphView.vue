@@ -55,13 +55,13 @@
 
     /*
      * Lane palettes: the same ten OKLCH hues (pink, green, blue, orange, teal, magenta, gold, violet, brick, cyan) in two soft
-     * tones — C 0.10 for dark themes (≥ 5.1:1 on every dark canvas), C 0.09 ink for light paper themes (≥ 3.25:1 on every light
-     * canvas). Lightness alternates bright/deep around the hue wheel, so hue neighbours (orange/gold, teal/cyan) still differ.
+     * tones — C ≈ 0.15 for dark themes (≥ 5.0:1 on every dark canvas), C ≈ 0.13 ink for light paper themes (≥ 3.15:1 on every light
+     * canvas); hues the sRGB gamut cannot carry that far stay at their gamut edge. Lightness alternates bright/deep around the hue wheel, so hue neighbours (orange/gold, teal/cyan) still differ.
      * The first four (pink, green, blue, orange) are a product pick; the rest are ordered so every neighbouring lane — including
      * the wrap from lane 9 back to lane 0 — stays at least 0.15 apart in OKLab. Branch chips take their commit's lane colour too.
      */
-    const DARK_LANE_COLORS = ['#ED9CB5', '#95CF96', '#6D9BD5', '#ECAF79', '#3EA692', '#B47CB1', '#A9994C', '#BFB2F9', '#C87B6A', '#70D5ED']
-    const LIGHT_LANE_COLORS = ['#7A3B50', '#2F5F32', '#1B406E', '#754614', '#01483D', '#562A55', '#4B4001', '#544880', '#64281C', '#065D6D']
+    const DARK_LANE_COLORS = ['#FF8FB4', '#7BD77F', '#529AF2', '#FFA650', '#00AA92', '#C36EC0', '#B09800', '#BFB0FF', '#DF6B53', '#00DBFF']
+    const LIGHT_LANE_COLORS = ['#882B4F', '#0E641D', '#003E7F', '#794400', '#00483D', '#5F1C5F', '#4B4000', '#564193', '#721502', '#005D6E']
     /* Vivid avatar colors: deliberately spaced apart and without yellow. */
     const AVATAR_COLORS = ['#FF4D6D', '#FF8A3D', '#58E06B', '#22D3A7', '#29A8FF', '#6B7CFF', '#A855F7', '#E879F9']
     const laneW = 32
@@ -1080,7 +1080,6 @@
                         :key="`${commit.hash}:${parent}`">
                         <path
                             class="edge-core"
-                            :class="{ merge: isMergeEdge(commit, parent) }"
                             :d="edgePath(commit, parent, childIndex, parentIndex)"
                             :stroke="edgeColor(commit, parent)"
                             fill="none" />
