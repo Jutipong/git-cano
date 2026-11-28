@@ -9,6 +9,8 @@
     import ArrowDown from '~icons/lucide/arrow-down'
     import ArrowDownToLine from '~icons/lucide/arrow-down-to-line'
     import ArrowUp from '~icons/lucide/arrow-up'
+    import ChevronLeft from '~icons/lucide/chevron-left'
+    import ChevronRight from '~icons/lucide/chevron-right'
     import ExternalLink from '~icons/lucide/external-link'
     import FolderGit2 from '~icons/lucide/folder-git2'
     import FolderOpen from '~icons/lucide/folder-open'
@@ -25,8 +27,9 @@
     import SlidersHorizontal from '~icons/lucide/sliders-horizontal'
     import Sparkles from '~icons/lucide/sparkles'
     import Trash2 from '~icons/lucide/trash-2'
-    import X from '~icons/lucide/x'
     import Kiro from '~icons/thesvg-color/kiro'
+
+    import BranchChip from './BranchChip.vue'
 
     import { useAiStore } from '../stores/ai'
     import { useRepoStore } from '../stores/repo'
@@ -37,8 +40,9 @@
     import { resolveCheckoutMode } from '../utils/checkout'
     import { useModalA11y } from '../utils/modalA11y'
     import { fetchOpenInTargets, peekOpenInTargets } from '../utils/openIn'
-    import { filterPaletteItems, withOffsets } from '../utils/palette'
+    import { filterPaletteItems, splitLabelMatch, withOffsets } from '../utils/palette'
     import { SETTINGS_TABS, type SettingsTabKey } from '../utils/settingsTabs'
+    import { formatCombo, formatComboMac, isMac } from '../utils/shortcuts'
     import { collectWorkspaceRepos, repoNameFromPath } from '../utils/workspaceRepos'
 
     import type { BranchInfo, OpenInTargets } from '@shared/types'
@@ -80,10 +84,24 @@
     const openInTargets = ref<OpenInTargets | null>(null)
     const openInPath = ref<string | null>(null)
 
+    /** Idle-state groups of the core commands; while searching they fold back into one Commands section. */
+    type CommandGroup = 'Sync' | 'Go to' | 'Actions' | 'App'
+    const COMMAND_GROUPS: CommandGroup[] = ['Sync', 'Go to', 'Actions', 'App']
+
     interface PaletteItem {
         id: string
         label: string
+        /** Second line under the label: what the command does, or a repo's path. */
+        description?: string
+        /** Branch rows: tip hash plus ahead/behind its upstream, rendered as the second line. */
+        branch?: { hash: string; ahead: number; behind: number }
+        /** Short muted text at the row's end (the workspace that opens a repo). */
         hint?: string
+        /** Canonical combo shown as key caps at the row's end. */
+        shortcut?: string
+        /** Opens a drill-in list instead of acting — the row ends in a chevron. */
+        drill?: boolean
+        group?: CommandGroup
         /** Marks the row that is already open/checked out — renders the green "Active" pill and icon. */
         current?: boolean
         /** Extra text folded into the filter match on top of `label` (e.g. a repo's full path). */
@@ -237,14 +255,29 @@
                 {
                     id: 'pull',
                     label: 'Pull',
+                    description: 'Bring remote changes into this branch',
+                    group: 'Sync',
+                    shortcut: ui.getShortcut('pull'),
                     accent: 'blue',
                     icon: ArrowDown,
                     run: () => execute(() => syncStore.pull(repoStore.refreshWithTags)),
                 },
-                { id: 'push', label: 'Push', accent: 'green', icon: ArrowUp, run: () => execute(() => syncStore.push(repoStore.refresh)) },
+                {
+                    id: 'push',
+                    label: 'Push',
+                    description: 'Send local commits to the remote',
+                    group: 'Sync',
+                    shortcut: ui.getShortcut('push'),
+                    accent: 'green',
+                    icon: ArrowUp,
+                    run: () => execute(() => syncStore.push(repoStore.refresh)),
+                },
                 {
                     id: 'fetch',
                     label: 'Fetch',
+                    description: 'Update remote branches and tags',
+                    group: 'Sync',
+                    shortcut: ui.getShortcut('fetch'),
                     accent: 'orange',
                     icon: ArrowDownToLine,
                     run: () => execute(() => syncStore.fetch(repoStore.refreshWithTags)),
@@ -255,17 +288,29 @@
             {
                 id: 'repo',
                 label: 'Repo…',
-                hint: ws.names.length > 1 ? 'Open repo in any workspace' : 'Switch repository tab',
+                description: ws.names.length > 1 ? 'Open a repository from any workspace' : 'Switch repository tab',
+                group: 'Go to',
+                drill: true,
                 icon: FolderGit2,
                 run: () => enterMode('repo'),
             },
-            { id: 'branch', label: 'Branch…', hint: 'Checkout branch', icon: GitBranch, run: () => enterMode('branch') },
+            {
+                id: 'branch',
+                label: 'Branch…',
+                description: 'Checkout a local branch',
+                group: 'Go to',
+                drill: true,
+                icon: GitBranch,
+                run: () => enterMode('branch'),
+            },
             ...(ws.names.length > 1
                 ? [
                       {
                           id: 'workspace',
                           label: 'Workspace…',
-                          hint: 'Switch workspace',
+                          description: 'Switch to another workspace',
+                          group: 'Go to',
+                          drill: true,
                           icon: Layers,
                           run: () => enterMode('workspace'),
                       } satisfies PaletteItem,
@@ -277,7 +322,9 @@
                       {
                           id: 'openin',
                           label: 'Open in…',
-                          hint: 'Open repo in external app',
+                          description: 'Open this repository in an external app',
+                          group: 'Go to',
+                          drill: true,
                           icon: ExternalLink,
                           run: () => enterMode('openin'),
                       } satisfies PaletteItem,
@@ -288,7 +335,9 @@
                       {
                           id: 'ai',
                           label: 'AI…',
-                          hint: 'Generate commit',
+                          description: 'Generate a commit message',
+                          group: 'Actions',
+                          drill: true,
                           icon: Sparkles,
                           run: () => enterMode('ai'),
                       } satisfies PaletteItem,
@@ -297,6 +346,9 @@
             {
                 id: 'openRepo',
                 label: 'Open repository',
+                description: 'Pick a folder on disk',
+                group: 'Actions',
+                shortcut: ui.getShortcut('openRepo'),
                 icon: FolderOpen,
                 run: () => {
                     close()
@@ -308,7 +360,8 @@
                       {
                           id: 'reflog',
                           label: 'Reflog',
-                          hint: 'Recover lost history',
+                          description: 'Recover lost history',
+                          group: 'Actions',
                           icon: History,
                           run: () => {
                               close()
@@ -318,7 +371,9 @@
                       {
                           id: 'terminal',
                           label: 'Terminal',
-                          hint: 'Open, or show/hide this repo’s shells',
+                          description: 'Open, or show/hide this repo’s shells',
+                          group: 'Actions',
+                          shortcut: ui.getShortcut('terminal'),
                           icon: TerminalSquare,
                           run: () => {
                               close()
@@ -328,7 +383,9 @@
                       {
                           id: 'sidebarMini',
                           label: ui.sidebarMini ? 'Sidebar: expand' : 'Sidebar: collapse to mini',
-                          hint: 'Ctrl+B',
+                          description: ui.sidebarMini ? 'Bring back the full sidebar' : 'Shrink the sidebar to an icon rail',
+                          group: 'Actions',
+                          shortcut: 'Ctrl+B',
                           icon: ui.sidebarMini ? PanelLeftOpen : PanelLeftClose,
                           run: () => {
                               close()
@@ -341,7 +398,8 @@
             {
                 id: 'terminalKillAll',
                 label: 'Terminal Kill All',
-                hint: 'End every shell of every repository',
+                description: 'End every shell of every repository',
+                group: 'App',
                 icon: Trash2,
                 run: () => {
                     close()
@@ -351,6 +409,9 @@
             {
                 id: 'settings',
                 label: 'Settings',
+                description: SETTINGS_TABS.map(tab => tab.label).join(', '),
+                group: 'App',
+                shortcut: ui.getShortcut('settings'),
                 icon: Settings,
                 run: () => {
                     close()
@@ -370,6 +431,7 @@
             // combination can collide (`:` would be legal in a Unix file name).
             id: `${entry.workspace}\u0000${entry.path}`,
             label: entry.name,
+            description: entry.path,
             // The badge marks the repo that is genuinely open; the workspace name only earns its place once
             // there is more than one. Green, so it never reads as the teal of the row the cursor is on.
             current: entry.isActiveTab,
@@ -398,6 +460,7 @@
         return ordered.map(branch => ({
             id: branch.name,
             label: branch.name,
+            branch: { hash: branch.commitHash?.slice(0, 7) ?? '', ahead: branch.ahead ?? 0, behind: branch.behind ?? 0 },
             current: branch.current,
             icon: GitBranch,
             run: () => {
@@ -421,10 +484,18 @@
     )
 
     const aiItems = computed<PaletteItem[]>(() => [
-        { id: 'aiGenerate', label: 'AI: Generate message', accent: 'green', icon: Sparkles, run: () => requestAiRun('off') },
+        {
+            id: 'aiGenerate',
+            label: 'AI: Generate message',
+            description: 'Fill in the message only',
+            accent: 'green',
+            icon: Sparkles,
+            run: () => requestAiRun('off'),
+        },
         {
             id: 'aiGenerateCommit',
             label: 'AI: Generate message & commit',
+            description: 'Then commit right away',
             accent: 'orange',
             icon: Sparkles,
             run: () => requestAiRun('commit'),
@@ -432,6 +503,7 @@
         {
             id: 'aiGenerateCommitPush',
             label: 'AI: Generate message & commit & push',
+            description: 'Then commit and push to the remote',
             accent: 'red',
             icon: Sparkles,
             run: () => requestAiRun('commit-push'),
@@ -456,6 +528,7 @@
         SETTINGS_TABS.map(item => ({
             id: `settings:${item.key}`,
             label: item.label,
+            description: 'Settings tab',
             search: 'settings',
             icon: SETTINGS_TAB_ICONS[item.key],
             run: () => {
@@ -569,26 +642,25 @@
     }
 
     /**
-     * Sectioned view: commands mode groups core actions under Commands and adds the query-driven Open in / Repositories / Branches /
-     * Workspaces / AI / Settings sections while searching (each stays a drill-in mode too, like Repo…/Branch… — Settings is flat only).
-     * Sub-modes stay a single untitled list. Empty groups are dropped, so the headers double as Spotlight-style group labels.
+     * Sectioned view: idle commands mode splits the core actions into Sync / Go to / Actions / App. While searching they fold into one
+     * Commands section, followed by the query-driven Open in / Repositories / Branches / Workspaces / AI / Settings sections (each stays
+     * a drill-in mode too, like Repo…/Branch… — Settings is flat only). Sub-modes stay a single untitled list. Empty groups are dropped,
+     * so the headers double as Spotlight-style group labels.
      */
     const sections = computed<PaletteSection[]>(() => {
         if (mode.value !== 'commands') return [{ items: subFiltered.value, offset: 0 }]
         const query = search.value
-        const groups: { title: string; items: PaletteItem[] }[] = [
-            { title: 'Commands', items: filterPaletteItems(baseCommandItems.value, query) },
-        ]
-        if (query.trim()) {
-            groups.push(
-                { title: 'Open in', items: repoStore.repo ? filterPaletteItems(openInItems.value, query) : [] },
-                { title: 'Repositories', items: matchedRepos.value },
-                { title: 'Branches', items: matchedBranches.value },
-                { title: 'Workspaces', items: matchedWorkspaces.value },
-                { title: 'AI', items: aiCanRun.value ? filterPaletteItems(aiItems.value, query) : [] },
-                { title: 'Settings', items: filterPaletteItems(settingsItems.value, query) }
-            )
-        }
+        const groups: { title: string; items: PaletteItem[] }[] = query.trim()
+            ? [
+                  { title: 'Commands', items: filterPaletteItems(baseCommandItems.value, query) },
+                  { title: 'Open in', items: repoStore.repo ? filterPaletteItems(openInItems.value, query) : [] },
+                  { title: 'Repositories', items: matchedRepos.value },
+                  { title: 'Branches', items: matchedBranches.value },
+                  { title: 'Workspaces', items: matchedWorkspaces.value },
+                  { title: 'AI', items: aiCanRun.value ? filterPaletteItems(aiItems.value, query) : [] },
+                  { title: 'Settings', items: filterPaletteItems(settingsItems.value, query) },
+              ]
+            : COMMAND_GROUPS.map(title => ({ title, items: baseCommandItems.value.filter(item => item.group === title) }))
         return withOffsets(groups.filter(group => group.items.length > 0))
     })
 
@@ -628,6 +700,30 @@
         openin: { icon: ExternalLink, label: 'Open in' },
     }
 
+    /** Canonical combo → one key cap per key, in the platform's notation (`⌘` on macOS, like the Shortcuts modal). */
+    function shortcutKeys(combo: string): string[] {
+        return (isMac ? formatComboMac(combo) : formatCombo(combo)).split('+')
+    }
+
+    /** Each row's label split around the query (flat-list order), so the typed text can be highlighted. */
+    const labelParts = computed(() =>
+        filtered.value.map(item => splitLabelMatch(item.label, search.value) ?? { before: item.label, match: '', after: '' })
+    )
+
+    /** Enter opens a list rather than acting — the footer says so. */
+    const activeIsDrill = computed(() => !!filtered.value[active.value]?.drill)
+
+    /** Context strip: the branch Pull/Push act on (hidden on a detached HEAD, like the graph header's chip). */
+    const currentBranch = computed(() => {
+        const branch = repoStore.repo?.branch ?? ''
+        return branch && branch !== 'HEAD (detached)' ? branch : ''
+    })
+    /** Repo tab session color for the branch chip, the same source as the graph header's copy. */
+    const branchColor = computed(() => {
+        const path = repoStore.tabs[repoStore.activeTab]?.path
+        return (path && ui.repoTabColors[path]) || null
+    })
+
     function move(delta: number) {
         if (!filtered.value.length) return
         active.value = (active.value + delta + filtered.value.length) % filtered.value.length
@@ -665,6 +761,37 @@
             aria-modal="true"
             aria-label="Command palette"
             tabindex="-1">
+            <!-- What Pull/Push/Fetch act on: the active repo, its branch, the upstream drift and the workspace. -->
+            <div
+                v-if="repoStore.repo"
+                class="palette-context">
+                <span class="palette-context-repo">
+                    <FolderGit2
+                        width="12"
+                        height="12" />
+                    <span class="palette-context-name">{{ repoStore.repo.name }}</span>
+                </span>
+                <BranchChip
+                    v-if="currentBranch"
+                    :branch="currentBranch"
+                    :color="branchColor"
+                    compact />
+                <span
+                    v-if="repoStore.repo.tracking"
+                    class="palette-context-sync"
+                    :title="`Ahead/behind ${repoStore.repo.tracking}`">
+                    <span :class="{ 'palette-up': repoStore.repo.ahead > 0 }">↑{{ repoStore.repo.ahead }}</span>
+                    <span :class="{ 'palette-down': repoStore.repo.behind > 0 }">↓{{ repoStore.repo.behind }}</span>
+                </span>
+                <span
+                    v-if="ws.names.length > 1"
+                    class="palette-context-ws">
+                    <Layers
+                        width="11"
+                        height="11" />
+                    {{ ws.active }}
+                </span>
+            </div>
             <div class="palette-input-row">
                 <button
                     v-if="mode !== 'commands'"
@@ -672,20 +799,21 @@
                     title="Back to commands"
                     @mousedown.prevent
                     @click="backToCommands">
+                    <ChevronLeft
+                        class="palette-chip-back"
+                        width="12"
+                        height="12" />
                     <component
                         :is="CHIP[mode].icon"
-                        width="11"
-                        height="11" />
+                        width="12"
+                        height="12" />
                     <span>{{ CHIP[mode].label }}</span>
-                    <X
-                        width="11"
-                        height="11" />
                 </button>
                 <Search
                     v-else
                     class="palette-search-ic"
-                    width="13"
-                    height="13" />
+                    width="15"
+                    height="15" />
                 <input
                     ref="input"
                     v-model="search"
@@ -707,6 +835,7 @@
                         v-if="section.title && filtered.length > 0"
                         class="palette-section-header">
                         {{ section.title }}
+                        <span class="palette-section-count">{{ section.items.length }}</span>
                     </div>
                     <button
                         v-for="(item, index) in section.items"
@@ -719,20 +848,70 @@
                         :aria-current="item.current ? 'true' : undefined"
                         @mousemove="active = section.offset + index"
                         @click="item.run()">
-                        <component
-                            :is="item.icon"
-                            class="palette-ic"
-                            width="14"
-                            height="14" />
-                        <span class="palette-label">{{ item.label }}</span>
+                        <span class="palette-tile">
+                            <component
+                                :is="item.icon"
+                                class="palette-ic"
+                                width="15"
+                                height="15" />
+                        </span>
+                        <span class="palette-text">
+                            <span class="palette-label"
+                                >{{ labelParts[section.offset + index]?.before
+                                }}<mark
+                                    v-if="labelParts[section.offset + index]?.match"
+                                    class="palette-match"
+                                    >{{ labelParts[section.offset + index]?.match }}</mark
+                                >{{ labelParts[section.offset + index]?.after }}</span
+                            >
+                            <span
+                                v-if="item.branch"
+                                class="palette-desc">
+                                <span class="palette-hash">{{ item.branch.hash }}</span>
+                                <span
+                                    v-if="item.branch.ahead"
+                                    class="palette-up"
+                                    >↑{{ item.branch.ahead }}</span
+                                >
+                                <span
+                                    v-if="item.branch.behind"
+                                    class="palette-down"
+                                    >↓{{ item.branch.behind }}</span
+                                >
+                            </span>
+                            <span
+                                v-else-if="item.description"
+                                class="palette-desc"
+                                >{{ item.description }}</span
+                            >
+                        </span>
                         <span
-                            v-if="item.current || item.hint"
-                            class="palette-hint">
+                            v-if="item.current || item.hint || item.shortcut || item.drill"
+                            class="palette-meta">
                             <span
                                 v-if="item.current"
                                 class="palette-badge"
                                 >Active</span
-                            >{{ item.hint }}
+                            >
+                            <span
+                                v-if="item.hint"
+                                class="palette-hint"
+                                >{{ item.hint }}</span
+                            >
+                            <span
+                                v-if="item.shortcut"
+                                class="palette-keys">
+                                <kbd
+                                    v-for="key in shortcutKeys(item.shortcut)"
+                                    :key="key"
+                                    >{{ key }}</kbd
+                                >
+                            </span>
+                            <ChevronRight
+                                v-if="item.drill"
+                                class="palette-chev"
+                                width="14"
+                                height="14" />
                         </span>
                     </button>
                 </template>
@@ -748,9 +927,10 @@
                 </div>
             </div>
             <div class="palette-footer">
-                <span>↑↓ navigate</span>
-                <span>↵ select</span>
-                <span>esc {{ mode === 'commands' ? 'close' : 'back' }}</span>
+                <span><kbd>↑</kbd><kbd>↓</kbd> navigate</span>
+                <span><kbd>↵</kbd> {{ activeIsDrill ? 'open' : 'select' }}</span>
+                <span v-if="mode !== 'commands'"><kbd>⌫</kbd> back</span>
+                <span class="palette-footer-end"><kbd>Esc</kbd> {{ mode === 'commands' ? 'close' : 'back' }}</span>
             </div>
         </div>
     </div>

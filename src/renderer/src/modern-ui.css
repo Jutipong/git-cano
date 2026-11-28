@@ -9674,8 +9674,8 @@ body {
 .palette {
     display: flex;
     flex-direction: column;
-    width: min(560px, 92vw);
-    max-height: 60vh;
+    width: min(620px, 92vw);
+    max-height: 64vh;
     overflow: hidden;
     background: var(--surface-1);
     border: 1px solid var(--line-soft);
@@ -9683,12 +9683,51 @@ body {
     box-shadow: 0 18px 50px var(--shadow);
 }
 
+/* What Pull/Push/Fetch act on — repo, branch chip, upstream drift, workspace. */
+.palette-context {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-4) var(--space-6) 0;
+    color: var(--text-muted);
+    font-size: var(--font-sm);
+}
+
+.palette-context-repo {
+    display: inline-flex;
+    min-width: 0;
+    align-items: center;
+    gap: 5px;
+    color: var(--text-secondary);
+    font-weight: 600;
+}
+
+.palette-context-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.palette-context-sync {
+    display: inline-flex;
+    gap: var(--space-1);
+    font-variant-numeric: tabular-nums;
+}
+
+.palette-context-ws {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    margin-left: auto;
+}
+
 .palette-input-row {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin: 10px 12px;
-    padding: 7px 12px;
+    gap: var(--space-3);
+    margin: var(--space-3) var(--space-5) var(--space-2);
+    padding: 9px 14px;
     background: var(--surface-1);
     border: 1px solid var(--line-soft);
     border-radius: var(--radius-pill);
@@ -9712,7 +9751,7 @@ body {
     border: none;
     outline: none;
     font-family: var(--font-ui);
-    font-size: 13px;
+    font-size: var(--font-lg);
 }
 
 /* Chromeless inputs live inside a styled field — the field border is the focus cue. */
@@ -9727,51 +9766,62 @@ body {
     color: var(--text-muted);
 }
 
+/* Drill-in breadcrumb: "‹ Branch" — clicking it (or Esc / Backspace on an empty field) goes back. */
 .palette-chip {
     display: inline-flex;
     flex: 0 0 auto;
     align-items: center;
-    gap: 5px;
-    padding: 2px 9px;
+    gap: var(--space-1);
+    height: var(--control-h-sm);
+    padding: 0 10px 0 7px;
     color: var(--teal);
-    background: color-mix(in srgb, var(--teal) 15%, transparent);
-    border: 1px solid color-mix(in srgb, var(--teal) 35%, transparent);
+    background: color-mix(in srgb, var(--teal) 14%, transparent);
+    border: none;
     border-radius: var(--radius-pill);
-    font-size: 11px;
+    font-size: var(--font-sm);
+    font-weight: 600;
     cursor: pointer;
 }
 
 .palette-chip:hover {
-    background: color-mix(in srgb, var(--teal) 25%, transparent);
+    background: color-mix(in srgb, var(--teal) 24%, transparent);
+}
+
+.palette-chip-back {
+    opacity: 0.7;
 }
 
 .palette-list {
     flex: 1;
     overflow-y: auto;
-    padding: 8px 6px;
+    padding: var(--space-1) var(--space-2) var(--space-3);
 }
 
+/* Flat-list headers like the sidebar's: muted uppercase title, count as plain right-aligned text. */
 .palette-section-header {
     display: flex;
+    height: 26px;
     align-items: center;
-    gap: 8px;
-    padding: 8px 10px 4px;
-    color: var(--teal);
+    padding: 0 var(--space-5);
+    color: var(--text-muted);
     font-size: 10.5px;
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
 }
 
-.palette-section-header::after {
-    content: '';
-    flex: 1;
-    height: 1px;
-    background: var(--line);
+.palette-section-count {
+    margin-left: auto;
+    font-weight: 400;
+    letter-spacing: 0;
+    font-variant-numeric: tabular-nums;
 }
 
 .palette-section-header:not(:first-child) {
-    margin-top: 6px;
+    height: 32px;
+    margin-top: var(--space-2);
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--line-soft);
 }
 
 .palette-more {
@@ -9784,10 +9834,10 @@ body {
 .palette-item {
     display: flex;
     width: 100%;
-    height: 32px;
+    min-height: 40px;
     align-items: center;
-    gap: 9px;
-    padding: 0 10px;
+    gap: var(--space-4);
+    padding: var(--space-1) 14px var(--space-1) 5px;
     color: var(--text);
     background: none;
     border: none;
@@ -9810,31 +9860,121 @@ body {
     background: var(--surface-selected);
 }
 
+/* Round icon tile; accents and the "you are here" green tint it (rules at the end of this block). */
+.palette-tile {
+    display: inline-flex;
+    flex: 0 0 auto;
+    width: 30px;
+    height: 30px;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-secondary);
+    background: var(--surface-2);
+    border: 1px solid var(--line-soft);
+    border-radius: 50%;
+}
+
 .palette-ic {
     flex: 0 0 auto;
-    color: var(--text-muted);
 }
 
-.palette-item.active .palette-ic {
+.palette-item.active .palette-tile {
     color: var(--teal);
+    background: color-mix(in srgb, var(--teal) 14%, var(--surface-1));
 }
 
-.palette-label {
+.palette-text {
+    display: grid;
+    min-width: 0;
+    gap: 1px;
+}
+
+.palette-label,
+.palette-desc {
     overflow: hidden;
-    line-height: 20px;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-.palette-hint {
+.palette-label {
+    line-height: 18px;
+}
+
+.palette-item mark.palette-match {
+    padding: 0;
+    color: var(--teal);
+    font-weight: 600;
+    background: none;
+}
+
+.palette-desc {
+    color: var(--text-muted);
+    font-size: var(--font-sm);
+    line-height: 15px;
+}
+
+.palette-item.active .palette-desc {
+    color: var(--text-secondary);
+}
+
+.palette-hash {
+    font-family: var(--font-mono);
+    font-size: var(--font-xs);
+}
+
+.palette-desc .palette-up,
+.palette-desc .palette-down {
+    margin-left: var(--space-2);
+}
+
+.palette-up {
+    color: var(--green);
+}
+
+.palette-down {
+    color: var(--orange);
+}
+
+.palette-meta {
     display: flex;
-    height: 20px;
+    flex: 0 0 auto;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-2);
     margin-left: auto;
     color: var(--text-muted);
-    font-size: 11px;
+    font-size: var(--font-sm);
     white-space: nowrap;
+}
+
+.palette-keys {
+    display: inline-flex;
+    gap: 3px;
+}
+
+.palette-keys kbd,
+.palette-footer kbd {
+    display: inline-flex;
+    min-width: 18px;
+    height: 18px;
+    align-items: center;
+    justify-content: center;
+    padding: 0 5px;
+    color: var(--text-secondary);
+    background: var(--surface-2);
+    border: 1px solid var(--line-soft);
+    border-radius: var(--radius-xs);
+    font-family: var(--font-ui);
+    font-size: var(--font-xs);
+    line-height: 1;
+    opacity: 1;
+}
+
+.palette-chev {
+    color: var(--text-muted);
+}
+
+.palette-item.active .palette-chev {
+    color: var(--teal);
 }
 
 /* Accent pill for the row that is already active (open repo / checked-out branch / current workspace).
@@ -9861,34 +10001,50 @@ body {
 
 .palette-footer {
     display: flex;
-    gap: 14px;
-    padding: 7px 14px;
+    align-items: center;
+    gap: var(--space-6);
+    padding: var(--space-3) var(--space-6);
     color: var(--text-muted);
-    border-top: 1px solid var(--line);
+    border-top: 1px solid var(--line-soft);
     font-size: 10.5px;
 }
 
+.palette-footer > span {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+}
+
+.palette-footer-end {
+    margin-left: auto;
+}
+
 /* accent colors matching the equivalent UI buttons (placed after .active so the accent wins while highlighted) */
-.palette-item.accent-green .palette-ic {
+.palette-item.accent-green .palette-tile {
     color: var(--green);
+    background: color-mix(in srgb, var(--green) 13%, var(--surface-1));
 }
 
-.palette-item.accent-blue .palette-ic {
+.palette-item.accent-blue .palette-tile {
     color: var(--blue);
+    background: color-mix(in srgb, var(--blue) 13%, var(--surface-1));
 }
 
-.palette-item.accent-orange .palette-ic {
+.palette-item.accent-orange .palette-tile {
     color: var(--orange);
+    background: color-mix(in srgb, var(--orange) 13%, var(--surface-1));
 }
 
-.palette-item.accent-red .palette-ic {
+.palette-item.accent-red .palette-tile {
     color: var(--red);
+    background: color-mix(in srgb, var(--red) 13%, var(--surface-1));
 }
 
-/* The row that is already active keeps its green icon even while the cursor is on it (same placement as
-   the accents above): the badge and icon together read as "you are here", not as another command. */
-.palette-item.current .palette-ic {
+/* The row that is already active keeps its green tile even while the cursor is on it (same placement as
+   the accents above): the badge and tile together read as "you are here", not as another command. */
+.palette-item.current .palette-tile {
     color: var(--green);
+    background: color-mix(in srgb, var(--green) 13%, var(--surface-1));
 }
 
 /* ===== Animated checkbox (AppCheckbox.vue) — colors follow project theme ===== */

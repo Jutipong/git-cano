@@ -39,6 +39,17 @@ Panel/modal component patterns. Loaded automatically when working under
   modal watches `props.initialTab` so an already-open modal follows a palette pick (the palette z-95
   opens over the modal). Each row also carries a `search: 'settings'` text, so typing setting(s)
   lists every tab.
+  **Palette layout**: a context strip on top (active repo, `BranchChip` compact in the repo tab colour,
+  ↑↓ against `tracking`, workspace name once there is more than one), then the pill input with the
+  drill-in breadcrumb (`.palette-chip`, `‹ <icon> <mode>`). Idle commands are grouped Sync / Go to /
+  Actions / App (`group` on each base item); typing folds them back into one Commands section ahead of
+  the query-driven ones. Rows are 40px pills: a round 30px `.palette-tile` (accent / current green tint),
+  label (typed text highlighted via `splitLabelMatch` in `utils/palette.ts`) over a muted
+  `description` line (branch rows: short hash + ↑↓ from `BranchInfo`), and an end slot with the Active
+  badge, `.palette-hint` (repo workspace — e2e asserts its exact text), shortcut key caps
+  (`ui.getShortcut`, `⌘` on macOS) or a chevron for drill-in rows. Descriptions are static text: keep
+  them free of the labels e2e locates by `hasText` (case-insensitive substring — e.g. never write
+  "pull" or "reflog" into another row's description), or those locators match two rows.
   Follow the stash pattern: export a `*MenuState` interface from the component, pass it
   through a single `menu` prop, emit a typed event per action, and import icons directly
   inside the SFC — never grow `ContextMenu.vue`'s icon registry for feature-specific items.
