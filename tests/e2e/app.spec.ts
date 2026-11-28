@@ -328,7 +328,7 @@ test('commit search stays collapsed until opened, then keeps a live query on scr
     await expect(page.locator('.graph-row')).toHaveCount(8)
 
     // Once empty, leaving the field collapses it again.
-    await page.locator('.graph-graph-header').click()
+    await page.locator('.graph-title').click()
     await expect(field).toHaveCount(0)
     await expect(toggle).toBeVisible()
 })

@@ -3146,8 +3146,8 @@ body {
     z-index: 2;
     height: 38px;
     flex-basis: 38px;
-    padding-right: calc(12px + var(--sbw, 0px));
-    padding-left: 12px;
+    padding-right: 8px;
+    padding-left: 14px;
     background: color-mix(in srgb, var(--surface-0) 72%, var(--surface-1));
     border-bottom-color: var(--line-soft);
 }
@@ -6905,10 +6905,6 @@ body {
     pointer-events: none;
 }
 
-.graph-hash-header {
-    width: 70px;
-}
-
 .commit-hash {
     flex: 0 0 70px;
     width: 70px;
@@ -7083,7 +7079,6 @@ body {
     font-size: 11px;
 }
 
-.graph-author-header,
 .commit-author {
     width: var(--author-w, 140px);
     flex: 0 1 var(--author-w, 140px);
@@ -7094,7 +7089,6 @@ body {
     text-align: left;
 }
 
-.graph-date-header,
 .commit-date {
     width: var(--date-w, 110px);
     flex: 0 0 var(--date-w, 110px);
@@ -7102,31 +7096,10 @@ body {
     white-space: nowrap;
 }
 
-.graph-author-header {
-    text-align: left;
-}
-
-.graph-date-header {
-    text-align: center;
-}
-
-.graph-hash-header,
 .commit-hash {
     width: var(--hash-w, 70px);
     flex: 0 0 var(--hash-w, 70px);
     text-align: center;
-}
-
-.graph-header > .graph-author-header {
-    flex: 0 1 var(--author-w, 140px);
-}
-
-.graph-header > .graph-date-header {
-    flex: 0 0 var(--date-w, 110px);
-}
-
-.graph-header > .graph-hash-header {
-    flex: 0 0 var(--hash-w, 70px);
 }
 
 .diff-main {

@@ -820,48 +820,40 @@ kbd {
 .graph-header {
     display: flex;
     align-items: center;
-    gap: 2px;
+    gap: 10px;
     height: 38px;
     flex: 0 0 38px;
     padding: 0 14px;
     color: var(--text-secondary);
     background: color-mix(in srgb, var(--surface-0) 55%, transparent);
     border-bottom: 1px solid var(--line-soft);
-    font-size: 11px;
-    font-weight: 650;
-    letter-spacing: 0.8px;
+    font-size: var(--font-sm);
 }
 .graph-header > span {
     flex: 0 0 auto;
 }
-.graph-message-header {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    flex: 1 !important;
-    min-width: 0;
+.graph-title {
+    margin: 0;
+    color: var(--text);
+    font-size: var(--font-md);
+    font-weight: 600;
+    white-space: nowrap;
 }
 .commit-count {
     color: var(--text-muted);
-    font-weight: 500;
-    letter-spacing: 0.2px;
+    font-size: var(--font-base);
     white-space: nowrap;
 }
 .graph-refresh-spinner {
     color: var(--text-muted);
     flex-shrink: 0;
 }
-.graph-graph-header {
+/* search / settings / terminal / branch chip — pushed to the right edge of the header */
+.graph-header-actions {
     display: flex;
     align-items: center;
-    justify-content: center;
     gap: 4px;
-}
-.graph-author-header {
-    width: 120px;
-}
-.graph-date-header {
-    width: 75px;
+    margin-left: auto;
 }
 .graph-scroll {
     position: relative;

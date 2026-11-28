@@ -115,11 +115,6 @@
         searchInput.value?.focus()
     }
 
-    const sbw = ref(0)
-    function updateSbw() {
-        const el = scrollEl.value
-        sbw.value = el ? Math.max(0, el.offsetWidth - el.clientWidth) : 0
-    }
     const expandedHash = ref<string | null>(null)
 
     const expandedAbove = ref(false)
@@ -157,22 +152,18 @@
     onMounted(() => window.addEventListener('keydown', onKeydown))
     // window resize alone misses in-app layout changes (zoom, panel drags),
     // so observe the scroll container itself with a resize fallback
-    let sbwObserver: ResizeObserver | null = null
-    const onViewportResize = () => {
-        updateSbw()
-        updateVisibleRange()
-    }
+    let viewportObserver: ResizeObserver | null = null
+    const onViewportResize = () => updateVisibleRange()
     onMounted(() => {
-        updateSbw()
         if (typeof ResizeObserver !== 'undefined' && scrollEl.value) {
-            sbwObserver = new ResizeObserver(onViewportResize)
-            sbwObserver.observe(scrollEl.value)
+            viewportObserver = new ResizeObserver(onViewportResize)
+            viewportObserver.observe(scrollEl.value)
         } else {
             window.addEventListener('resize', onViewportResize)
         }
     })
     onBeforeUnmount(() => {
-        sbwObserver?.disconnect()
+        viewportObserver?.disconnect()
         window.removeEventListener('resize', onViewportResize)
     })
     onBeforeUnmount(() => {
@@ -213,7 +204,6 @@
     const rowHeights = computed(() => visibleCommits.value.map(rowHeightFor))
     const rowPrefix = computed(() => buildPrefix(rowHeights.value))
     const totalHeight = computed(() => rowPrefix.value[rowPrefix.value.length - 1] ?? 0)
-    watch(totalHeight, () => nextTick(updateSbw))
     // Data-driven re-solve: the log can arrive after the first ResizeObserver callback (repo still
     // loading, search filter, solo, load-more), and a container resize would not fire again for it.
     watch(
@@ -921,52 +911,47 @@
 <template>
     <main
         class="graph-view"
-        :style="{ '--author-w': `${authorW}px`, '--date-w': `${dateW}px`, '--hash-w': `${hashW}px`, '--sbw': `${sbw}px` }">
+        :style="{ '--author-w': `${authorW}px`, '--date-w': `${dateW}px`, '--hash-w': `${hashW}px` }">
         <div class="graph-header">
+            <h2 class="graph-title">History</h2>
+            <span class="commit-count"
+                >{{ normalizedQuery ? `${visibleCommits.length} of ${commits.length}` : commits.length }} commits</span
+            >
             <span
-                class="graph-graph-header"
-                :style="{ width: `${graphW}px` }">
-                GRAPH
+                v-if="repoStore.soloBranch"
+                class="solo-chip"
+                :title="`Showing only ${repoStore.soloBranch}`">
+                <i-lucide-crosshair
+                    width="11"
+                    height="11" />
+                Solo: {{ repoStore.soloBranch }}
+                <button
+                    class="icon-btn danger commit-close-btn solo-clear"
+                    title="Unsolo (show all branches)"
+                    @click="repoStore.setSolo(null)">
+                    <CloseXIcon />
+                </button>
             </span>
-            <span class="graph-message-header">
-                MESSAGE
-                <span class="commit-count"
-                    >{{ normalizedQuery ? `${visibleCommits.length} of ${commits.length}` : commits.length }} commits</span
-                >
-                <span
-                    v-if="repoStore.soloBranch"
-                    class="solo-chip"
-                    :title="`Showing only ${repoStore.soloBranch}`">
-                    <i-lucide-crosshair
-                        width="11"
-                        height="11" />
-                    Solo: {{ repoStore.soloBranch }}
-                    <button
-                        class="icon-btn danger commit-close-btn solo-clear"
-                        title="Unsolo (show all branches)"
-                        @click="repoStore.setSolo(null)">
-                        <CloseXIcon />
-                    </button>
-                </span>
-                <span
-                    v-if="squashCount > 1"
-                    class="solo-chip"
-                    title="Shift+click to select a range — right-click to squash">
-                    <i-lucide-combine
-                        width="11"
-                        height="11" />
-                    Squash {{ squashCount }}
-                    <button
-                        class="icon-btn danger commit-close-btn solo-clear"
-                        title="Clear squash selection"
-                        @click="clearSquashPicks()">
-                        <CloseXIcon />
-                    </button>
-                </span>
-                <ThinkSpinner
-                    v-if="repoStore.refreshingRepo"
-                    compact
-                    class="graph-refresh-spinner" />
+            <span
+                v-if="squashCount > 1"
+                class="solo-chip"
+                title="Shift+click to select a range — right-click to squash">
+                <i-lucide-combine
+                    width="11"
+                    height="11" />
+                Squash {{ squashCount }}
+                <button
+                    class="icon-btn danger commit-close-btn solo-clear"
+                    title="Clear squash selection"
+                    @click="clearSquashPicks()">
+                    <CloseXIcon />
+                </button>
+            </span>
+            <ThinkSpinner
+                v-if="repoStore.refreshingRepo"
+                compact
+                class="graph-refresh-spinner" />
+            <div class="graph-header-actions">
                 <button
                     v-if="!searchOpen"
                     type="button"
@@ -1022,22 +1007,7 @@
                     :branch="currentBranch"
                     :color="branchColor"
                     compact />
-            </span>
-            <span
-                v-if="ui.commitColumns.author"
-                class="graph-author-header"
-                >AUTHOR</span
-            >
-            <span
-                v-if="ui.commitColumns.hash"
-                class="graph-hash-header"
-                >HASH</span
-            >
-            <span
-                v-if="ui.commitColumns.date"
-                class="graph-date-header"
-                >DATE</span
-            >
+            </div>
         </div>
         <div
             ref="scrollEl"
