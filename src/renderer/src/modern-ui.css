@@ -1315,34 +1315,48 @@ body {
     background: var(--line-soft);
 }
 
-.tab-actions .tab-new,
-.tab-actions .open-in-btn {
+/* Fade the strip's right edge so tabs running under the pinned actions read as "more to scroll";
+   the track's matching end padding lets the last tab scroll clear of the fade. */
+.tab-group .tab-scroll {
+    mask-image: linear-gradient(to right, black calc(100% - 20px), transparent);
+}
+
+.tab-group .tab-track {
+    padding-right: 20px;
+}
+
+/* Open in + Open repo, pinned to the right end of the tab strip */
+.tab-group-actions {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding-left: 2px;
+}
+
+.tab-group-actions > .tab-actions-sep {
+    display: block;
+    margin-right: 2px;
+}
+
+.tab-group-actions .tab-new,
+.tab-group-actions .open-in-btn {
+    flex: 0 0 var(--control-h-lg);
+    justify-content: center;
+    width: var(--control-h-lg);
+    height: var(--control-h-lg);
+    margin-left: 0;
+    padding: 0;
     background: transparent;
     border-color: transparent;
 }
 
-.tab-actions .tab-new {
-    align-self: center;
-    width: var(--control-h-lg);
-    height: var(--control-h-lg);
-}
-
-.tab-actions .open-in-btn {
-    margin-left: 0;
-    height: var(--control-h-lg);
-}
-
-.tab-actions .tab-new:hover {
+.tab-group-actions .tab-new:hover {
     background: color-mix(in srgb, var(--green) 15%, transparent);
 }
 
-.tab-actions .open-in-btn:hover {
+.tab-group-actions .open-in-btn:hover {
     background: color-mix(in srgb, var(--teal) 18%, transparent);
-}
-
-.tab-actions > .tab-actions-sep {
-    display: block;
-    align-self: center;
 }
 
 .tab-actions > .workspace-wrap {
@@ -1363,14 +1377,6 @@ body {
     width: 100%;
     justify-content: center;
     min-width: 0;
-}
-
-.tab-actions .open-in-btn {
-    flex: 0 0 auto;
-}
-
-.tab-actions .tab-new {
-    flex: 0 0 32px;
 }
 
 .tab-sync-actions {
@@ -1690,7 +1696,7 @@ body {
 }
 
 .tab-new:hover,
-.tab-actions .tab-new.open {
+.tab-group-actions .tab-new.open {
     color: var(--green);
     border-color: transparent;
     background: color-mix(in srgb, var(--green) 15%, transparent);
@@ -1965,7 +1971,7 @@ body {
     display: inline-flex;
 }
 
-.tab-actions .open-repo-wrap {
+.tab-group-actions .open-repo-wrap {
     flex: 0 0 32px;
     align-self: center;
 }

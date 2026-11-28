@@ -149,10 +149,6 @@
         class="tab-bar">
         <div class="tab-actions">
             <WorkspaceButton />
-            <span class="tab-actions-sep" />
-            <OpenInButton :path="activePath" />
-            <span class="tab-actions-sep" />
-            <OpenRepoMenu @open="emit('open-repo')" />
         </div>
         <div class="tab-group">
             <div class="tab-scroll">
@@ -200,6 +196,12 @@
                         </button>
                     </div>
                 </TransitionGroup>
+            </div>
+            <!-- Outside .tab-scroll so a long tab strip scrolls underneath instead of pushing these off. -->
+            <div class="tab-group-actions">
+                <span class="tab-actions-sep" />
+                <OpenInButton :path="activePath" />
+                <OpenRepoMenu @open="emit('open-repo')" />
             </div>
         </div>
         <RepoTabContextMenu

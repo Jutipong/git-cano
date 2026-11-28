@@ -47,7 +47,7 @@ test('main-screen controls follow the tokens', async () => {
     await page.locator('.commit-search-toggle').click()
     expect(await height(page.locator('.commit-search'))).toBe(28)
     expect(await height(page.locator('.sidebar-bottom-actions .toolbar-icon-button').first())).toBe(28)
-    expect(await height(page.locator('.tab-actions .tab-new'))).toBe(32)
+    expect(await height(page.locator('.tab-group-actions .tab-new'))).toBe(32)
 })
 
 test('diff header pills line up on the sm scale', async () => {

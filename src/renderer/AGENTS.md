@@ -8,11 +8,15 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
 
 ## UI model (app level)
 
-- **Tab bar** (top): capsule-shaped repository tabs (`TabBar.vue`); the open-repo trigger
-  (`OpenRepoMenu.vue`) uses a lucide `folder-plus` icon and opens the `OpenRepoModal.vue`
+- **Tab bar** (top): capsule-shaped repository tabs (`TabBar.vue`). The left pill holds only the
+  workspace switcher. The `Open in` trigger (`OpenInButton.vue`, icon-only lucide
+  `square-arrow-out-up-right`, teal hover) and the open-repo trigger (`OpenRepoMenu.vue`, green
+  lucide `plus`; its labelled empty-state variant keeps `folder-plus`) sit in `.tab-group-actions`
+  at the right end of the tab strip, **outside** `.tab-scroll`, so many open repos scroll under a
+  20px right-edge fade instead of pushing or covering them (the track carries matching end padding
+  so the last tab scrolls clear of the fade). The open-repo trigger opens the `OpenRepoModal.vue`
   choice dialog (Open from local / Clone from URL, catppuccin `folder-open` / `folder-git`,
-  shortcut kbds, Cancel/✕/Esc) instead of a popup menu. The `Open in`
-  trigger (`OpenInButton.vue`) is a text-only button with no chevron and tighter padding.
+  shortcut kbds, Cancel/✕/Esc) instead of a popup menu.
   Push/Pull/Fetch swap
   their icon for a compact `ThinkSpinner` (fixed 15px slot and 15px glyph, inherits
   the button color) while `syncStore.busy` is set. A tab whose repo owns live shells carries

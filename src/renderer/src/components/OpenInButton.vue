@@ -1,6 +1,7 @@
 <script setup lang="ts">
     import { errorMessage } from '@shared/errors'
     import { ref, watch } from 'vue'
+    import ILucideSquareArrowOutUpRight from '~icons/lucide/square-arrow-out-up-right'
 
     import { useUiTransientStore } from '../stores/uiTransient'
     import { fetchOpenInTargets, peekOpenInTargets } from '../utils/openIn'
@@ -89,11 +90,14 @@
 <template>
     <button
         class="open-in-btn"
-        title="Open active repository in external app"
+        title="Open in…"
+        aria-label="Open active repository in external app"
         aria-haspopup="menu"
         :aria-expanded="!!openInMenu"
         @click="toggleOpenIn">
-        <span>Open in</span>
+        <i-lucide-square-arrow-out-up-right
+            width="15"
+            height="15" />
     </button>
     <ContextMenu
         :menu="openInMenu"
