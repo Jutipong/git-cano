@@ -24,6 +24,8 @@ test.afterAll(async () => {
 test('theme picker only offers the shipped themes', async () => {
     await page.keyboard.press('Control+,')
     await expect(page.locator('.tools-modal')).toBeVisible()
+    // Settings opens on General; the theme picker lives on Appearance.
+    await page.locator('#settings-tab-appearance').click()
 
     await Promise.all(
         ['Dark Neon', 'Dark Retro'].map(removed => expect(page.getByRole('button', { name: removed, exact: true })).toHaveCount(0))
@@ -41,6 +43,7 @@ test('theme picker only offers the shipped themes', async () => {
 test('theme tokens resolve from the single styles.css source', async () => {
     await page.keyboard.press('Control+,')
     await expect(page.locator('.tools-modal')).toBeVisible()
+    await page.locator('#settings-tab-appearance').click()
 
     const read = (name: string) => page.evaluate(token => getComputedStyle(document.documentElement).getPropertyValue(token).trim(), name)
     const select = async (name: string) => {
