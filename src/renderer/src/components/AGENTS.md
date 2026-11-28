@@ -449,11 +449,14 @@ Panel/modal component patterns. Loaded automatically when working under
   `.terminal-drop-hint` says whether the drop adds a pane (teal) or can't (already shown / grid full).
   Every `TerminalView` is still rendered by `v-for="tab in tabs"` in tab order, wrapped in a
   `.terminal-pane` that only gets a `grid-area` — never reorder or re-key the views to lay out the grid.
-  Clicking (or Ctrl+Tab-ing to) a tab already on screen focuses that pane; one that is off screen swaps
-  into the active pane's slot (`replacePane` inside `setActiveTerminal`), so the pane count only changes
-  through a drop, the pane bar's "Remove from split" (the shell keeps running) or closing a shell. The
-  active pane follows the keyboard (`@focusin` → `setActiveTerminal`), so Ctrl+W / ✕ close the pane
-  being typed into; it carries a thin teal ring and a teal name chip. Dragging a pane's name chip onto
+  Clicking (or Ctrl+Tab-ing to, or opening) a tab outside the split shows it **alone, full size**, while
+  the store keeps `paneIds` untouched (`activatePane`); activating any tab of the split brings the whole
+  grid back, and closing the lone tab returns to it too. The panel renders `visiblePanes(paneIds,
+  activeId)`, never the raw `paneIds`. The split's members only change through a drop (dropped while a
+  lone tab is shown, it starts a new split with that tab), the pane bar's "Remove from split" (the shell
+  keeps running) or closing a shell. The active pane follows the keyboard (`@focusin` →
+  `setActiveTerminal`), so Ctrl+W / ✕ close the pane being typed into; it carries a thin teal ring and a
+  green name chip (`--green` text on a 14% tint). Dragging a pane's name chip onto
   another pane swaps the two (`swapPanes`), applied on drop so the shells resize once. The column and
   row splitters (`.terminal-pane-splitter`, `role="separator"`, 10px / Shift 40px arrows, Home/End,
   double-click = 50%) keep their ratios per repo in memory (`colRatio` / `rowRatio`, 0.2–0.8).

@@ -87,16 +87,19 @@ export function removePane(paneIds: string[], id: string): string[] {
 }
 
 /**
- * Swaps `newId` into `oldId`'s slot (clicking a tab that is not on screen replaces the active pane). With no slot to take — `oldId`
- * gone, or an empty grid — the new shell becomes the only pane.
+ * The grid after activating `id` (a tab click, Ctrl+Tab, a new shell). A split grid is kept as it is even when `id` is not part of it —
+ * that tab is shown alone (see `visiblePanes`) and the split comes back once one of its shells is active again. Without a split, `id`
+ * simply becomes the single pane.
  */
-export function replacePane(paneIds: string[], oldId: string | null, newId: string): string[] {
-    if (paneIds.includes(newId)) return paneIds
-    const slot = oldId ? paneIds.indexOf(oldId) : -1
-    if (slot < 0) return [newId]
-    const next = [...paneIds]
-    next[slot] = newId
-    return next
+export function activatePane(paneIds: string[], id: string): string[] {
+    if (paneIds.includes(id) || paneIds.length > 1) return paneIds
+    return [id]
+}
+
+/** Shells actually on screen: the grid while the active tab is part of it, otherwise the active tab alone, full size. */
+export function visiblePanes(paneIds: string[], activeId: string | null): string[] {
+    if (!activeId || paneIds.includes(activeId)) return paneIds
+    return [activeId]
 }
 
 /**

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+    activatePane,
     addPane,
     canAddTerminal,
     clampPaneRatio,
@@ -11,9 +12,9 @@ import {
     paneGridArea,
     prevTerminalTabId,
     removePane,
-    replacePane,
     swapPanes,
     terminalTabLabel,
+    visiblePanes,
     type TerminalTab,
 } from '../../src/renderer/src/utils/terminalTabs'
 
@@ -141,19 +142,30 @@ describe('removePane', () => {
     })
 })
 
-describe('replacePane', () => {
-    it("swaps the new shell into the old one's slot", () => {
-        expect(replacePane(['t1', 't2', 't3'], 't2', 't9')).toEqual(['t1', 't9', 't3'])
+describe('activatePane', () => {
+    it('keeps a split grid, whether or not the tab is part of it', () => {
+        const split = ['t1', 't2', 't3']
+        expect(activatePane(split, 't2')).toBe(split)
+        expect(activatePane(split, 't4')).toBe(split)
     })
 
-    it('leaves the grid alone when the shell is already shown', () => {
-        const panes = ['t1', 't2']
-        expect(replacePane(panes, 't1', 't2')).toBe(panes)
+    it('makes the tab the single pane when there is no split', () => {
+        expect(activatePane(['t1'], 't2')).toEqual(['t2'])
+        expect(activatePane([], 't1')).toEqual(['t1'])
+        const single = ['t1']
+        expect(activatePane(single, 't1')).toBe(single)
+    })
+})
+
+describe('visiblePanes', () => {
+    it('shows the grid while the active tab is part of it', () => {
+        const split = ['t1', 't2', 't3']
+        expect(visiblePanes(split, 't2')).toBe(split)
+        expect(visiblePanes(split, null)).toBe(split)
     })
 
-    it('falls back to a single pane when there is no slot to take', () => {
-        expect(replacePane([], null, 't1')).toEqual(['t1'])
-        expect(replacePane(['t1', 't2'], 'gone', 't3')).toEqual(['t3'])
+    it('shows a tab outside the grid alone', () => {
+        expect(visiblePanes(['t1', 't2', 't3'], 't4')).toEqual(['t4'])
     })
 })
 

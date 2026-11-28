@@ -7561,8 +7561,10 @@ body {
     white-space: nowrap;
 }
 
+/* Green chip = the pane being typed into, the same green as an active segmented button. */
 .terminal-pane.active-pane .terminal-pane-label {
-    color: var(--teal);
+    color: var(--green);
+    background: color-mix(in srgb, var(--green) 14%, transparent);
 }
 
 /* The chip is the pane's drag handle: drop it on another pane to swap the two. */

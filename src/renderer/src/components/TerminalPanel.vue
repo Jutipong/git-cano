@@ -10,7 +10,7 @@
     import { useTerminalStore } from '../stores/terminal'
     import { useUiStore, TERMINAL_FONT_SIZE_OPTIONS } from '../stores/ui'
     import { isWindows } from '../utils/shortcuts'
-    import { MAX_PANE_RATIO, MAX_TERMINAL_PANES, MIN_PANE_RATIO, paneGridArea } from '../utils/terminalTabs'
+    import { MAX_PANE_RATIO, MAX_TERMINAL_PANES, MIN_PANE_RATIO, paneGridArea, visiblePanes } from '../utils/terminalTabs'
     import BranchChip from './BranchChip.vue'
     import CloseXIcon from './CloseXIcon.vue'
     import TerminalView from './TerminalView.vue'
@@ -40,8 +40,11 @@
     const tabs = computed(() => terminalStore.repoTerminals(props.repoPath)?.tabs ?? [])
     const activeId = computed(() => terminalStore.repoTerminals(props.repoPath)?.activeId ?? null)
     const atCap = computed(() => tabs.value.length >= terminalStore.maxPerRepo)
-    /** Shells on screen, in grid order. More than one turns `.terminal-views` into the split grid. */
-    const paneIds = computed(() => terminalStore.repoTerminals(props.repoPath)?.paneIds ?? [])
+    /**
+     * Shells on screen, in grid order. More than one turns `.terminal-views` into the split grid; a tab outside the split is shown alone
+     * while the store keeps the split for when one of its shells is active again.
+     */
+    const paneIds = computed(() => visiblePanes(terminalStore.repoTerminals(props.repoPath)?.paneIds ?? [], activeId.value))
     const isSplit = computed(() => paneIds.value.length > 1)
     const colRatio = computed(() => terminalStore.repoTerminals(props.repoPath)?.colRatio ?? 0.5)
     const rowRatio = computed(() => terminalStore.repoTerminals(props.repoPath)?.rowRatio ?? 0.5)

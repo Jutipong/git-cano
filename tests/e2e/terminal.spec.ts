@@ -511,6 +511,25 @@ test('a tab dropped on the shell area splits the panel, and the pane chips swap 
     await paneOf(first).locator('.terminal-pane-label').dragTo(paneOf(second))
     await expect.poll(async () => (await xOf(second)) < (await xOf(first))).toBe(true)
 
+    // The active pane's name chip is the green one.
+    await paneOf(first).locator('.terminal-view').click()
+    await expect(panel.locator('.terminal-pane.active-pane .terminal-pane-label')).toHaveText(first)
+
+    // A tab outside the split is shown alone, full size; activating a split tab brings the split back.
+    await panel.locator('.terminal-tab-add').click()
+    await expect(tabs).toHaveCount(3)
+    await expect(panes).toHaveCount(1)
+    await expect(panel.locator('.terminal-pane-bar:visible')).toHaveCount(0)
+    await tabs.first().click()
+    await expect(panes).toHaveCount(2)
+    await tabs.nth(2).click()
+    await expect(panes).toHaveCount(1)
+    // Closing the lone tab returns to the remembered split.
+    await panel.locator('.terminal-tab.active .terminal-tab-close').click()
+    await page.locator('.confirm-dialog button', { hasText: 'Close terminal' }).click()
+    await expect(tabs).toHaveCount(2)
+    await expect(panes).toHaveCount(2)
+
     // Taking a pane off the grid leaves its shell running as a plain tab.
     await paneOf(second).hover()
     await paneOf(second).locator('.terminal-pane-unsplit').click()
