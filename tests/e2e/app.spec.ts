@@ -247,6 +247,101 @@ test('split view renders from the segment plan with working navigation', async (
     await expect(page.locator('.diff-body .diff-line').first()).toBeVisible()
 })
 
+test('compare view lists each side on its own and links the blocks in the gutter', async () => {
+    await page.locator('.file-row', { hasText: 'mixed.txt' }).first().click()
+    await expect(page.locator('.diff-view .diff-line').first()).toBeVisible()
+    await page.locator('.segmented-btn[title="Compare view — linked change blocks"]').click()
+    await expect(page.locator('.diff-body.compare .split-pane.left .diff-line').first()).toBeVisible()
+    await expect(page.locator('.diff-body.compare .split-pane.right .diff-line').first()).toBeVisible()
+
+    // No padding rows: the uneven block that pads split view stays unpadded here.
+    await expect(page.locator('.diff-body.compare .diff-line.blank')).toHaveCount(0)
+    expect(await page.locator('.compare-ribbon').count()).toBeGreaterThan(0)
+    await expect(page.locator('.diff-pane-head.left .diff-pane-rev')).toHaveText('Index')
+    await expect(page.locator('.diff-pane-head.right .diff-pane-rev')).toHaveText('Working tree')
+
+    // Full width hides the other pane and the gutter until pressed again.
+    const rightFull = page.locator('.split-pane-btn[data-side="right"][data-action="full"]')
+    await rightFull.click()
+    await expect(page.locator('.diff-body.compare .split-pane.left')).toBeHidden()
+    await expect(page.locator('.compare-gutter')).toBeHidden()
+    await rightFull.click()
+    await expect(page.locator('.compare-gutter')).toBeVisible()
+
+    const changeCounter = page.locator('.diff-nav[title="Navigate between changes"] .diff-nav-counter')
+    await expect(changeCounter).toHaveText(/^1\/\d+$/)
+    await page.locator('.diff-nav[title="Navigate between changes"] button[title="Next change"]').click()
+    await expect(changeCounter).toHaveText(/^2\/\d+$/)
+    // The highlight follows the pointer, not the counter: nothing is lit until a changed row is hovered.
+    await expect(page.locator('.compare-ribbon.hovered')).toHaveCount(0)
+    await page.locator('.diff-body.compare .split-pane.right .diff-line.add').first().hover()
+    await expect(page.locator('.compare-ribbon.hovered')).toHaveCount(1)
+    expect(await page.locator('.diff-body.compare .diff-line.change-hovered').count()).toBeGreaterThan(1)
+    // The hovered block is outlined on both panes.
+    await expect(page.locator('.compare-scope.left:not(.empty)')).toHaveCount(1)
+    await expect(page.locator('.compare-scope.right:not(.empty)')).toHaveCount(1)
+    await page.locator('.diff-toolbar').hover()
+    await expect(page.locator('.compare-ribbon.hovered')).toHaveCount(0)
+    await expect(page.locator('.compare-scope')).toHaveCount(0)
+
+    await page.locator('.diff-search-input').fill('MAGIC_TOKEN')
+    await page.locator('.diff-search-input').press('Enter')
+    await expect(page.locator('.diff-line.search-current').first()).toBeVisible()
+
+    await page.locator('.diff-search-input').fill('')
+    await page.locator('.segmented-btn[title="Inline (unified) view"]').click()
+    await expect(page.locator('.diff-body .diff-line').first()).toBeVisible()
+})
+
+test('diff/hunk header rows are hidden by default and come back with the Headers toggle', async () => {
+    await page.locator('.file-row', { hasText: 'mixed.txt' }).first().click()
+    await page.locator('.segmented-btn[title="Inline (unified) view"]').click()
+    await expect(page.locator('.diff-line.add').first()).toBeVisible()
+    await expect(page.locator('.diff-line.hunk')).toHaveCount(0)
+    await expect(page.locator('.diff-line.meta', { hasText: 'diff --git' })).toHaveCount(0)
+    // With the @@ row hidden, the inline stage button sits on the hunk's first changed line.
+    await expect(page.locator(':is(.diff-line.add, .diff-line.del) .hunk-action').first()).toBeVisible()
+
+    await page.locator('.segmented-btn[title="Show diff and hunk headers"]').click()
+    await expect(page.locator('.diff-line.hunk .hunk-action').first()).toBeVisible()
+    await page.locator('.segmented-btn[title="Compare view — linked change blocks"]').click()
+    await expect(page.locator('.diff-body.compare .split-hunk-separator').first()).toBeVisible()
+
+    await page.locator('.segmented-btn[title="Hide diff and hunk headers"]').click()
+    await expect(page.locator('.diff-body.compare .split-hunk-separator')).toHaveCount(0)
+    await page.locator('.segmented-btn[title="Inline (unified) view"]').click()
+})
+
+test('hidden-lines dividers, wrap and hide whitespace', async () => {
+    await page.locator('.file-row', { hasText: 'layout.txt' }).first().click()
+    await page.locator('.segmented-btn[title="Inline (unified) view"]').click()
+    // With the @@ rows hidden, each hunk opens on a divider naming the unchanged lines git left out.
+    await expect(page.locator('.diff-line.gap-before pre[data-gap="⋯ 1 unchanged line"]')).toHaveCount(1)
+    await expect(page.locator('.diff-line.gap-before pre[data-gap="⋯ 18 unchanged lines"]')).toHaveCount(1)
+
+    const longRow = page.locator('.diff-line.add', { hasText: 'line 30 changed' })
+    await page.locator('.segmented-btn[title="Wrap long lines"]').click()
+    await expect.poll(async () => (await longRow.boundingBox())?.height ?? 0).toBeGreaterThan(60)
+    await page.locator('.segmented-btn[title="Stop wrapping long lines"]').click()
+    await expect.poll(async () => (await longRow.boundingBox())?.height ?? 0).toBeLessThan(30)
+
+    await expect(page.locator('.diff-line.add')).toHaveCount(3)
+    await expect(page.locator('.hunk-action').first()).toBeVisible()
+    await page.locator('.segmented-btn[title^="Hide whitespace changes"]').click()
+    // The indent-only edit on line 35 drops out, and hunk staging is off (a -w hunk does not match the real patch).
+    await expect(page.locator('.diff-line.add')).toHaveCount(2)
+    await expect(page.locator('.hunk-action')).toHaveCount(0)
+    await page.locator('.segmented-btn[title="Show whitespace changes"]').click()
+    await expect(page.locator('.diff-line.add')).toHaveCount(3)
+
+    // Compare: jumping with the change counter flashes the target block once.
+    await page.locator('.segmented-btn[title="Compare view — linked change blocks"]').click()
+    await page.locator('.diff-nav[title="Navigate between changes"] button[title="Next change"]').click()
+    await expect(page.locator('.compare-ribbon.flash')).toHaveCount(1)
+    await expect(page.locator('.compare-ribbon.flash')).toHaveCount(0)
+    await page.locator('.segmented-btn[title="Inline (unified) view"]').click()
+})
+
 test('tokenizer state carries across rendered diff rows', async () => {
     await clearSelection()
     await page.locator('.file-row', { hasText: 'state.js' }).first().click()

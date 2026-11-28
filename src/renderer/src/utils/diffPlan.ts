@@ -132,6 +132,68 @@ export function buildSplitPlan(source: DiffLine[]): SplitPlan {
     return { segments, prefix, totalRows: prefix[segments.length] ?? 0, changeRows, lineRows }
 }
 
+/**
+ * Compare view (SmartGit style): each pane lists only its own side's lines — no blank padding rows — while the vertical scroll keeps
+ * running on the split plan's rows. Inside a change segment each side advances in proportion to its line count, so the panes stay in
+ * step and the gutter ribbons between them never drift far.
+ */
+export type CompareSide = 'left' | 'right'
+
+export interface ComparePlan {
+    /** Per side: prefix[i] = first side row of split segment i; prefix[segments.length] = that side's row count. */
+    left: Float64Array
+    right: Float64Array
+}
+
+export interface CompareRow {
+    line?: DiffLine
+    hunkHeader?: DiffLine
+    /** Source line index — tokenizer contexts are keyed by line index. */
+    index?: number
+    /** Split segment the row belongs to (-1 for an empty plan). */
+    segment: number
+}
+
+function sideRowCount(segment: SplitSegment, side: CompareSide): number {
+    if (segment.kind === 'hunk') return 1
+    if (segment.kind === 'ctx') return segment.lines.length
+    return side === 'left' ? segment.dels.length : segment.adds.length
+}
+
+export function buildComparePlan(plan: SplitPlan): ComparePlan {
+    return {
+        left: buildPrefix(plan.segments.map(segment => sideRowCount(segment, 'left'))),
+        right: buildPrefix(plan.segments.map(segment => sideRowCount(segment, 'right'))),
+    }
+}
+
+/**
+ * Fractional side offset at the top of the viewport while the shared scroll sits at `row`. Both prefixes are per split segment and in the
+ * same unit — plan rows (`plan.prefix` + `buildComparePlan`), or visual rows when wrapped lines make rows taller.
+ */
+export function compareSideOffset(layoutPrefix: Float64Array, sidePrefix: Float64Array, row: number): number {
+    const count = layoutPrefix.length - 1
+    if (count <= 0 || row <= 0) return 0
+    if (row >= layoutPrefix[count]!) return sidePrefix[count]!
+    const s = Math.min(indexAtOffset(layoutPrefix, row), count - 1)
+    const start = layoutPrefix[s]!
+    const span = layoutPrefix[s + 1]! - start
+    const sideSpan = sidePrefix[s + 1]! - sidePrefix[s]!
+    return sidePrefix[s]! + ((row - start) / span) * sideSpan
+}
+
+export function compareRowAt(plan: SplitPlan, sidePrefix: Float64Array, side: CompareSide, sideRow: number): CompareRow {
+    // indexAtOffset lands on the last segment starting at or before the row, so a side's empty change segments are skipped.
+    const s = Math.min(indexAtOffset(sidePrefix, sideRow), plan.segments.length - 1)
+    const segment = plan.segments[s]
+    if (!segment) return { segment: -1 }
+    const offset = sideRow - sidePrefix[s]!
+    if (segment.kind === 'hunk') return { hunkHeader: segment.line, segment: s }
+    if (segment.kind === 'ctx') return { line: segment.lines[offset], index: segment.lineStart + offset, segment: s }
+    if (side === 'left') return { line: segment.dels[offset], index: segment.delStart + offset, segment: s }
+    return { line: segment.adds[offset], index: segment.addStart + offset, segment: s }
+}
+
 export function splitRowAt(plan: SplitPlan, index: number): SideBySideRow {
     const segmentIndex = Math.min(indexAtOffset(plan.prefix, index), plan.segments.length - 1)
     const segment = plan.segments[segmentIndex]

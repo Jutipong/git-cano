@@ -110,6 +110,23 @@ export async function isUntracked(g: SimpleGit, file: string): Promise<boolean> 
 }
 
 /**
+ * Runs a `git diff` / `git show` whose `args` end in `-- <file>`. With `ignoreWhitespace` it adds `-w`; when that output is empty but the
+ * plain one is not, the file differs only in whitespace and `whitespaceOnly` is set, so callers do not mistake it for an unchanged file
+ * and fall back to the whole-file snapshot.
+ */
+export async function rawDiffText(
+    g: SimpleGit,
+    args: string[],
+    ignoreWhitespace: boolean
+): Promise<{ text: string; whitespaceOnly: boolean }> {
+    if (!ignoreWhitespace) return { text: await g.raw(args), whitespaceOnly: false }
+    const separator = args.lastIndexOf('--')
+    const text = await g.raw([...args.slice(0, separator), '--ignore-all-space', ...args.slice(separator)])
+    if (text.trim()) return { text, whitespaceOnly: false }
+    return { text, whitespaceOnly: (await g.raw(args)).trim() !== '' }
+}
+
+/**
  * Whole-file views (unchanged-file snapshots, untracked/added files) are not rendered past this size: the 20k-line cap bounds the payload,
  * but reading and splitting a huge file to reach it would still spike main-process memory.
  */

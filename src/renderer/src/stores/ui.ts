@@ -39,8 +39,8 @@ export const COMMIT_COLUMN_DEFAULTS: Record<CommitColumn, boolean> = {
 
 export const DEFAULT_THEME: Theme = 'dark'
 
-export type DiffViewMode = 'split' | 'inline'
-export const DEFAULT_DIFF_VIEW_MODE: DiffViewMode = 'split'
+export type DiffViewMode = 'split' | 'inline' | 'compare'
+export const DEFAULT_DIFF_VIEW_MODE: DiffViewMode = 'compare'
 
 export const DEFAULT_SHOW_ENTIRE_FILE = false
 
@@ -165,6 +165,12 @@ export const useUiStore = defineStore(
         const showEntireFile = ref(DEFAULT_SHOW_ENTIRE_FILE)
         /** Hover gutter for per-line blame (lens tooltip) in DiffView. Off by default (opt-in). */
         const blameLens = ref(false)
+        /** DiffView shows the `diff --git` and `@@` header rows (off by default; notices like truncation always stay). */
+        const diffShowHeaders = ref(false)
+        /** DiffView wraps long lines instead of scrolling them sideways. */
+        const diffWrap = ref(false)
+        /** DiffView loads diffs with `git diff -w` (hunk staging is off meanwhile — the patch would not match). */
+        const diffIgnoreWhitespace = ref(false)
         const aiCommitMode = ref<AiCommitMode>('off')
         const formatBeforeGenerate = ref(DEFAULT_FORMAT_BEFORE_GENERATE)
         /**
@@ -447,6 +453,9 @@ export const useUiStore = defineStore(
             diffViewMode,
             showEntireFile,
             blameLens,
+            diffShowHeaders,
+            diffWrap,
+            diffIgnoreWhitespace,
             aiCommitMode,
             formatBeforeGenerate,
             aiRunRequest,
@@ -501,6 +510,9 @@ export const useUiStore = defineStore(
                 'diffViewMode',
                 'showEntireFile',
                 'blameLens',
+                'diffShowHeaders',
+                'diffWrap',
+                'diffIgnoreWhitespace',
                 'aiCommitMode',
                 'formatBeforeGenerate',
                 'tagPushToOrigin',

@@ -8,12 +8,16 @@
     import ILucideColumns2 from '~icons/lucide/columns2'
     import ILucideCopy from '~icons/lucide/copy'
     import ILucideEye from '~icons/lucide/eye'
+    import ILucideGitCompareArrows from '~icons/lucide/git-compare-arrows'
+    import ILucideHeading from '~icons/lucide/heading'
     import ILucideHistory from '~icons/lucide/history'
     import ILucideMaximize from '~icons/lucide/maximize'
     import ILucideMinimize from '~icons/lucide/minimize'
     import ILucideRows3 from '~icons/lucide/rows3'
     import ILucideSearch from '~icons/lucide/search'
+    import ILucideSpace from '~icons/lucide/space'
     import ILucideUnfoldVertical from '~icons/lucide/unfold-vertical'
+    import ILucideWrapText from '~icons/lucide/wrap-text'
     import NotepadPlusPlus from '~icons/selfhst/notepad-plus-plus'
     import Kiro from '~icons/thesvg-color/kiro'
     import WithiconsFileText from '~icons/withicons-suite/file-text'
@@ -21,7 +25,18 @@
     import { useRepoStore } from '../stores/repo'
     import { useUiStore } from '../stores/ui'
     import { useUiTransientStore, type ToastKind } from '../stores/uiTransient'
-    import { buildSplitPlan, splitRowAt, type SideBySideRow, type SplitPlan } from '../utils/diffPlan'
+    import {
+        buildComparePlan,
+        buildSplitPlan,
+        compareRowAt,
+        compareSideOffset,
+        splitRowAt,
+        type ComparePlan,
+        type CompareRow,
+        type CompareSide,
+        type SideBySideRow,
+        type SplitPlan,
+    } from '../utils/diffPlan'
     import { formatDatePattern } from '../utils/format'
     import {
         markChangedLines,
@@ -36,6 +51,8 @@
     import { editorTargetOptions, fetchOpenInTargets, peekOpenInTargets } from '../utils/openIn'
     import { isPreviewablePath } from '../utils/preview'
     import { eventToCombos } from '../utils/shortcuts'
+    import { buildPrefix, indexAtOffset } from '../utils/virtual'
+    import { wrappedRows } from '../utils/wrapRows'
     import CloseXIcon from './CloseXIcon.vue'
     import ThinkSpinner from './ThinkSpinner.vue'
 
@@ -96,7 +113,7 @@
 
     localStorage.removeItem('ogit-diff-mode')
 
-    type DiffViewMode = 'split' | 'inline'
+    type DiffViewMode = 'split' | 'inline' | 'compare'
 
     const FULL_FILE_CONTEXT = 999_999
 
@@ -106,7 +123,39 @@
     const copySide = ref<'left' | 'right' | null>(null)
 
     // shallowRef: up to 20k rows, always replaced wholesale — a deep ref would proxy every line on each full-array pass.
-    const lines = shallowRef<DiffLine[]>([])
+    const loadedLines = shallowRef<DiffLine[]>([])
+
+    /** The `diff --git` / `snapshot` file header and the `@@` hunk headers — the rows the Headers toggle hides. */
+    function isHeaderRow(line: DiffLine): boolean {
+        if (line.type === 'hunk') return true
+        return line.type === 'meta' && (line.text.startsWith('diff --git ') || line.text.startsWith('snapshot '))
+    }
+
+    /**
+     * The rows on screen. Everything downstream (plans, tokenizer contexts, search, change navigation) indexes into this array, so hiding
+     * the headers only drops rows here; notices such as the truncation marker are meta rows of another kind and always stay.
+     */
+    const lines = computed(() => (ui.diffShowHeaders ? loadedLines.value : loadedLines.value.filter(line => !isHeaderRow(line))))
+
+    /**
+     * Hunk ordinal (what `stageHunks` expects) keyed by the first changed line of each hunk — counted on the loaded rows, so hunk staging
+     * keeps working while the header rows are hidden.
+     */
+    const hunkOfFirstChange = computed(() => {
+        const map = new Map<DiffLine, number>()
+        let hunk = -1
+        let pending = false
+        for (const line of loadedLines.value) {
+            if (line.type === 'hunk') {
+                hunk++
+                pending = true
+            } else if (pending && (line.type === 'add' || line.type === 'del')) {
+                map.set(line, hunk)
+                pending = false
+            }
+        }
+        return map
+    })
     const loading = ref(false)
     const isFullscreen = ref(false)
     const meta = ref<{ binary: boolean; image: boolean } | null>(null)
@@ -169,7 +218,7 @@
 
     async function loadDiff() {
         const seq = ++loadSeq
-        lines.value = []
+        loadedLines.value = []
         meta.value = null
         revokeImages()
         currentChange.value = 0
@@ -185,13 +234,14 @@
         loading.value = true
         try {
             const context = ui.showEntireFile ? FULL_FILE_CONTEXT : undefined
+            const ignoreWhitespace = ui.diffIgnoreWhitespace
             if (props.stashHash) {
                 const [stashDiff, stashMeta] = await Promise.all([
-                    window.api.stashFileDiff(props.stashHash, f.path, context),
+                    window.api.stashFileDiff(props.stashHash, f.path, context, ignoreWhitespace),
                     window.api.stashFileMeta(props.stashHash, f.path),
                 ])
                 if (seq !== loadSeq) return
-                lines.value = stashDiff
+                loadedLines.value = stashDiff
                 meta.value = stashMeta
                 if (stashMeta.image) {
                     setImageUrls(seq, null, await window.api.stashImageVersion(props.stashHash, f.path))
@@ -200,20 +250,23 @@
             }
             if (props.commitHash) {
                 const [commitDiff, commitMeta] = await Promise.all([
-                    window.api.commitFileDiff(props.commitHash, f.path, context),
+                    window.api.commitFileDiff(props.commitHash, f.path, context, ignoreWhitespace),
                     window.api.getCommitFileMeta(props.commitHash, f.path),
                 ])
                 if (seq !== loadSeq) return
-                lines.value = commitDiff
+                loadedLines.value = commitDiff
                 meta.value = commitMeta
                 if (commitMeta.image) {
                     setImageUrls(seq, null, await window.api.getCommitImageVersion(props.commitHash, f.path))
                 }
                 return
             }
-            const [diff, diffMeta] = await Promise.all([window.api.diff(f.path, f.staged, context), window.api.diffMeta(f.path, f.staged)])
+            const [diff, diffMeta] = await Promise.all([
+                window.api.diff(f.path, f.staged, context, ignoreWhitespace),
+                window.api.diffMeta(f.path, f.staged),
+            ])
             if (seq !== loadSeq) return
-            lines.value = diff
+            loadedLines.value = diff
             meta.value = diffMeta
             if (diffMeta.image) {
                 const [oldImage, newImage] = await Promise.all([
@@ -224,7 +277,7 @@
             }
         } catch {
             if (seq !== loadSeq) return
-            lines.value = []
+            loadedLines.value = []
             meta.value = null
         } finally {
             if (seq === loadSeq) loading.value = false
@@ -232,12 +285,12 @@
     }
 
     watch(() => [props.file, props.commitHash, props.stashHash], loadDiff, { immediate: true })
-    watch(() => ui.showEntireFile, loadDiff)
+    watch(() => [ui.showEntireFile, ui.diffIgnoreWhitespace], loadDiff)
     watch(
         () => ui.diffViewMode,
         () => {
             currentChange.value = 0
-            if (ui.diffViewMode !== 'split') expandedPane.value = null
+            if (ui.diffViewMode === 'inline') expandedPane.value = null
         }
     )
 
@@ -285,6 +338,11 @@
             copySide.value = null
         }
     }
+
+    const PANE_SIDES = ['left', 'right'] as const
+
+    /** Old/New pane headers (with Copy all + Full width) — split and compare only, never for a full-file snapshot. */
+    const showPaneHeads = computed(() => usesPlan.value && !fullFileView.value && !loading.value && !meta.value?.binary && !meta.value?.image)
 
     function togglePaneFull(side: 'left' | 'right') {
         expandedPane.value = expandedPane.value === side ? null : side
@@ -434,6 +492,37 @@
     })
 
     const displayName = computed(() => props.file?.path.split('/').pop() ?? '')
+    /** Folder part shown dimmed before the file name, so the name itself never truncates first. */
+    const dirName = computed(() => {
+        const path = props.file?.path ?? ''
+        const slash = path.lastIndexOf('/')
+        return slash > 0 ? path.slice(0, slash + 1) : ''
+    })
+
+    /** What each pane shows: staged diffs are HEAD→index, unstaged index→worktree (see `sideContent`). */
+    const paneLabels = computed(() => {
+        if (props.stashHash) {
+            const short = props.stashHash.slice(0, 7)
+            return { left: `${short}^`, right: `stash ${short}` }
+        }
+        if (props.commitHash) {
+            const short = props.commitHash.slice(0, 7)
+            return { left: `${short}^`, right: short }
+        }
+        return props.file?.staged ? { left: 'HEAD', right: 'Index' } : { left: 'Index', right: 'Working tree' }
+    })
+
+    /** Added / removed line counts for the header (of the loaded rows — a capped diff counts what it shows). */
+    const diffStats = computed(() => {
+        if (loading.value || meta.value?.binary || meta.value?.image || fullFileView.value) return null
+        let added = 0
+        let removed = 0
+        for (const line of lines.value) {
+            if (line.type === 'add') added++
+            else if (line.type === 'del') removed++
+        }
+        return added || removed ? { added, removed } : null
+    })
 
     /**
      * Preview button — markdown/JSON only, and only while the file exists in the viewed revision: a diff whose body is all deletions means
@@ -455,7 +544,8 @@
      */
     const fullFileView = computed(() => {
         if (loading.value || meta.value?.binary || meta.value?.image) return false
-        const first = lines.value[0]
+        // Loaded rows, not `lines`: the marker is a header row and may be hidden.
+        const first = loadedLines.value[0]
         return !!first && first.type === 'meta' && first.text.startsWith('snapshot ')
     })
 
@@ -463,22 +553,117 @@
         if (value) expandedPane.value = null
     })
 
-    const splitPlan = computed<SplitPlan | null>(() => (ui.diffViewMode !== 'split' ? null : buildSplitPlan(lines.value)))
+    /** Split and compare both scroll over the split plan's rows; only inline walks `lines` directly. */
+    const usesPlan = computed(() => ui.diffViewMode !== 'inline')
+    const splitPlan = computed<SplitPlan | null>(() => (usesPlan.value ? buildSplitPlan(lines.value) : null))
+    const comparePlan = computed<ComparePlan | null>(() =>
+        ui.diffViewMode === 'compare' && splitPlan.value ? buildComparePlan(splitPlan.value) : null
+    )
 
     function totalRows(): number {
-        if (ui.diffViewMode === 'split') return splitPlan.value?.totalRows ?? 0
+        if (usesPlan.value) return splitPlan.value?.totalRows ?? 0
         return lines.value.length
+    }
+
+    /* ---- Variable row heights: a wrapped row grows to the visual lines its text needs, and the first row of a hunk whose `@@` header is
+       hidden gets a band on top for the hidden-lines divider. The scroller then works in visual rows (one per `rowHeight`) through
+       `layoutPrefix`; when neither applies the prefix is null and a layout row is a visual row, exactly as before. ---- */
+    /** Height of the hidden-lines band — keep in step with `.diff-line.gap-before` in modern-ui.css. */
+    const GAP_BAND_PX = 12
+
+    interface WrapColumns {
+        cell: number
+        tabSize: number
+        /** Text column width (px) of the inline view and of each pane — 0 when that side is not on screen. */
+        inline: number
+        left: number
+        right: number
+    }
+    const wrapColumns = shallowRef<WrapColumns | null>(null)
+    let clusterWidths = new Map<string, number>()
+    let measureContext: CanvasRenderingContext2D | null = null
+    let measuredFont = ''
+
+    function measureCluster(cluster: string): number {
+        let width = clusterWidths.get(cluster)
+        if (width === undefined) {
+            width = measureContext?.measureText(cluster).width ?? 0
+            clusterWidths.set(cluster, width)
+        }
+        return width
+    }
+
+    /** Wrapped columns while wrapping (null until measured, or with wrap off — every line is then one row). */
+    const activeWrapColumns = computed(() => (ui.diffWrap ? wrapColumns.value : null))
+
+    /** Visual rows of one line's text in a column `side` wide. */
+    function lineRows(line: DiffLine | undefined, side: 'inline' | 'left' | 'right'): number {
+        const columns = activeWrapColumns.value
+        // Header and notice rows never wrap (they ellipsize), so they always take one row.
+        if (!columns || !line || line.type === 'hunk' || line.type === 'meta' || columns[side] <= 0) return 1
+        return wrappedRows(line.text.slice(1), { cell: columns.cell, width: columns[side], tabSize: columns.tabSize, measure: measureCluster })
+    }
+
+    /** Extra visual rows for the hidden-lines band of a row that opens a hunk. */
+    function gapRows(gap: boolean): number {
+        return gap ? GAP_BAND_PX / rowHeight.value : 0
+    }
+
+    /** Visual-row prefix over the layout rows (inline: lines, split/compare: split-plan rows); null when every row is one visual row. */
+    const layoutPrefix = computed<Float64Array | null>(() => {
+        const gaps = hiddenGaps.value.first
+        if (!activeWrapColumns.value && !gaps.size) return null
+        if (!usesPlan.value) return buildPrefix(lines.value.map(line => lineRows(line, 'inline') + gapRows(gaps.has(line))))
+        const plan = splitPlan.value
+        if (!plan) return null
+        const heights: number[] = []
+        const pairRows = (left: DiffLine | undefined, right: DiffLine | undefined) =>
+            Math.max(lineRows(left, 'left'), lineRows(right, 'right')) +
+            gapRows((!!left && gaps.has(left)) || (!!right && gaps.has(right)))
+        for (const segment of plan.segments) {
+            if (segment.kind === 'hunk') {
+                heights.push(1)
+            } else if (segment.kind === 'ctx') {
+                for (const line of segment.lines) heights.push(pairRows(line, line))
+            } else {
+                const rows = Math.max(segment.dels.length, segment.adds.length)
+                for (let p = 0; p < rows; p++) heights.push(pairRows(segment.dels[p], segment.adds[p]))
+            }
+        }
+        return buildPrefix(heights)
+    })
+
+    /** Visual row where layout row `row` starts. */
+    function rowTop(row: number): number {
+        const prefix = layoutPrefix.value
+        return prefix ? prefix[Math.min(Math.max(row, 0), prefix.length - 1)]! : row
+    }
+
+    /** Layout row under visual row `visual`. */
+    function rowAt(visual: number): number {
+        const prefix = layoutPrefix.value
+        return prefix ? indexAtOffset(prefix, visual) : Math.floor(visual)
+    }
+
+    function visualRowCount(): number {
+        return rowTop(totalRows())
+    }
+
+    /** Explicit height for a wrapped row, so both split panes keep their rows level. */
+    function rowStyle(row: number) {
+        if (!layoutPrefix.value) return undefined
+        return { height: `${(rowTop(row + 1) - rowTop(row)) * rowHeight.value}px` }
     }
 
     const virtualStart = computed(() => {
         if (!totalRows()) return 0
-        return Math.max(0, Math.floor(scrollTop.value / rowHeight.value) - OVERSCAN_ROWS)
+        return Math.max(0, rowAt(scrollTop.value / rowHeight.value) - OVERSCAN_ROWS)
     })
     const virtualEnd = computed(() =>
-        Math.min(totalRows(), Math.ceil((scrollTop.value + (viewportH.value || 800)) / rowHeight.value) + OVERSCAN_ROWS)
+        Math.min(totalRows(), rowAt((scrollTop.value + (viewportH.value || 800)) / rowHeight.value) + 1 + OVERSCAN_ROWS)
     )
-    const padTop = computed(() => virtualStart.value * rowHeight.value)
-    const padBottom = computed(() => Math.max(0, (totalRows() - virtualEnd.value) * rowHeight.value))
+    const padTop = computed(() => rowTop(virtualStart.value) * rowHeight.value)
+    const padBottom = computed(() => Math.max(0, (visualRowCount() - rowTop(virtualEnd.value)) * rowHeight.value))
 
     const virtualLines = computed(() =>
         lines.value.slice(virtualStart.value, virtualEnd.value).map((line, offset) => ({ line, i: virtualStart.value + offset }))
@@ -491,6 +676,220 @@
         const end = virtualEnd.value
         for (let i = start; i < end; i++) rows.push({ row: splitRowAt(plan, i), i })
         return rows
+    })
+
+    /* ---- Compare view: each pane renders only its own lines; both follow the shared split-row scroll ---- */
+    const COMPARE_GUTTER_W = 48
+
+    interface ComparePaneRow extends CompareRow {
+        i: number
+        /** Explicit height while wrapping. */
+        style?: { height: string }
+    }
+    interface CompareRibbon {
+        key: number
+        d: string
+        kind: 'change' | 'add' | 'del'
+        flash: boolean
+    }
+
+    /** Change segment under the pointer (a changed row on either side, or its ribbon) — highlighted on both sides and in the gutter. */
+    const hoveredSegment = ref<number | null>(null)
+
+    /** Segments [start, end) of change #`index` — briefly flashed after the change counter jumps to it. */
+    function changeSegments(plan: SplitPlan, index: number): [number, number] {
+        const startRow = plan.changeRows[index]
+        if (startRow === undefined) return [-1, -1]
+        const nextRow = plan.changeRows[index + 1]
+        const end = nextRow === undefined ? plan.segments.length : indexAtOffset(plan.prefix, nextRow)
+        return [indexAtOffset(plan.prefix, startRow), end]
+    }
+
+    const FLASH_MS = 900
+    const flashedSegments = ref<[number, number] | null>(null)
+    let flashTimer: number | undefined
+
+    function flashChange(index: number) {
+        const plan = splitPlan.value
+        window.clearTimeout(flashTimer)
+        flashedSegments.value = null
+        if (!plan || ui.diffViewMode !== 'compare') return
+        // Cleared first and set on the next tick, so a row still showing the last flash restarts its animation.
+        nextTick(() => {
+            flashedSegments.value = changeSegments(plan, index)
+            flashTimer = window.setTimeout(() => (flashedSegments.value = null), FLASH_MS)
+        })
+    }
+
+    function isFlashedSegment(segment: number): boolean {
+        const range = flashedSegments.value
+        return !!range && segment >= range[0] && segment < range[1]
+    }
+
+    function compareRowClass(row: ComparePaneRow, gaps: Map<DiffLine, string>) {
+        const changed = !!row.line && row.line.type !== 'ctx'
+        return [
+            row.line?.type ?? 'blank',
+            lineFlagClass(row.line),
+            {
+                'search-current': searchIndexMap.value.get(row.line) === currentMatch.value,
+                'change-hovered': changed && row.segment === hoveredSegment.value,
+                'change-flash': changed && isFlashedSegment(row.segment),
+                'gap-before': !!row.line && gaps.has(row.line),
+            },
+        ]
+    }
+
+    function onCompareRowEnter(row: ComparePaneRow, event: MouseEvent) {
+        hoveredSegment.value = row.line && row.line.type !== 'ctx' ? row.segment : null
+        scheduleLens(row.line, event)
+    }
+    const canStageHunks = computed(
+        // A `-w` diff's hunks do not match the real patch, so staging them by ordinal would stage the wrong lines.
+        () =>
+            !props.commitHash &&
+            !props.stashHash &&
+            !!props.refresh &&
+            !meta.value?.binary &&
+            !fullFileView.value &&
+            !ui.diffIgnoreWhitespace
+    )
+
+    function ribbonKind(dels: number, adds: number): CompareRibbon['kind'] {
+        if (!dels) return 'add'
+        if (!adds) return 'del'
+        return 'change'
+    }
+
+    /**
+     * Compare-view geometry in visual rows: the shared layout and each pane's segment starts, plus each pane's per-item prefix while
+     * wrapping (null = every item is one row, so item index and visual row coincide).
+     */
+    const compareGeometry = computed(() => {
+        const plan = splitPlan.value
+        const compare = comparePlan.value
+        const layout = layoutPrefix.value
+        if (!plan || !compare) return null
+        if (!layout) return { layout: plan.prefix, left: compare.left, right: compare.right, leftItems: null, rightItems: null }
+        const gaps = hiddenGaps.value
+        const leftRows = (line: DiffLine) => lineRows(line, 'left') + gapRows(gaps.left.has(line))
+        const rightRows = (line: DiffLine) => lineRows(line, 'right') + gapRows(gaps.right.has(line))
+        const left: number[] = []
+        const right: number[] = []
+        for (const segment of plan.segments) {
+            if (segment.kind === 'hunk') {
+                left.push(1)
+                right.push(1)
+            } else if (segment.kind === 'ctx') {
+                for (const line of segment.lines) {
+                    left.push(leftRows(line))
+                    right.push(rightRows(line))
+                }
+            } else {
+                for (const line of segment.dels) left.push(leftRows(line))
+                for (const line of segment.adds) right.push(rightRows(line))
+            }
+        }
+        const leftItems = buildPrefix(left)
+        const rightItems = buildPrefix(right)
+        return {
+            layout: plan.prefix.map(row => layout[row]!),
+            left: compare.left.map(item => leftItems[item]!),
+            right: compare.right.map(item => rightItems[item]!),
+            leftItems,
+            rightItems,
+        }
+    })
+
+    const compareView = computed(() => {
+        const plan = splitPlan.value
+        const compare = comparePlan.value
+        const geometry = compareGeometry.value
+        if (!plan || !compare || !geometry || !plan.segments.length) return null
+        const h = rowHeight.value
+        const viewRows = (viewportH.value || 800) / h
+        const row = scrollTop.value / h
+
+        const pane = (side: CompareSide) => {
+            const itemsBySegment = side === 'left' ? compare.left : compare.right
+            const sideSegments = side === 'left' ? geometry.left : geometry.right
+            const items = side === 'left' ? geometry.leftItems : geometry.rightItems
+            const itemTop = (item: number) => (items ? items[item]! : item)
+            const itemAt = (visual: number) => (items ? indexAtOffset(items, visual) : Math.floor(visual))
+            const top = compareSideOffset(geometry.layout, sideSegments, row)
+            const total = itemsBySegment[plan.segments.length] ?? 0
+            const start = Math.max(0, itemAt(top) - OVERSCAN_ROWS)
+            const end = Math.min(total, itemAt(top + viewRows) + 1 + OVERSCAN_ROWS)
+            const rows: ComparePaneRow[] = []
+            for (let i = start; i < end; i++) {
+                const style = items ? { height: `${(items[i + 1]! - items[i]!) * h}px` } : undefined
+                rows.push({ ...compareRowAt(plan, itemsBySegment, side, i), i, style })
+            }
+            // The rendered window starts at a whole item; shifting it by the remainder keeps both panes on the shared scroll.
+            return { top, rows, shift: (itemTop(start) - top) * h }
+        }
+        const left = pane('left')
+        const right = pane('right')
+
+        // One segment of slack each way: a side with no rows in a segment (pure add/delete) still needs its ribbon drawn.
+        const first = Math.max(0, Math.min(indexAtOffset(geometry.left, left.top), indexAtOffset(geometry.right, right.top)) - 1)
+        const last = Math.min(
+            plan.segments.length - 1,
+            Math.max(indexAtOffset(geometry.left, left.top + viewRows), indexAtOffset(geometry.right, right.top + viewRows)) + 1
+        )
+        const ribbons: CompareRibbon[] = []
+        const w = COMPARE_GUTTER_W
+        const mid = w / 2
+        for (let s = first; s <= last; s++) {
+            const segment = plan.segments[s]!
+            if (segment.kind !== 'change') continue
+            const leftTop = (geometry.left[s]! - left.top) * h
+            const leftBottom = (geometry.left[s + 1]! - left.top) * h
+            const rightTop = (geometry.right[s]! - right.top) * h
+            const rightBottom = (geometry.right[s + 1]! - right.top) * h
+            ribbons.push({
+                key: s,
+                kind: ribbonKind(segment.dels.length, segment.adds.length),
+                flash: isFlashedSegment(s),
+                d:
+                    `M0 ${leftTop} C${mid} ${leftTop} ${mid} ${rightTop} ${w} ${rightTop} ` +
+                    `L${w} ${rightBottom} C${mid} ${rightBottom} ${mid} ${leftBottom} 0 ${leftBottom}Z`,
+            })
+        }
+        return { left, right, ribbons }
+    })
+
+    /**
+     * Teal outline around the hovered change block on each pane, in the ribbons' coordinates (relative to `.compare-stage`). A side with
+     * no lines in the block (pure add/delete) gets a zero-height line where the block would sit.
+     */
+    const hoverScopes = computed(() => {
+        const view = compareView.value
+        const geometry = compareGeometry.value
+        const plan = splitPlan.value
+        const s = hoveredSegment.value
+        const segment = s === null ? undefined : plan?.segments[s]
+        if (!view || !geometry || s === null || segment?.kind !== 'change') return []
+        const h = rowHeight.value
+        const gaps = hiddenGaps.value
+        const sides = [
+            { side: 'left', pane: leftPaneEl.value, starts: geometry.left, top: view.left.top, first: segment.dels[0], gaps: gaps.left },
+            { side: 'right', pane: rightPaneEl.value, starts: geometry.right, top: view.right.top, first: segment.adds[0], gaps: gaps.right },
+        ] as const
+        const scopes: { side: CompareSide; empty: boolean; style: Record<string, string> }[] = []
+        for (const { side, pane, starts, top, first, gaps: sideGaps } of sides) {
+            if (!pane || !pane.offsetWidth) continue
+            // The hidden-lines band sits above the block's first line, outside the block.
+            const band = first && sideGaps.has(first) ? GAP_BAND_PX : 0
+            const y = (starts[s]! - top) * h + band
+            const height = Math.max(0, (starts[s + 1]! - starts[s]!) * h - band)
+            scopes.push({
+                side,
+                empty: height < 1,
+                style: { top: `${y}px`, height: `${height}px`, left: `${pane.offsetLeft}px`, width: `${pane.clientWidth}px` },
+            })
+        }
+        return scopes
     })
 
     const marks = computed(() => {
@@ -535,9 +934,63 @@
         return ''
     }
 
-    const hunkHeaderIndexes = computed(() =>
-        lines.value.map((line, index) => (line.type === 'hunk' ? index : -1)).filter(index => index >= 0)
-    )
+    const hunkOfHeader = computed(() => {
+        const map = new Map<DiffLine, number>()
+        for (const line of loadedLines.value) if (line.type === 'hunk') map.set(line, map.size)
+        return map
+    })
+
+    /**
+     * Unchanged lines git left out before each hunk, labelled on the hunk's first row — drawn as a dashed divider while the `@@` rows are
+     * hidden, so a jump in line numbers never passes for adjacent code. `first` marks the hunk's first line (inline/split rows), `left` /
+     * `right` its first line on each side (compare panes list their sides separately).
+     */
+    const hiddenGaps = computed(() => {
+        const first = new Map<DiffLine, string>()
+        const left = new Map<DiffLine, string>()
+        const right = new Map<DiffLine, string>()
+        if (ui.diffShowHeaders || fullFileView.value) return { first, left, right }
+        // New-side line numbers: the gap before a hunk is the same count of unchanged lines on both sides.
+        let previousEnd = 0
+        let label: string | null = null
+        let needFirst = false
+        let needLeft = false
+        let needRight = false
+        for (const line of loadedLines.value) {
+            if (line.type === 'hunk') {
+                const match = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(line.text)
+                if (!match) continue
+                const start = Number(match[1])
+                const count = match[2] === undefined ? 1 : Number(match[2])
+                // An empty new side (`+c,0`) names the line before the hunk instead of its first line.
+                const before = count === 0 ? start : start - 1
+                const gap = before - previousEnd
+                previousEnd = count === 0 ? start : start + count - 1
+                label = gap > 0 ? `⋯ ${gap} unchanged ${gap === 1 ? 'line' : 'lines'}` : null
+                needFirst = needLeft = needRight = label !== null
+                continue
+            }
+            if (!label || line.type === 'meta') continue
+            if (needFirst) first.set(line, label)
+            if (needLeft && line.type !== 'add') left.set(line, label)
+            if (needRight && line.type !== 'del') right.set(line, label)
+            needFirst = false
+            if (line.type !== 'add') needLeft = false
+            if (line.type !== 'del') needRight = false
+        }
+        return { first, left, right }
+    })
+
+    /** Split rows: the divider goes on both panes of the row holding the hunk's first line. */
+    function splitRowGap(row: SideBySideRow): string | undefined {
+        const gaps = hiddenGaps.value.first
+        return (row.left && gaps.get(row.left)) || (row.right && gaps.get(row.right)) || undefined
+    }
+
+    /** Inline stage button: on the `@@` row while headers show, otherwise on the hunk's first changed line. */
+    function inlineStageHunk(line: DiffLine): number | undefined {
+        return ui.diffShowHeaders ? hunkOfHeader.value.get(line) : hunkOfFirstChange.value.get(line)
+    }
 
     const changeStartIndexes = computed(() => {
         const indexes: number[] = []
@@ -553,7 +1006,7 @@
     const changeIndexMap = computed(() => new Map(changeStartIndexes.value.map((lineIndex, i) => [lineIndex, i])))
 
     const changeCount = computed(() =>
-        ui.diffViewMode === 'split' ? (splitPlan.value?.changeRows.length ?? 0) : changeStartIndexes.value.length
+        usesPlan.value ? (splitPlan.value?.changeRows.length ?? 0) : changeStartIndexes.value.length
     )
 
     let scrollAnimation: number | null = null
@@ -584,9 +1037,9 @@
     function scrollToChange(index: number) {
         const body = diffBody.value
         if (!body) return
-        const rowIndex = ui.diffViewMode === 'split' ? splitPlan.value?.changeRows[index] : changeStartIndexes.value[index]
+        const rowIndex = usesPlan.value ? splitPlan.value?.changeRows[index] : changeStartIndexes.value[index]
         if (rowIndex === undefined) return
-        animateBodyScrollTo(rowIndex * rowHeight.value)
+        animateBodyScrollTo(rowTop(rowIndex) * rowHeight.value)
     }
 
     function scrollToTop() {
@@ -597,6 +1050,7 @@
         if (!changeCount.value) return
         currentChange.value = (currentChange.value + delta + changeCount.value) % changeCount.value
         nextTick(() => scrollToChange(currentChange.value))
+        flashChange(currentChange.value)
     }
 
     function scrollToSearch(index: number) {
@@ -604,9 +1058,9 @@
         if (!body) return
         const hit = searchHits.value[index]
         if (!hit) return
-        const rowIndex = ui.diffViewMode === 'split' ? splitPlan.value?.lineRows[hit.index] : hit.index
+        const rowIndex = usesPlan.value ? splitPlan.value?.lineRows[hit.index] : hit.index
         if (rowIndex === undefined || rowIndex < 0) return
-        animateBodyScrollTo(rowIndex * rowHeight.value - (body.clientHeight - rowHeight.value) / 2)
+        animateBodyScrollTo(rowTop(rowIndex) * rowHeight.value - (body.clientHeight - rowHeight.value) / 2)
     }
 
     function goToMatch(delta: number) {
@@ -796,9 +1250,9 @@
         const cssW = strip.clientWidth
         const stripH = strip.clientHeight
         if (!cssW || !stripH) return
-        const split = ui.diffViewMode === 'split'
+        const split = usesPlan.value
         const plan = split ? splitPlan.value : null
-        const rowCount = split ? (plan?.totalRows ?? 0) : lines.value.length
+        const rowCount = visualRowCount()
         if (!rowCount) return
         const barH = stripH / rowCount
         minimapMapH = barH * rowCount
@@ -824,18 +1278,22 @@
                 const start = plan.prefix[s] ?? 0
                 const rows = Math.max(segment.dels.length, segment.adds.length)
                 for (let p = 0; p < rows; p++) {
-                    const y = (start + p) * barH
+                    const y = rowTop(start + p) * barH
+                    const barRows = rowTop(start + p + 1) - rowTop(start + p)
                     if (focused !== 'right') {
-                        drawMinimapBar(ctx, pad, y, sideW, barH, colors, kindOf(segment.dels[p]?.type))
+                        drawMinimapBar(ctx, pad, y, sideW, barH * barRows, colors, kindOf(segment.dels[p]?.type))
                     }
                     if (focused !== 'left') {
-                        drawMinimapBar(ctx, focused ? pad : pad + halfW + 2, y, sideW, barH, colors, kindOf(segment.adds[p]?.type))
+                        const x = focused ? pad : pad + halfW + 2
+                        drawMinimapBar(ctx, x, y, sideW, barH * barRows, colors, kindOf(segment.adds[p]?.type))
                     }
                 }
             }
             return
         }
-        lines.value.forEach((line, i) => drawMinimapBar(ctx, pad, i * barH, fullW, barH, colors, kindOf(line.type)))
+        lines.value.forEach((line, i) =>
+            drawMinimapBar(ctx, pad, rowTop(i) * barH, fullW, (rowTop(i + 1) - rowTop(i)) * barH, colors, kindOf(line.type))
+        )
     }
 
     function updateViewport() {
@@ -895,17 +1353,9 @@
     function syncChangeCounter() {
         const body = diffBody.value
         if (!body || !changeCount.value || !body.scrollHeight) return
-        let rowCount: number
-        let anchors: number[]
-        if (ui.diffViewMode === 'split') {
-            rowCount = splitPlan.value?.totalRows ?? 0
-            anchors = splitPlan.value?.changeRows ?? []
-        } else {
-            rowCount = lines.value.length
-            anchors = changeStartIndexes.value
-        }
+        const anchors = usesPlan.value ? (splitPlan.value?.changeRows ?? []) : changeStartIndexes.value
         if (!anchors.length) return
-        const firstVisible = (body.scrollTop / body.scrollHeight) * rowCount
+        const firstVisible = rowAt(body.scrollTop / rowHeight.value)
         let seen = 0
         for (const anchor of anchors) {
             if (anchor > firstVisible) break
@@ -965,8 +1415,54 @@
         if (!body) return
         scrollTop.value = body.scrollTop
         viewportH.value = body.clientHeight
-        const row = body.querySelector<HTMLElement>('.diff-line')
+        // A wrapped row is several lines tall, so its box says nothing about the row unit.
+        if (ui.diffWrap) return
+        // A row opening a hunk carries the hidden-lines band on top of its line.
+        const row = body.querySelector<HTMLElement>('.diff-line:not(.gap-before)')
         if (row && row.offsetHeight > 0) rowHeight.value = row.offsetHeight
+    }
+
+    /** Text column width of the first code row inside `scope` (0 when that pane is hidden or has no code row yet). */
+    function codeColumnWidth(scope: ParentNode): number {
+        const pre = scope.querySelector<HTMLElement>('.diff-line:not(.hunk):not(.meta) pre')
+        return pre ? pre.getBoundingClientRect().width : 0
+    }
+
+    /** Wrap needs the monospace cell and each text column's width; re-read after every layout change. */
+    function measureWrapColumns() {
+        const body = diffBody.value
+        if (!ui.diffWrap || !body) {
+            wrapColumns.value = null
+            return
+        }
+        const sample = body.querySelector<HTMLElement>('.diff-line:not(.hunk):not(.meta) pre')
+        if (!sample) return
+        const style = getComputedStyle(sample)
+        measureContext ??= document.createElement('canvas').getContext('2d')
+        if (!measureContext) return
+        if (style.font !== measuredFont) {
+            measuredFont = style.font
+            measureContext.font = style.font
+            clusterWidths = new Map()
+        }
+        const leftPane = body.querySelector('.split-pane.left')
+        const rightPane = body.querySelector('.split-pane.right')
+        const next: WrapColumns = {
+            cell: measureContext.measureText('0'.repeat(100)).width / 100,
+            tabSize: Number.parseFloat(style.tabSize) || 8,
+            inline: usesPlan.value ? 0 : codeColumnWidth(body),
+            left: usesPlan.value && leftPane ? codeColumnWidth(leftPane) : 0,
+            right: usesPlan.value && rightPane ? codeColumnWidth(rightPane) : 0,
+        }
+        const current = wrapColumns.value
+        const same =
+            !!current &&
+            current.cell === next.cell &&
+            current.tabSize === next.tabSize &&
+            current.inline === next.inline &&
+            current.left === next.left &&
+            current.right === next.right
+        if (!same) wrapColumns.value = next
     }
 
     watch(searchQuery, () => {
@@ -982,18 +1478,33 @@
         if (body && !resizeObserver)
             resizeObserver = new ResizeObserver(() => {
                 viewportH.value = body.clientHeight
+                measureWrapColumns()
                 updateMinimap()
             })
         if (body && resizeObserver) resizeObserver.observe(body)
     })
 
-    watch([lines, splitPlan, expandedPane, () => ui.diffViewMode, () => ui.showEntireFile, isFullscreen, () => ui.theme], () =>
-        nextTick(() => {
-            measureRowHeight()
-            resetPaneScroll()
-            updateMinimap()
-        })
+    watch(
+        [
+            lines,
+            splitPlan,
+            expandedPane,
+            () => ui.diffViewMode,
+            () => ui.showEntireFile,
+            () => ui.diffWrap,
+            isFullscreen,
+            () => ui.theme,
+        ],
+        () =>
+            nextTick(() => {
+                measureRowHeight()
+                measureWrapColumns()
+                resetPaneScroll()
+                updateMinimap()
+            })
     )
+    // Rows only get their wrapped heights once the columns are measured — the minimap and spacers follow the new layout.
+    watch(layoutPrefix, () => nextTick(updateMinimap))
 </script>
 
 <template>
@@ -1008,8 +1519,23 @@
         class="diff-view"
         :class="{ fullscreen: isFullscreen, 'full-file': fullFileView }">
         <div class="diff-header">
-            <strong :title="file.path">{{ displayName }}</strong>
-            <span class="diff-source">· {{ sourceLabel }}</span>
+            <span
+                class="diff-path"
+                :title="file.path">
+                <span
+                    v-if="dirName"
+                    class="diff-path-dir"
+                    >{{ dirName }}</span
+                ><strong>{{ displayName }}</strong>
+            </span>
+            <span class="diff-source diff-source-chip">{{ sourceLabel }}</span>
+            <span
+                v-if="diffStats"
+                class="diff-stats"
+                :title="`${diffStats.added} added, ${diffStats.removed} removed`">
+                <span class="diff-stats-add">+{{ diffStats.added }}</span>
+                <span class="diff-stats-del">−{{ diffStats.removed }}</span>
+            </span>
             <span
                 v-if="fullFileView"
                 class="chip"
@@ -1022,122 +1548,6 @@
                 >loading…</span
             >
             <div class="diff-header-center">
-                <div class="diff-search">
-                    <div class="diff-search-field">
-                        <i-lucide-search
-                            width="15"
-                            height="15" />
-                        <input
-                            ref="searchInput"
-                            v-model="searchQuery"
-                            class="diff-search-input"
-                            type="text"
-                            placeholder="Find in diff…"
-                            title="First Esc leaves the search box, second Esc closes the diff"
-                            @keydown.enter.prevent="goToMatch(1)"
-                            @keydown.escape.stop="searchInput?.blur()" />
-                        <button
-                            v-if="searchQuery"
-                            type="button"
-                            class="search-clear"
-                            aria-label="Clear search"
-                            @click="searchQuery = ''">
-                            ×
-                        </button>
-                    </div>
-                    <div class="diff-nav">
-                        <button
-                            class="icon-btn"
-                            :disabled="!matchCount"
-                            title="Previous match"
-                            @click="goToMatch(-1)">
-                            <i-lucide-arrow-up
-                                width="15"
-                                height="15" />
-                        </button>
-                        <span
-                            class="chip diff-nav-counter"
-                            :class="{ empty: !matchCount }"
-                            >{{ matchCount ? currentMatch + 1 : 0 }}/{{ matchCount }}</span
-                        >
-                        <button
-                            class="icon-btn"
-                            :disabled="!matchCount"
-                            title="Next match"
-                            @click="goToMatch(1)">
-                            <i-lucide-arrow-down
-                                width="15"
-                                height="15" />
-                        </button>
-                    </div>
-                </div>
-                <div
-                    class="diff-nav"
-                    title="Navigate between changes">
-                    <button
-                        class="icon-btn"
-                        :disabled="!changeCount"
-                        title="Previous change"
-                        @click="goToChange(-1)">
-                        <i-lucide-arrow-up
-                            width="15"
-                            height="15" />
-                    </button>
-                    <span
-                        class="chip diff-nav-counter"
-                        :class="{ empty: !changeCount }"
-                        >{{ changeCount ? currentChange + 1 : 0 }}/{{ changeCount }}</span
-                    >
-                    <button
-                        class="icon-btn"
-                        :disabled="!changeCount"
-                        title="Next change"
-                        @click="goToChange(1)">
-                        <i-lucide-arrow-down
-                            width="15"
-                            height="15" />
-                    </button>
-                </div>
-                <div class="segmented">
-                    <button
-                        class="segmented-btn"
-                        :class="{ active: ui.diffViewMode === 'inline' }"
-                        title="Inline (unified) view"
-                        @click="ui.diffViewMode = 'inline'">
-                        <i-lucide-rows3
-                            width="15"
-                            height="15" />
-                    </button>
-                    <button
-                        class="segmented-btn"
-                        :class="{ active: ui.diffViewMode === 'split' }"
-                        title="Side-by-side view"
-                        @click="ui.diffViewMode = 'split'">
-                        <i-lucide-columns2
-                            width="15"
-                            height="15" />
-                    </button>
-                    <span class="segmented-divider" />
-                    <button
-                        class="segmented-btn"
-                        :class="{ active: ui.blameLens }"
-                        title="Blame lens — hover a line number for authorship"
-                        @click="ui.blameLens = !ui.blameLens">
-                        <i-lucide-history
-                            width="15"
-                            height="15" />
-                    </button>
-                    <span class="segmented-divider" />
-                    <button
-                        class="segmented-btn entire-file"
-                        :class="{ active: ui.showEntireFile }"
-                        :title="ui.showEntireFile ? 'Show diff only' : 'Show entire file'"
-                        @click="ui.showEntireFile = !ui.showEntireFile">
-                        <i-lucide-unfold-vertical
-                            width="15"
-                            height="15" />
-                    </button>
-                </div>
                 <div
                     v-if="canOpenInEditor"
                     class="segmented diff-editor-actions"
@@ -1191,12 +1601,233 @@
             </div>
         </div>
 
+        <div class="diff-toolbar">
+            <div
+                class="segmented"
+                role="group"
+                aria-label="View mode">
+                <button
+                    class="segmented-btn labeled"
+                    :class="{ active: ui.diffViewMode === 'inline' }"
+                    title="Inline (unified) view"
+                    @click="ui.diffViewMode = 'inline'">
+                    <i-lucide-rows3
+                        width="14"
+                        height="14" />
+                    Inline
+                </button>
+                <button
+                    class="segmented-btn labeled"
+                    :class="{ active: ui.diffViewMode === 'split' }"
+                    title="Side-by-side view"
+                    @click="ui.diffViewMode = 'split'">
+                    <i-lucide-columns2
+                        width="14"
+                        height="14" />
+                    Split
+                </button>
+                <button
+                    class="segmented-btn labeled"
+                    :class="{ active: ui.diffViewMode === 'compare' }"
+                    title="Compare view — linked change blocks"
+                    @click="ui.diffViewMode = 'compare'">
+                    <i-lucide-git-compare-arrows
+                        width="14"
+                        height="14" />
+                    Compare
+                </button>
+            </div>
+            <div
+                class="segmented"
+                role="group"
+                aria-label="Display options">
+                <button
+                    class="segmented-btn labeled diff-headers-toggle"
+                    :class="{ active: ui.diffShowHeaders }"
+                    :title="ui.diffShowHeaders ? 'Hide diff and hunk headers' : 'Show diff and hunk headers'"
+                    @click="ui.diffShowHeaders = !ui.diffShowHeaders">
+                    <i-lucide-heading
+                        width="14"
+                        height="14" />
+                    Headers
+                </button>
+                <button
+                    class="segmented-btn labeled diff-wrap-toggle"
+                    :class="{ active: ui.diffWrap }"
+                    :title="ui.diffWrap ? 'Stop wrapping long lines' : 'Wrap long lines'"
+                    @click="ui.diffWrap = !ui.diffWrap">
+                    <i-lucide-wrap-text
+                        width="14"
+                        height="14" />
+                    Wrap
+                </button>
+                <button
+                    class="segmented-btn labeled diff-whitespace-toggle"
+                    :class="{ active: ui.diffIgnoreWhitespace }"
+                    :title="ui.diffIgnoreWhitespace ? 'Show whitespace changes' : 'Hide whitespace changes (hunk staging is off meanwhile)'"
+                    @click="ui.diffIgnoreWhitespace = !ui.diffIgnoreWhitespace">
+                    <i-lucide-space
+                        width="14"
+                        height="14" />
+                    Hide whitespace
+                </button>
+                <button
+                    class="segmented-btn labeled"
+                    :class="{ active: ui.blameLens }"
+                    title="Blame lens — hover a line number for authorship"
+                    @click="ui.blameLens = !ui.blameLens">
+                    <i-lucide-history
+                        width="14"
+                        height="14" />
+                    Blame
+                </button>
+                <button
+                    class="segmented-btn labeled entire-file"
+                    :class="{ active: ui.showEntireFile }"
+                    :title="ui.showEntireFile ? 'Show diff only' : 'Show entire file'"
+                    @click="ui.showEntireFile = !ui.showEntireFile">
+                    <i-lucide-unfold-vertical
+                        width="14"
+                        height="14" />
+                    Full file
+                </button>
+            </div>
+            <div
+                class="diff-nav"
+                title="Navigate between changes">
+                <button
+                    class="icon-btn"
+                    :disabled="!changeCount"
+                    title="Previous change"
+                    @click="goToChange(-1)">
+                    <i-lucide-arrow-up
+                        width="15"
+                        height="15" />
+                </button>
+                <span
+                    class="chip diff-nav-counter"
+                    :class="{ empty: !changeCount }"
+                    >{{ changeCount ? currentChange + 1 : 0 }}/{{ changeCount }}</span
+                >
+                <button
+                    class="icon-btn"
+                    :disabled="!changeCount"
+                    title="Next change"
+                    @click="goToChange(1)">
+                    <i-lucide-arrow-down
+                        width="15"
+                        height="15" />
+                </button>
+                <span class="diff-nav-label">changes</span>
+            </div>
+            <div class="diff-search">
+                <div class="diff-search-field">
+                    <i-lucide-search
+                        width="15"
+                        height="15" />
+                    <input
+                        ref="searchInput"
+                        v-model="searchQuery"
+                        class="diff-search-input"
+                        type="text"
+                        placeholder="Find in diff…"
+                        title="First Esc leaves the search box, second Esc closes the diff"
+                        @keydown.enter.prevent="goToMatch(1)"
+                        @keydown.escape.stop="searchInput?.blur()" />
+                    <button
+                        v-if="searchQuery"
+                        type="button"
+                        class="search-clear"
+                        aria-label="Clear search"
+                        @click="searchQuery = ''">
+                        ×
+                    </button>
+                </div>
+                <div class="diff-nav">
+                    <button
+                        class="icon-btn"
+                        :disabled="!matchCount"
+                        title="Previous match"
+                        @click="goToMatch(-1)">
+                        <i-lucide-arrow-up
+                            width="15"
+                            height="15" />
+                    </button>
+                    <span
+                        class="chip diff-nav-counter"
+                        :class="{ empty: !matchCount }"
+                        >{{ matchCount ? currentMatch + 1 : 0 }}/{{ matchCount }}</span
+                    >
+                    <button
+                        class="icon-btn"
+                        :disabled="!matchCount"
+                        title="Next match"
+                        @click="goToMatch(1)">
+                        <i-lucide-arrow-down
+                            width="15"
+                            height="15" />
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div
+            v-if="showPaneHeads"
+            class="diff-pane-heads"
+            :class="{ compare: ui.diffViewMode === 'compare', 'with-minimap': minimapVisible }">
+            <div
+                v-for="side in PANE_SIDES"
+                :key="side"
+                class="diff-pane-head"
+                :class="[side, { hidden: expandedPane !== null && expandedPane !== side }]">
+                <span class="diff-pane-tag">{{ side === 'left' ? 'Old' : 'New' }}</span>
+                <span class="diff-pane-rev">{{ paneLabels[side] }}</span>
+                <span class="diff-pane-actions">
+                    <button
+                        type="button"
+                        class="icon-btn split-pane-btn"
+                        :data-side="side"
+                        data-action="copy"
+                        :disabled="copySide !== null"
+                        :title="copySide === side ? 'Copying…' : `Copy all ${side === 'left' ? 'old' : 'new'} code`"
+                        @click="copyAll(side)">
+                        <ThinkSpinner
+                            v-if="copySide === side"
+                            compact />
+                        <i-lucide-copy
+                            v-else
+                            width="14"
+                            height="14" />
+                    </button>
+                    <button
+                        type="button"
+                        class="icon-btn split-pane-btn"
+                        :data-side="side"
+                        data-action="full"
+                        :class="{ active: expandedPane === side }"
+                        :title="expandedPane === side ? 'Restore side-by-side view' : `Full width — ${side === 'left' ? 'old' : 'new'} code`"
+                        @click="togglePaneFull(side)">
+                        <i-lucide-minimize
+                            v-if="expandedPane === side"
+                            width="14"
+                            height="14" />
+                        <i-lucide-maximize
+                            v-else
+                            width="14"
+                            height="14" />
+                    </button>
+                </span>
+            </div>
+        </div>
+
         <div class="diff-main">
             <div
                 ref="diffBody"
                 class="diff-body"
                 :class="{
-                    split: ui.diffViewMode === 'split',
+                    split: usesPlan,
+                    compare: ui.diffViewMode === 'compare',
+                    wrap: ui.diffWrap,
                     'expand-left': expandedPane === 'left',
                     'expand-right': expandedPane === 'right',
                 }"
@@ -1244,6 +1875,139 @@
                     Binary file differs — content not shown
                 </div>
 
+                <template v-else-if="ui.diffViewMode === 'compare' && compareView">
+                    <!-- Sticky stage the height of the viewport; the spacer below gives the body its split-row scroll height. -->
+                    <div
+                        class="compare-stage"
+                        :style="{ height: `${viewportH}px` }"
+                        @mouseleave="hoveredSegment = null">
+                        <div
+                            ref="leftPaneEl"
+                            class="split-pane left"
+                            @scroll.passive="onPaneScrollX('left', $event)">
+                            <div
+                                class="split-pane-content"
+                                :style="{ transform: `translateY(${compareView.left.shift}px)` }">
+                                <template
+                                    v-for="r in compareView.left.rows"
+                                    :key="r.i">
+                                    <div
+                                        v-if="r.hunkHeader"
+                                        class="split-hunk-separator"
+                                        :title="r.hunkHeader.text">
+                                        <pre>{{ r.hunkHeader.text }}</pre>
+                                    </div>
+                                    <div
+                                        v-else
+                                        class="diff-line half"
+                                        :class="compareRowClass(r, hiddenGaps.left)"
+                                        :style="r.style"
+                                        :data-search="searchIndexMap.get(r.line)"
+                                        @mouseenter="event => onCompareRowEnter(r, event)"
+                                        @mouseleave="hideLens">
+                                        <span
+                                            class="ln"
+                                            @click.stop="event => showLensNow(r.line, event)"
+                                            >{{ r.line?.oldNo ?? '' }}</span
+                                        >
+                                        <pre
+                                            v-if="r.line"
+                                            :data-gap="hiddenGaps.left.get(r.line)"
+                                            v-html="htmlFor(r.line, r.index)" />
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+                        <div class="compare-gutter">
+                            <svg
+                                class="compare-ribbons"
+                                :width="COMPARE_GUTTER_W"
+                                :height="viewportH"
+                                aria-hidden="true">
+                                <defs>
+                                    <linearGradient
+                                        id="compare-ribbon-change"
+                                        x1="0"
+                                        x2="1"
+                                        y1="0"
+                                        y2="0">
+                                        <stop
+                                            offset="0"
+                                            class="compare-stop-del" />
+                                        <stop
+                                            offset="1"
+                                            class="compare-stop-add" />
+                                    </linearGradient>
+                                    <linearGradient
+                                        id="compare-ribbon-change-hovered"
+                                        x1="0"
+                                        x2="1"
+                                        y1="0"
+                                        y2="0">
+                                        <stop
+                                            offset="0"
+                                            class="compare-stop-del hovered" />
+                                        <stop
+                                            offset="1"
+                                            class="compare-stop-add hovered" />
+                                    </linearGradient>
+                                </defs>
+                                <path
+                                    v-for="ribbon in compareView.ribbons"
+                                    :key="ribbon.key"
+                                    class="compare-ribbon"
+                                    :class="[ribbon.kind, { hovered: ribbon.key === hoveredSegment, flash: ribbon.flash }]"
+                                    @mouseenter="hoveredSegment = ribbon.key"
+                                    :d="ribbon.d" />
+                            </svg>
+                        </div>
+                        <div
+                            ref="rightPaneEl"
+                            class="split-pane right"
+                            @scroll.passive="onPaneScrollX('right', $event)">
+                            <div
+                                class="split-pane-content"
+                                :style="{ transform: `translateY(${compareView.right.shift}px)` }">
+                                <template
+                                    v-for="r in compareView.right.rows"
+                                    :key="r.i">
+                                    <div
+                                        v-if="r.hunkHeader"
+                                        class="split-hunk-separator"
+                                        :title="r.hunkHeader.text">
+                                        <pre>{{ r.hunkHeader.text }}</pre>
+                                    </div>
+                                    <div
+                                        v-else
+                                        class="diff-line half"
+                                        :class="compareRowClass(r, hiddenGaps.right)"
+                                        :style="r.style"
+                                        :data-search="searchIndexMap.get(r.line)"
+                                        @mouseenter="event => onCompareRowEnter(r, event)"
+                                        @mouseleave="hideLens">
+                                        <span
+                                            class="ln"
+                                            @click.stop="event => showLensNow(r.line, event)"
+                                            >{{ r.line?.newNo ?? '' }}</span
+                                        >
+                                        <pre
+                                            v-if="r.line"
+                                            :data-gap="hiddenGaps.right.get(r.line)"
+                                            v-html="htmlFor(r.line, r.index)" />
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+                        <div
+                            v-for="scope in hoverScopes"
+                            :key="scope.side"
+                            class="compare-scope"
+                            :class="[scope.side, { empty: scope.empty }]"
+                            :style="scope.style" />
+                    </div>
+                    <div :style="{ height: `${Math.max(0, visualRowCount() * rowHeight - viewportH)}px` }" />
+                </template>
+
                 <template v-else-if="ui.diffViewMode === 'split'">
                     <div
                         ref="leftPaneEl"
@@ -1267,8 +2031,9 @@
                                     :class="[
                                         v.row.left?.type ?? 'blank',
                                         lineFlagClass(v.row.left),
-                                        { 'search-current': searchIndexMap.get(v.row.left) === currentMatch },
+                                        { 'search-current': searchIndexMap.get(v.row.left) === currentMatch, 'gap-before': !!splitRowGap(v.row) },
                                     ]"
+                                    :style="rowStyle(v.i)"
                                     :data-change="v.row.change"
                                     :data-search="searchIndexMap.get(v.row.left)"
                                     @mouseenter="event => scheduleLens(v.row.left, event)"
@@ -1280,8 +2045,11 @@
                                     >
                                     <pre
                                         v-if="v.row.left"
+                                        :data-gap="splitRowGap(v.row)"
                                         v-html="htmlFor(v.row.left, v.row.leftIndex)" />
-                                    <pre v-else></pre>
+                                    <pre
+                                        v-else
+                                        :data-gap="splitRowGap(v.row)"></pre>
                                 </div>
                             </template>
                         </div>
@@ -1308,8 +2076,9 @@
                                     :class="[
                                         v.row.right?.type ?? 'blank',
                                         lineFlagClass(v.row.right),
-                                        { 'search-current': searchIndexMap.get(v.row.right) === currentMatch },
+                                        { 'search-current': searchIndexMap.get(v.row.right) === currentMatch, 'gap-before': !!splitRowGap(v.row) },
                                     ]"
+                                    :style="rowStyle(v.i)"
                                     :data-change="v.row.change"
                                     :data-search="searchIndexMap.get(v.row.right)"
                                     @mouseenter="event => scheduleLens(v.row.right, event)"
@@ -1321,8 +2090,11 @@
                                     >
                                     <pre
                                         v-if="v.row.right"
+                                        :data-gap="splitRowGap(v.row)"
                                         v-html="htmlFor(v.row.right, v.row.rightIndex)" />
-                                    <pre v-else></pre>
+                                    <pre
+                                        v-else
+                                        :data-gap="splitRowGap(v.row)"></pre>
                                 </div>
                             </template>
                         </div>
@@ -1337,7 +2109,12 @@
                         v-for="v in virtualLines"
                         :key="v.i"
                         class="diff-line"
-                        :class="[v.line.type, lineFlagClass(v.line), { 'search-current': searchIndexMap.get(v.line) === currentMatch }]"
+                        :class="[
+                            v.line.type,
+                            lineFlagClass(v.line),
+                            { 'search-current': searchIndexMap.get(v.line) === currentMatch, 'gap-before': hiddenGaps.first.has(v.line) },
+                        ]"
+                        :style="rowStyle(v.i)"
                         :data-change="changeIndexMap.get(v.i)"
                         :data-search="searchIndexMap.get(v.line)"
                         @mouseenter="event => scheduleLens(v.line, event)"
@@ -1353,12 +2130,14 @@
                             >{{ v.line.newNo ?? '' }}</span
                         >
                         <!-- eslint-disable-next-line vue/no-v-html -->
-                        <pre v-html="htmlFor(v.line, v.i)" />
+                        <pre
+                            :data-gap="hiddenGaps.first.get(v.line)"
+                            v-html="htmlFor(v.line, v.i)" />
                         <button
-                            v-if="!commitHash && !stashHash && v.line.type === 'hunk' && refresh && !meta?.binary && !fullFileView"
+                            v-if="canStageHunks && inlineStageHunk(v.line) !== undefined"
                             class="detail-action hunk-action"
                             :title="file.staged ? 'Unstage this hunk' : 'Stage just this hunk'"
-                            @click="actOnHunk(hunkHeaderIndexes.indexOf(v.i))">
+                            @click="actOnHunk(inlineStageHunk(v.line)!)">
                             {{ file.staged ? '− Unstage hunk' : '+ Stage hunk' }}
                         </button>
                     </div>
@@ -1368,89 +2147,9 @@
                     <div
                         v-if="lines.length === 0 && !loading"
                         class="diff-empty">
-                        No textual changes
+                        {{ ui.diffIgnoreWhitespace ? 'Only whitespace changes — turn off Hide whitespace to see them' : 'No textual changes' }}
                     </div>
                 </template>
-            </div>
-
-            <div
-                v-if="ui.diffViewMode === 'split' && !fullFileView && !loading && !meta?.binary && !meta?.image"
-                class="split-pane-actions"
-                :style="{ right: minimapVisible ? '20px' : '0px' }">
-                <div
-                    class="split-pane-action"
-                    :class="{ hidden: expandedPane === 'right' }">
-                    <button
-                        type="button"
-                        class="icon-btn split-pane-btn"
-                        data-side="left"
-                        data-action="copy"
-                        :disabled="copySide !== null"
-                        :title="copySide === 'left' ? 'Copying…' : 'Copy all old code'"
-                        @click="copyAll('left')">
-                        <ThinkSpinner
-                            v-if="copySide === 'left'"
-                            compact />
-                        <i-lucide-copy
-                            v-else
-                            width="15"
-                            height="15" />
-                    </button>
-                    <button
-                        type="button"
-                        class="icon-btn split-pane-btn"
-                        data-side="left"
-                        data-action="full"
-                        :class="{ active: expandedPane === 'left' }"
-                        :title="expandedPane === 'left' ? 'Restore side-by-side view' : 'Full width — old code'"
-                        @click="togglePaneFull('left')">
-                        <i-lucide-minimize
-                            v-if="expandedPane === 'left'"
-                            width="15"
-                            height="15" />
-                        <i-lucide-maximize
-                            v-else
-                            width="15"
-                            height="15" />
-                    </button>
-                </div>
-                <div
-                    class="split-pane-action"
-                    :class="{ hidden: expandedPane === 'left' }">
-                    <button
-                        type="button"
-                        class="icon-btn split-pane-btn"
-                        data-side="right"
-                        data-action="copy"
-                        :disabled="copySide !== null"
-                        :title="copySide === 'right' ? 'Copying…' : 'Copy all new code'"
-                        @click="copyAll('right')">
-                        <ThinkSpinner
-                            v-if="copySide === 'right'"
-                            compact />
-                        <i-lucide-copy
-                            v-else
-                            width="15"
-                            height="15" />
-                    </button>
-                    <button
-                        type="button"
-                        class="icon-btn split-pane-btn"
-                        data-side="right"
-                        data-action="full"
-                        :class="{ active: expandedPane === 'right' }"
-                        :title="expandedPane === 'right' ? 'Restore side-by-side view' : 'Full width — new code'"
-                        @click="togglePaneFull('right')">
-                        <i-lucide-minimize
-                            v-if="expandedPane === 'right'"
-                            width="15"
-                            height="15" />
-                        <i-lucide-maximize
-                            v-else
-                            width="15"
-                            height="15" />
-                    </button>
-                </div>
             </div>
 
             <div

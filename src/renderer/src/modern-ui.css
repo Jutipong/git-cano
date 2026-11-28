@@ -2425,40 +2425,413 @@ body {
     border-left: 1px solid var(--line-soft);
 }
 
-/* Per-pane controls (copy whole side / take the full width) — overlaid on the pane's
-   top-right corner so they never consume a code row. The overlay itself is click-through;
-   only the buttons opt back in. */
-.split-pane-actions {
-    position: absolute;
-    top: 0;
-    left: 0;
-    z-index: 3;
+/* DiffView header, row 1 — which file this is: dimmed folder + bold name (the folder truncates
+   first), the source as a chip, and the added/removed counts. */
+.diff-path {
     display: flex;
-    pointer-events: none;
+    flex: 0 1 auto;
+    align-items: baseline;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
 }
 
-.split-pane-action {
-    display: flex;
-    flex: 1;
-    gap: 4px;
-    justify-content: flex-end;
-    padding: 6px 8px 0 0;
+.diff-path-dir {
+    flex: 0 1000 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--text-muted);
+    font-size: var(--font-base);
 }
 
-.split-pane-action.hidden {
+.diff-path strong {
+    flex: 0 1 auto;
+    min-width: 0;
+}
+
+.diff-source.diff-source-chip {
+    height: 20px;
+    padding: 0 8px;
+    color: var(--teal);
+    background: color-mix(in srgb, var(--teal) 14%, transparent);
+    border-radius: var(--radius-pill);
+    line-height: 20px;
+}
+
+.diff-stats {
+    display: flex;
+    flex: 0 0 auto;
+    gap: 6px;
+    font-family: var(--font-mono);
+    font-size: var(--font-sm);
+    font-variant-numeric: tabular-nums;
+}
+
+.diff-stats-add {
+    color: var(--green);
+}
+
+.diff-stats-del {
+    color: var(--red);
+}
+
+/* DiffView header, row 2 — how to view it and where to go: view mode, display options,
+   change navigation, then find-in-diff pushed to the right. Wraps on a narrow overlay. */
+.diff-toolbar {
+    display: flex;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 12px;
+    background: var(--surface-0);
+    border-bottom: 1px solid var(--line-soft);
+}
+
+.diff-toolbar .diff-search {
+    margin-left: auto;
+}
+
+.segmented-btn.labeled {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    width: auto;
+    padding: 0 10px;
+    font-size: var(--font-base);
+}
+
+.diff-nav-label {
+    padding: 0 8px 0 2px;
+    color: var(--text-muted);
+    font-size: var(--font-sm);
+}
+
+/* Old / New pane headers for split and compare. They carry the per-pane Copy all and Full width
+   buttons, so no control floats over the code. Widths mirror the panes below (and the compare
+   gutter), with the minimap strip cleared on the right. */
+.diff-pane-heads {
+    display: flex;
+    flex: 0 0 auto;
+    height: 30px;
+    background: color-mix(in srgb, var(--surface-0) 60%, var(--diff-bg));
+    border-bottom: 1px solid var(--line-soft);
+    font-size: var(--font-sm);
+}
+
+.diff-pane-heads.with-minimap {
+    padding-right: 20px;
+}
+
+.diff-pane-head {
+    display: flex;
+    flex: 1 1 0;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    padding: 0 6px 0 12px;
+}
+
+.diff-pane-head.right {
+    border-left: 1px solid var(--line-soft);
+}
+
+.diff-pane-head.hidden {
     display: none;
+}
+
+.diff-pane-heads.compare .diff-pane-head.left:not(.hidden) {
+    border-right: 1px solid var(--line-soft);
+}
+
+.diff-pane-heads.compare .diff-pane-head.left:not(.hidden) + .diff-pane-head.right {
+    margin-left: 48px;
+}
+
+.diff-pane-tag {
+    flex: 0 0 auto;
+    font-size: var(--font-xs);
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.diff-pane-head.left .diff-pane-tag {
+    color: color-mix(in srgb, var(--red) 75%, var(--text));
+}
+
+.diff-pane-head.right .diff-pane-tag {
+    color: color-mix(in srgb, var(--green) 75%, var(--text));
+}
+
+.diff-pane-rev {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+}
+
+.diff-pane-actions {
+    display: flex;
+    flex: 0 0 auto;
+    gap: 2px;
+    margin-left: auto;
 }
 
 .split-pane-btn {
     color: var(--text-muted);
-    background: color-mix(in srgb, var(--surface-0) 82%, transparent);
-    border: 1px solid var(--line-soft);
-    pointer-events: auto;
 }
 
 .split-pane-btn:hover {
     color: var(--text);
-    background: var(--surface-1);
+}
+
+/* Compare view (SmartGit style): a viewport-tall sticky stage holds both panes and the ribbon
+   gutter; each pane renders only its own lines, shifted to the shared split-row scroll, and the
+   spacer after the stage gives the body its scroll height. */
+.diff-body.compare {
+    display: block;
+}
+
+.compare-stage {
+    position: sticky;
+    top: 0;
+    display: flex;
+    overflow: hidden;
+}
+
+.diff-body.compare .split-pane {
+    flex: 1 1 0;
+    max-width: none;
+}
+
+.diff-body.compare .split-pane.right {
+    border-left: 0;
+}
+
+.compare-gutter {
+    position: relative;
+    flex: 0 0 48px;
+    box-sizing: content-box;
+    overflow: hidden;
+    background: var(--surface-0);
+    border-right: 1px solid var(--line-soft);
+    border-left: 1px solid var(--line-soft);
+}
+
+.diff-body.compare:is(.expand-left, .expand-right) .compare-gutter,
+.diff-view.full-file .compare-gutter {
+    display: none;
+}
+
+.compare-ribbons {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: block;
+}
+
+.compare-ribbon {
+    stroke-width: 1;
+}
+
+.compare-ribbon.change {
+    fill: url('#compare-ribbon-change');
+    stroke: color-mix(in srgb, var(--text-muted) 40%, transparent);
+}
+
+.compare-ribbon.add {
+    fill: color-mix(in srgb, var(--green) 22%, transparent);
+    stroke: color-mix(in srgb, var(--green) 55%, transparent);
+}
+
+.compare-ribbon.del {
+    fill: color-mix(in srgb, var(--red) 22%, transparent);
+    stroke: color-mix(in srgb, var(--red) 55%, transparent);
+}
+
+.compare-ribbon.hovered {
+    stroke: var(--teal);
+    stroke-width: 1.5;
+}
+
+.compare-ribbon.change.hovered {
+    fill: url('#compare-ribbon-change-hovered');
+}
+
+.compare-ribbon.add.hovered {
+    fill: color-mix(in srgb, var(--green) 40%, transparent);
+}
+
+.compare-ribbon.del.hovered {
+    fill: color-mix(in srgb, var(--red) 40%, transparent);
+}
+
+.compare-stop-del {
+    stop-color: var(--red);
+    stop-opacity: 0.24;
+}
+
+.compare-stop-add {
+    stop-color: var(--green);
+    stop-opacity: 0.24;
+}
+
+.compare-stop-del.hovered,
+.compare-stop-add.hovered {
+    stop-opacity: 0.45;
+}
+
+/* The change block under the pointer: a teal bar on its rows on both sides, matching its highlighted ribbon. */
+.diff-line.change-hovered .ln {
+    box-shadow: inset 3px 0 0 var(--teal);
+}
+
+/* Outline of the hovered change block on each pane (above the rows, never catching the pointer). A side with no lines in the block
+   gets a dashed line where the block would sit. */
+.compare-scope {
+    position: absolute;
+    z-index: 4;
+    box-sizing: border-box;
+    border: 1.5px solid var(--teal);
+    border-radius: var(--radius-xs);
+    pointer-events: none;
+}
+
+.compare-scope.empty {
+    border-width: 1.5px 0 0;
+    border-style: dashed;
+    border-radius: 0;
+}
+
+/* The change the counter just jumped to flashes once and fades, so the eye finds it without a permanent highlight. */
+@keyframes diff-change-flash {
+    from {
+        background-color: color-mix(in srgb, var(--teal) 32%, transparent);
+    }
+    to {
+        background-color: transparent;
+    }
+}
+
+@keyframes diff-change-flash-bar {
+    from {
+        box-shadow: inset 3px 0 0 var(--teal);
+    }
+    to {
+        box-shadow: inset 3px 0 0 transparent;
+    }
+}
+
+@keyframes compare-ribbon-flash {
+    from {
+        stroke: var(--teal);
+        stroke-width: 2;
+    }
+}
+
+.diff-line.change-flash pre {
+    flex: 1 1 auto;
+    animation: diff-change-flash 900ms ease-out;
+}
+
+.diff-line.change-flash .ln {
+    animation: diff-change-flash-bar 900ms ease-out;
+}
+
+.compare-ribbon.flash {
+    animation: compare-ribbon-flash 900ms ease-out;
+}
+
+/* Unchanged lines git left out above this row (`@@` rows hidden): a 12px band on top of the row (GAP_BAND_PX in DiffView.vue — the
+   scroller reserves it) holding a dashed divider and the count, so a jump in line numbers never reads as adjacent code. */
+.diff-line.gap-before {
+    box-sizing: border-box;
+    padding-top: 12px;
+    background-image: repeating-linear-gradient(
+        90deg,
+        color-mix(in srgb, var(--text-muted) 45%, transparent) 0 4px,
+        transparent 4px 8px
+    );
+    background-repeat: no-repeat;
+    background-position: 0 6px;
+    background-size: 100% 1px;
+}
+
+.diff-line.gap-before pre {
+    position: relative;
+}
+
+.diff-line.gap-before pre::before {
+    content: attr(data-gap);
+    position: absolute;
+    top: -12px;
+    left: 8px;
+    z-index: 3;
+    box-sizing: border-box;
+    height: 12px;
+    padding: 0 6px;
+    border: 1px solid var(--line-soft);
+    border-radius: var(--radius-pill);
+    background: var(--surface-2);
+    color: var(--text-muted);
+    font-family: var(--font-ui);
+    font-size: var(--font-xs);
+    line-height: 10px;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+/* Wrap: long lines break at any character (what `wrappedRows` counts), panes stop scrolling sideways, and row heights come from
+   inline styles. Anything that used to sit in the row's flex flow beside the code is pulled out of it so every code column of a pane
+   has the same width. */
+.diff-body.wrap .diff-line {
+    min-width: 0;
+}
+
+.diff-body.wrap .diff-line pre {
+    flex: 1 1 0;
+    min-width: 0;
+    white-space: break-spaces;
+    line-break: anywhere;
+    overflow-wrap: anywhere;
+}
+
+.diff-body.wrap .diff-line:is(.hunk, .meta) pre {
+    overflow: hidden;
+    white-space: pre;
+    text-overflow: ellipsis;
+}
+
+.diff-body.wrap mark:not(.search-hit) {
+    padding: 0;
+}
+
+.diff-body.wrap .split-pane {
+    overflow-x: hidden;
+}
+
+.diff-body.wrap .split-pane-content {
+    width: 100%;
+}
+
+.diff-body.wrap .split-hunk-separator {
+    min-width: 0;
+    overflow: hidden;
+}
+
+.diff-body.wrap .diff-line.ws-only::after,
+.diff-body.wrap .diff-line .hunk-action {
+    position: absolute;
+    top: 2px;
+    right: 8px;
+}
+
+.diff-body.wrap .diff-line .hunk-action {
+    z-index: 2;
 }
 
 .diff-body.split.expand-left .split-pane.left,

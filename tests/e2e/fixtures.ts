@@ -168,7 +168,10 @@ function createMainRepo(root: string): string {
         'tau',
     ].join('\n')
     write(dir, 'mixed.txt', `${mixedBase}\n`)
-    run(dir, ['add', 'mixed.txt'])
+    // layout.txt — two hunks far apart (a hidden-gap divider before each), a whitespace-only edit and one very long line (wrap).
+    const layoutBase = Array.from({ length: 40 }, (_, i) => `line ${i + 1}`)
+    write(dir, 'layout.txt', `${layoutBase.join('\n')}\n`)
+    run(dir, ['add', 'mixed.txt', 'layout.txt'])
     commit(dir, 'chore: mixed file')
     const mixedChanged = [
         'alpha',
@@ -194,6 +197,11 @@ function createMainRepo(root: string): string {
         'tau',
     ].join('\n')
     write(dir, 'mixed.txt', `${mixedChanged}\n`)
+    const layoutChanged = Array.from({ length: 40 }, (_, i) => `line ${i + 1}`)
+    layoutChanged[4] = 'line 5 changed'
+    layoutChanged[29] = `line 30 changed ${'wrap '.repeat(120)}`
+    layoutChanged[34] = '    line 35'
+    write(dir, 'layout.txt', `${layoutChanged.join('\n')}\n`)
 
     // Untracked 25k-line file — the untracked diff cap target.
     const untracked = Array.from({ length: 25_000 }, (_, i) => `untracked line ${i}`)

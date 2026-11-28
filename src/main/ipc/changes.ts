@@ -24,15 +24,15 @@ import { handleRepo } from './core'
 /** Changes/files slice IPC: working-tree diff, staging, previews, hunk patches and gitignore rules. */
 
 export function registerChangesIpc(): void {
-    handleRepo('file:diff', (file: string, staged: boolean, context?: number) =>
-        getDiff(file as string, staged as boolean, typeof context === 'number' ? context : undefined)
+    handleRepo('file:diff', (file: string, staged: boolean, context?: number, ignoreWhitespace?: boolean) =>
+        getDiff(file as string, staged as boolean, typeof context === 'number' ? context : undefined, ignoreWhitespace === true)
     )
     handleRepo('file:diffMeta', (file: string, staged: boolean) => getDiffMeta(file as string, staged as boolean))
     handleRepo('file:image', (file: string, source: 'workdir' | 'index' | 'head') =>
         getImageVersion(file as string, source as 'workdir' | 'index' | 'head')
     )
-    handleRepo('file:commitDiff', (hash: string, file: string, context?: number) =>
-        getCommitFileDiff(hash as string, file as string, typeof context === 'number' ? context : undefined)
+    handleRepo('file:commitDiff', (hash: string, file: string, context?: number, ignoreWhitespace?: boolean) =>
+        getCommitFileDiff(hash as string, file as string, typeof context === 'number' ? context : undefined, ignoreWhitespace === true)
     )
     handleRepo('file:commitMeta', (hash: string, file: string) => getCommitFileMeta(hash as string, file as string))
     handleRepo('file:commitImage', (hash: string, file: string) => getCommitImageVersion(hash as string, file as string))

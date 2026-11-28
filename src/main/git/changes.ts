@@ -9,6 +9,7 @@ import {
     isUntracked,
     looksBinary,
     MAX_SNAPSHOT_BYTES,
+    rawDiffText,
     readBlobUnder,
     readFileUnder,
     resolveGitDir,
@@ -92,7 +93,8 @@ export async function getDiffMeta(file: string, staged: boolean): Promise<DiffMe
     }
 }
 
-export async function getDiff(file: string, staged: boolean, context?: number): Promise<DiffLine[]> {
+/** `ignoreWhitespace` adds `-w`; a file whose only changes are whitespace then comes back empty (not as the unchanged-file snapshot). */
+export async function getDiff(file: string, staged: boolean, context?: number, ignoreWhitespace = false): Promise<DiffLine[]> {
     const { path: p, git: g } = getRepo()
     if (!staged && (await isUntracked(g, file))) {
         return getUntrackedDiff(p, file)
@@ -100,9 +102,11 @@ export async function getDiff(file: string, staged: boolean, context?: number): 
     const unified = `--unified=${context ?? 3}`
     const args = staged ? ['diff', '--cached', unified, '--no-color', '--', file] : ['diff', unified, '--no-color', '--', file]
     let text = ''
+    let whitespaceOnly = false
     try {
-        text = await g.raw(args)
+        ;({ text, whitespaceOnly } = await rawDiffText(g, args, ignoreWhitespace))
     } catch {}
+    if (whitespaceOnly) return []
     if (text.trim() || text.includes('Binary files')) return capDiffLines(parseDiff(text, file))
     // Empty diff = unchanged file (opened from ALL FILES mode) — show the full content
     // like Fork/GitKraken's file tree instead of an empty diff.

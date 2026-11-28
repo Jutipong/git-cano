@@ -10,6 +10,7 @@ import {
     MAX_SNAPSHOT_BYTES,
     MIME_BY_EXT,
     PREVIEW_MAX_BYTES,
+    rawDiffText,
     readBlobUnder,
     toFileContent,
     wholeFileLines,
@@ -82,12 +83,15 @@ export async function getStashFiles(hash: string): Promise<CommitFile[]> {
     return files
 }
 
-export async function getStashFileDiff(hash: string, file: string, context?: number): Promise<DiffLine[]> {
+export async function getStashFileDiff(hash: string, file: string, context?: number, ignoreWhitespace = false): Promise<DiffLine[]> {
     const { path: p, git: g } = getRepo()
     let text = ''
+    let whitespaceOnly = false
     try {
-        text = await g.raw(['diff', `${hash}^`, hash, `--unified=${context ?? 3}`, '--no-color', '--', file])
+        const args = ['diff', `${hash}^`, hash, `--unified=${context ?? 3}`, '--no-color', '--', file]
+        ;({ text, whitespaceOnly } = await rawDiffText(g, args, ignoreWhitespace))
     } catch {}
+    if (whitespaceOnly) return []
     if (text.trim() || text.includes('Binary files')) return capDiffLines(parseDiff(text))
 
     // Empty diff: unchanged files (opened from ALL FILES mode) render the stash-tree blob

@@ -59,8 +59,61 @@ Panel/modal component patterns. Loaded automatically when working under
   file row is clicked (right pane stays interactive for switching files). It is rendered as a
   direct child of `.app` — **not** inside `.app-body` — because `.app-body` has
   `overflow: hidden` and would clip anything extending above it. Has fullscreen toggle and
-  close (✕). In split mode each pane keeps its own horizontal scrollbar, synced both ways
+  close (✕). In split and compare mode each pane keeps its own horizontal scrollbar, synced both ways
   via `onPaneScrollX` — do not hide one side again.
+- **DiffView header is two rows**: `.diff-header` (row 1, the class the other overlays share) says
+  which file — dimmed folder + bold name (`.diff-path`, the folder truncates first; `.diff-header strong`
+  stays the bare file name), the source as a teal `.diff-source-chip`, `+N −M` (`diffStats`, hidden
+  for loading/binary/image/full-file) — and holds the file-level actions (editor buttons, Preview,
+  fullscreen, ✕). `.diff-toolbar` (row 2, DiffView only, wraps when narrow) holds how/where: labeled
+  `.segmented-btn.labeled` view modes `Inline | Split | Compare`,
+  `Headers | Wrap | Hide whitespace | Blame | Full file`, the change counter, then find-in-diff pushed
+  right. Button titles are e2e locators — keep them.
+- **Headers toggle** (`ui.diffShowHeaders`, persisted, **off by default**): hides the `diff --git` /
+  `snapshot` file header and the `@@` hunk rows (`isHeaderRow`). DiffView keeps the IPC payload in
+  `loadedLines` and derives the on-screen `lines` from it, so plans, tokenizer contexts, search and
+  change navigation all index the filtered array; other meta rows (the `capDiffLines` truncation
+  marker, `\ No newline…`, too-large/binary notices) are never hidden, and `fullFileView` reads the
+  snapshot marker from `loadedLines`. Hunk staging counts ordinals on `loadedLines`: the inline
+  `+ Stage hunk` button sits on the `@@` row when headers show, else on the hunk's first changed line
+  (`hunkOfFirstChange`). While the headers are hidden, the first row of each hunk carries a 12px band
+  with a dashed divider and a `⋯ N unchanged lines` badge (`hiddenGaps`, from the `@@` new-side
+  ranges; `.diff-line.gap-before` + `pre[data-gap]`) — `GAP_BAND_PX` and the CSS padding must match.
+- **Variable row heights** (`layoutPrefix`): the scroller counts **visual rows** of `rowHeight`
+  through a prefix over the layout rows (inline: lines, split/compare: split-plan rows). It is null
+  — every row exactly one visual row, the old arithmetic — unless Wrap is on or a hidden-lines band
+  exists. Anything that turns a row index into pixels (`rowTop` / `rowAt` / `visualRowCount`:
+  virtual window, spacers, change/search scroll, counter sync, minimap) must go through it; compare
+  adds per-pane item prefixes (`compareGeometry`), and `compareSideOffset` takes segment prefixes in
+  whatever unit the caller uses. Rows get explicit heights (`rowStyle`) so split panes stay level.
+- **Wrap** (`ui.diffWrap`, persisted, off by default): `utils/wrapRows.ts` counts each line's
+  visual rows from the measured monospace cell and code-column width (`measureWrapColumns`, re-read
+  on resize/layout change) — exact because the wrap CSS breaks at any character
+  (`white-space: break-spaces; line-break: anywhere`) and nothing else shares the code column (mark
+  padding is dropped, the `ws` badge and the stage button go absolute). Header/notice rows never
+  wrap. Do not swap in word-boundary wrapping without measuring rows instead.
+- **Hide whitespace** (`ui.diffIgnoreWhitespace`, persisted, off by default): reloads the diff with
+  `git diff -w` (`ignoreWhitespace` on `diff` / `commitFileDiff` / `stashFileDiff`, via
+  `rawDiffText` in `main/git/util.ts`). A file whose changes are all whitespace comes back empty
+  (never the unchanged-file snapshot) and the body says so. Hunk staging is off meanwhile — the `-w`
+  hunks do not match the real patch's ordinals.
+- **Compare view** (`ui.diffViewMode === 'compare'`, SmartGit style, the default via
+  `DEFAULT_DIFF_VIEW_MODE` — a persisted choice still wins): each pane lists only its own
+  side's lines (no blank padding) and a 48px gutter draws a ribbon per change segment between the
+  two sides (`.compare-ribbon.change/.add/.del`, red→green gradient for a modification). Highlighting is
+  hover-only (product decision — a permanent highlight on the counter's change was rejected): the
+  segment under the pointer (`hoveredSegment`, set by a changed row on either side or its ribbon,
+  cleared on a context row or leaving `.compare-stage`) gets `.compare-ribbon.hovered`, a teal bar
+  on its rows (`.diff-line.change-hovered`) and an outline per pane (`hoverScopes` → `.compare-scope`,
+  absolute in `.compare-stage` from the ribbons' coordinates; a side with no lines gets a dashed
+  `.empty` line where the block would sit). Rows come from `buildComparePlan` /
+  `compareRowAt` / `compareSideOffset` in `utils/diffPlan.ts`: the body still scrolls over the **split
+  plan's rows** (a viewport-tall sticky `.compare-stage` + a spacer), and inside a change segment each
+  side advances in proportion to its own line count, so the panes never drift apart. Change
+  navigation, search rows and the minimap therefore reuse the split plan unchanged (`usesPlan`).
+  The gutter carries no stage button (tried and removed on request) — hunk staging lives in inline.
+  Jumping with the change counter flashes the target block once (`flashChange`, `.change-flash` /
+  `.compare-ribbon.flash`, 900ms) — the only non-hover highlight.
 - **Open in editor**: the DiffView header shows one-click editor buttons (the OS default —
   Notepad / system text editor — plus VS Code; Rider, Kiro and Notepad++/Nextpad++ when detected) for
   workdir, commit and stash diffs; `FileContextMenu` mirrors them as flat items. Both call
@@ -70,8 +123,8 @@ Panel/modal component patterns. Loaded automatically when working under
 - **File preview** (`FilePreviewModal.vue`): read-only rendered view for `.md/.markdown/.mdown`
   (via `marked` + `DOMPurify`-sanitized `v-html`) and pretty-printed `.json` (regex token colors,
   raw fallback on parse failure). Opened from the file context menu (`Preview` item in
-  `FileContextMenu.vue`) and from the **DiffView header** (`Preview` text button next to the view
-  controls) — both gate on the shared `isPreviewablePath()` (`utils/preview.ts`), and the DiffView
+  `FileContextMenu.vue`) and from the **DiffView header** (`Preview` text button next to the editor
+  buttons) — both gate on the shared `isPreviewablePath()` (`utils/preview.ts`), and the DiffView
   button additionally hides when the viewed revision no longer has the file (all-`del` diff body).
   Untracked files are previewable — the content comes from the working tree. The modal is mounted
   exactly like `DiffView` (direct child of
@@ -107,13 +160,16 @@ Panel/modal component patterns. Loaded automatically when working under
   whole overlay. `getBlame()` parses `summary` plus the final line number from the porcelain
   sha header (`<orig> <final>` — there is no bare line-number line); do not regress this or
   `BlameModal.vue` shows 0 on every row again.
-- **Per-pane controls (split mode)**: each pane carries a top-right overlay with Copy all and Full
-  width. Copy all fetches the full blob for that side's revision (workdir: index/worktree/HEAD;
+- **Per-pane controls (split + compare)**: the `.diff-pane-heads` row above the panes labels each side
+  (`OLD`/`NEW` + `paneLabels`: Index→Working tree, HEAD→Index when staged, `<hash>^`→hash for commits,
+  `<stash>^`→stash) and carries Copy all and Full width — nothing floats over the code any more. The
+  row mirrors the pane widths (plus the compare gutter) and clears the minimap. Copy all fetches the full blob for that side's revision (workdir: index/worktree/HEAD;
   commit: `hash` / `hash^`; stash: stash / `hash^`) and copies it as-is — never the rendered diff
   rows, which may be capped or context-limited (reuses the 1 MB `FileContent` APIs, so binary,
   oversized and missing sides report an error). Full width hides the other pane and lets the chosen
-  pane span 100%; pressing it again restores 50/50, switching sides swaps the expansion. Both reset
-  on file switch, inline mode and `fullFileView`; the minimap draws the expanded side alone.
+  pane span 100%; pressing it again restores 50/50, switching sides swaps the expansion (compare also
+  hides its gutter). Both reset on file switch, inline mode and `fullFileView`; the minimap draws the
+  expanded side alone.
 - **Large-view memory**: split mode resolves rows through a segment plan
   (`splitPlan` / `splitRowAt`, virtualized per visible row) instead of a `sideBySide`
   array over every line — do not reintroduce a full row array. Meta rows (diff header,

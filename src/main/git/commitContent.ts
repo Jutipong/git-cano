@@ -9,6 +9,7 @@ import {
     MAX_SNAPSHOT_BYTES,
     MIME_BY_EXT,
     PREVIEW_MAX_BYTES,
+    rawDiffText,
     readBlobUnder,
     toFileContent,
     wholeFileLines,
@@ -18,15 +19,19 @@ import type { DiffLine, DiffMeta, FileContent, GitImage } from '@shared/types'
 
 /** Commit-browsing slice: per-file diff, meta, image and preview content at a commit. */
 
-export async function getCommitFileDiff(hash: string, file: string, context?: number): Promise<DiffLine[]> {
+export async function getCommitFileDiff(hash: string, file: string, context?: number, ignoreWhitespace = false): Promise<DiffLine[]> {
     const { path: p, git: g } = getRepo()
+    const unified = `--unified=${context ?? 3}`
     let text = ''
+    let whitespaceOnly = false
     try {
         const parents = (await g.raw(['show', '-s', '--format=%P', hash])).trim().split(/\s+/).filter(Boolean)
-        text = parents.length
-            ? await g.raw(['diff', parents[0], hash, `--unified=${context ?? 3}`, '--no-color', '--', file])
-            : await g.raw(['show', `--unified=${context ?? 3}`, '--no-color', '--format=', hash, '--', file])
+        const args = parents.length
+            ? ['diff', parents[0], hash, unified, '--no-color', '--', file]
+            : ['show', unified, '--no-color', '--format=', hash, '--', file]
+        ;({ text, whitespaceOnly } = await rawDiffText(g, args, ignoreWhitespace))
     } catch {}
+    if (whitespaceOnly) return []
     if (text.trim() || text.includes('Binary files')) return capDiffLines(parseDiff(text))
 
     const snapshot = await readBlobUnder(p, `${hash}:${file}`, MAX_SNAPSHOT_BYTES).catch(() => null)

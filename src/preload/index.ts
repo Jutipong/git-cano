@@ -144,7 +144,8 @@ const api = {
     cherryPickContinue: (): Promise<void> => call('cherryPick:continue'),
     cherryPickAbort: (): Promise<void> => call('cherryPick:abort'),
     resetTo: (target: string, mode: 'soft' | 'mixed' | 'hard'): Promise<void> => call('ref:reset', target, mode),
-    commitFileDiff: (hash: string, file: string, context?: number): Promise<DiffLine[]> => call('file:commitDiff', hash, file, context),
+    commitFileDiff: (hash: string, file: string, context?: number, ignoreWhitespace?: boolean): Promise<DiffLine[]> =>
+        call('file:commitDiff', hash, file, context, ignoreWhitespace),
     getCommitFileMeta: (hash: string, file: string): Promise<DiffMeta> => call('file:commitMeta', hash, file),
     getCommitImageVersion: (hash: string, file: string): Promise<GitImage | null> => call('file:commitImage', hash, file),
     fileContent: (file: string, staged: boolean): Promise<FileContent> => call('file:content', file, staged),
@@ -155,7 +156,8 @@ const api = {
     listFiles: (commitHash?: string): Promise<string[]> => call('file:list', commitHash),
     addIgnoreRule: (rule: string, repoPath?: string): Promise<string> => call('file:addIgnoreRule', rule, repoPath),
 
-    diff: (file: string, staged: boolean, context?: number): Promise<DiffLine[]> => call('file:diff', file, staged, context),
+    diff: (file: string, staged: boolean, context?: number, ignoreWhitespace?: boolean): Promise<DiffLine[]> =>
+        call('file:diff', file, staged, context, ignoreWhitespace),
     diffMeta: (file: string, staged: boolean): Promise<{ binary: boolean; image: boolean }> => call('file:diffMeta', file, staged),
     imageVersion: (file: string, source: 'workdir' | 'index' | 'head'): Promise<GitImage | null> => call('file:image', file, source),
     stage: (paths: string[]): Promise<void> => call('file:stage', paths),
@@ -193,7 +195,8 @@ const api = {
     applyStash: (index: number, pop: boolean): Promise<void> => call('stash:apply', index, pop),
     dropStash: (index: number): Promise<void> => call('stash:drop', index),
     stashFiles: (hash: string): Promise<CommitFile[]> => call('stash:files', hash),
-    stashFileDiff: (hash: string, file: string, context?: number): Promise<DiffLine[]> => call('stash:fileDiff', hash, file, context),
+    stashFileDiff: (hash: string, file: string, context?: number, ignoreWhitespace?: boolean): Promise<DiffLine[]> =>
+        call('stash:fileDiff', hash, file, context, ignoreWhitespace),
     stashFileMeta: (hash: string, file: string): Promise<DiffMeta> => call('stash:fileMeta', hash, file),
     stashImageVersion: (hash: string, file: string): Promise<GitImage | null> => call('stash:imageVersion', hash, file),
 

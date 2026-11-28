@@ -7,12 +7,14 @@ Testing rules for the two layers. Overall architecture lives in the root `AGENTS
 - `tests/unit` — Vitest, `pnpm test:unit`. Pure logic only: no electron, no Vue component mounting.
     - Main-process parsers live in `src/main/parsers.ts` (no electron imports) for this reason; keep new pure
       helpers there or in `src/shared/` instead of inside a `git/` slice.
-    - Split-view row planning lives in `src/renderer/src/utils/diffPlan.ts` for the same reason.
+    - Split- and compare-view row planning lives in `src/renderer/src/utils/diffPlan.ts` for the same reason,
+      and wrapped-row counting in `src/renderer/src/utils/wrapRows.ts` (`tests/unit/wrapRows.test.ts`).
     - `tests/unit/diffPlan.test.ts` is a parity fuzz against a reference implementation — when the row mapping
       changes intentionally (e.g. meta rows became separators), update the reference in the test too.
 - `tests/e2e` — Playwright driving the **built** Electron app (`pnpm test:e2e` builds `out/` first).
     - `app.spec.ts` covers the memory/payload work (lazy commit bodies, diff caps, blob-URL images, split plan,
-      tokenizer state, graph interactions, AI context cap).
+      compare view, hidden-lines dividers / wrap / hide whitespace on the `layout.txt` fixture, tokenizer state,
+      graph interactions, AI context cap).
     - `keyboard.spec.ts` covers the graph listbox keys, commit/file/branch menus + submenus, repo/Settings
       tab roving focus, the repo-tab close confirm (cancel + Ctrl+W), list rows (sidebar/files/history/reflog)
       and splitter resizing. Terminal tab keys live in `terminal.spec.ts` (Windows).

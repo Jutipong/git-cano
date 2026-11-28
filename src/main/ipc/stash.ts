@@ -19,8 +19,8 @@ export function registerStashIpc(): void {
     handleRepo('stash:apply', (index: number, pop: boolean) => applyStash(index as number, pop as boolean))
     handleRepo('stash:drop', (index: number) => dropStash(index as number))
     handleRepo('stash:files', (hash: string) => getStashFiles(hash as string))
-    handleRepo('stash:fileDiff', (hash: string, file: string, context?: number) =>
-        getStashFileDiff(hash as string, file as string, typeof context === 'number' ? context : undefined)
+    handleRepo('stash:fileDiff', (hash: string, file: string, context?: number, ignoreWhitespace?: boolean) =>
+        getStashFileDiff(hash as string, file as string, typeof context === 'number' ? context : undefined, ignoreWhitespace === true)
     )
     handleRepo('stash:fileMeta', (hash: string, file: string) => getStashFileMeta(hash as string, file as string))
     handleRepo('stash:imageVersion', (hash: string, file: string) => getStashImageVersion(hash as string, file as string))
