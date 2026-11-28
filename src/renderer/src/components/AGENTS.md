@@ -42,8 +42,9 @@ Panel/modal component patterns. Loaded automatically when working under
   **Palette layout**: a context strip on top (active repo, `BranchChip` compact in the repo tab colour,
   ↑↓ against `tracking`, workspace name once there is more than one), then the pill input with the
   drill-in breadcrumb (`.palette-chip`, `‹ <icon> <mode>`). Idle commands are grouped Sync / Go to /
-  Actions / App (`group` on each base item); typing folds them back into one Commands section ahead of
-  the query-driven ones. Rows are 40px pills: a round 30px `.palette-tile` (accent / current green tint),
+  Actions / App (`group` on each base item; Actions' purple `Stash changes` mirrors the toolbar's Stashes
+  button — offered only while the tree has changes, it emits `create-stash` for App's `StashCreateModal`); typing folds them back into one Commands section ahead of
+  the query-driven ones. Rows are 36px pills: a round 30px `.palette-tile` (accent / current green tint),
   label (typed text highlighted via `splitLabelMatch` in `utils/palette.ts`) over a muted
   `description` line (branch rows: short hash + ↑↓ from `BranchInfo`), and an end slot with the Active
   badge, `.palette-hint` (repo workspace — e2e asserts its exact text), shortcut key caps

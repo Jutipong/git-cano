@@ -6,6 +6,7 @@
     import Rider from '~icons/devicon/rider'
     import VisualStudio from '~icons/devicon/visualstudio'
     import VisualStudioCode from '~icons/devicon/vscode'
+    import Archive from '~icons/lucide/archive'
     import ArrowDown from '~icons/lucide/arrow-down'
     import ArrowDownToLine from '~icons/lucide/arrow-down-to-line'
     import ArrowUp from '~icons/lucide/arrow-up'
@@ -52,6 +53,7 @@
         (e: 'open-repo'): void
         (e: 'toggle-terminal'): void
         (e: 'kill-all-terminals'): void
+        (e: 'create-stash'): void
     }>()
 
     const repoStore = useRepoStore()
@@ -108,7 +110,7 @@
         search?: string
         icon: Component
         /** Accent color matching the equivalent UI button (sync buttons / AI modes). */
-        accent?: 'green' | 'orange' | 'red' | 'blue'
+        accent?: 'green' | 'orange' | 'red' | 'blue' | 'purple'
         run: () => void
     }
 
@@ -355,6 +357,23 @@
                     emit('open-repo')
                 },
             },
+            // Mirrors the toolbar's Stashes button: offered only while there is something to stash.
+            ...(repoStore.repo?.files.length
+                ? [
+                      {
+                          id: 'stash',
+                          label: 'Stash changes',
+                          description: 'Save uncommitted work to a new stash',
+                          group: 'Actions',
+                          accent: 'purple',
+                          icon: Archive,
+                          run: () => {
+                              close()
+                              emit('create-stash')
+                          },
+                      } satisfies PaletteItem,
+                  ]
+                : []),
             ...(repoStore.repo
                 ? [
                       {

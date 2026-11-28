@@ -20,6 +20,19 @@ test.afterAll(async () => {
     await handle?.app.close()
 })
 
+test('Stash changes opens the create-stash dialog', async () => {
+    // main-repo is the dirty fixture, so the command is offered (it hides on a clean tree, like the toolbar button).
+    await page.keyboard.press('Control+p')
+    await page.locator('.palette-input').fill('stash')
+    await page.locator('.palette-item', { hasText: 'Stash changes' }).click()
+
+    await expect(page.locator('.palette')).toBeHidden()
+    const dialog = page.getByRole('dialog', { name: 'Create stash' })
+    await expect(dialog).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+})
+
 test('outer search finds repos without entering Repo… mode', async () => {
     await page.keyboard.press('Control+p')
     await expect(page.locator('.palette')).toBeVisible()

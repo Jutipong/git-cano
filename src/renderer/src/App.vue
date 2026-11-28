@@ -1599,7 +1599,8 @@
             @close="repoStore.commandPaletteOpen = false"
             @open-repo="openNewRepo"
             @toggle-terminal="toggleTerminal"
-            @kill-all-terminals="killAllTerminals" />
+            @kill-all-terminals="killAllTerminals"
+            @create-stash="stashCreateOpen = true" />
         <ChangelogModal
             v-if="updater.changelogOpen"
             @close="updater.changelogOpen = false" />
