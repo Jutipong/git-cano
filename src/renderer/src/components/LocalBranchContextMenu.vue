@@ -1,10 +1,11 @@
 <script setup lang="ts">
-    import { onBeforeUnmount, onMounted, ref } from 'vue'
+    import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
     import ArrowDown from '~icons/lucide/arrow-down'
     import ArrowUp from '~icons/lucide/arrow-up'
     import Copy from '~icons/lucide/copy'
     import Crosshair from '~icons/lucide/crosshair'
     import GitBranch from '~icons/lucide/git-branch'
+    import GitBranchPlus from '~icons/lucide/git-branch-plus'
     import GitCommitVertical from '~icons/lucide/git-commit-vertical'
     import GitMerge from '~icons/lucide/git-merge'
     import ListRestart from '~icons/lucide/list-restart'
@@ -13,6 +14,7 @@
     import Zap from '~icons/lucide/zap'
 
     import { useMenuKeyboard } from '../utils/menuKeyboard'
+    import MenuHeader from './MenuHeader.vue'
 
     export interface LocalBranchMenuState {
         x: number
@@ -85,11 +87,24 @@
         else emit('copyName', branch)
     }
 
+    /** Header subtitle: where the branch stands against its upstream. */
+    const branchSummary = computed(() => {
+        const branch = props.menu?.branch
+        if (!branch) return ''
+        const parts: string[] = []
+        if (branch.current) parts.push('Current branch')
+        if (branch.ahead) parts.push(`↑${branch.ahead} ahead`)
+        if (branch.behind) parts.push(`↓${branch.behind} behind`)
+        if (!props.menu?.hasRemote) parts.push('No remote')
+        return parts.join(' · ')
+    })
+
     function menuStyle() {
         if (!props.menu) return {}
+        // Header + section labels ≈ 150px, ~11 rows of 30px.
         return {
-            left: `${Math.min(props.menu.x, window.innerWidth - 220)}px`,
-            top: `${Math.min(props.menu.y, window.innerHeight - 10 * 34)}px`,
+            left: `${Math.min(props.menu.x, window.innerWidth - 350)}px`,
+            top: `${Math.max(8, Math.min(props.menu.y, window.innerHeight - 480))}px`,
         }
     }
 </script>
@@ -101,123 +116,157 @@
         <div
             v-if="menu"
             ref="root"
-            class="local-branch-menu"
+            class="local-branch-menu ctx-menu"
             role="menu"
             :style="menuStyle()">
-            <button
-                class="local-branch-menu-item green"
-                @click="act('createBranchHere')">
+            <MenuHeader
+                tone="green"
+                :title="menu.branch.name"
+                :subtitle="branchSummary">
                 <GitBranch
-                    class="local-branch-menu-ic"
-                    width="13"
-                    height="13" />
-                Create branch
-            </button>
+                    width="15"
+                    height="15" />
+            </MenuHeader>
+            <div class="ctx-label">Sync</div>
             <button
-                class="local-branch-menu-item orange"
-                @click="act('createTagHere')">
-                <Tag
-                    class="local-branch-menu-ic"
-                    width="13"
-                    height="13" />
-                Create tag
-            </button>
-            <div class="local-branch-menu-separator" />
-            <button
-                class="local-branch-menu-item accent"
-                :disabled="menu.branch.detached"
-                @click="act('solo')">
-                <Crosshair
-                    class="local-branch-menu-ic"
-                    width="13"
-                    height="13" />
-                {{ menu.soloed ? 'Unsolo' : 'Solo' }}
-            </button>
-            <div class="local-branch-menu-separator" />
-            <button
-                class="local-branch-menu-item green"
+                class="local-branch-menu-item ctx-item green"
                 :disabled="!menu.hasRemote || menu.branch.detached"
                 @click="act('push')">
                 <ArrowUp
-                    class="local-branch-menu-ic"
-                    width="13"
-                    height="13" />
-                Push
+                    class="ctx-ic"
+                    width="14"
+                    height="14" />
+                <span class="ctx-text">Push</span>
+                <span
+                    v-if="menu.branch.ahead"
+                    class="ctx-hint"
+                    aria-hidden="true">
+                    ↑{{ menu.branch.ahead }}
+                </span>
             </button>
             <button
-                class="local-branch-menu-item blue"
+                class="local-branch-menu-item ctx-item blue"
                 :disabled="!menu.hasRemote || menu.branch.detached"
                 @click="act('pull')">
                 <ArrowDown
-                    class="local-branch-menu-ic"
-                    width="13"
-                    height="13" />
-                Pull
+                    class="ctx-ic"
+                    width="14"
+                    height="14" />
+                <span class="ctx-text">Pull</span>
+                <span
+                    v-if="menu.branch.behind"
+                    class="ctx-hint"
+                    aria-hidden="true">
+                    ↓{{ menu.branch.behind }}
+                </span>
             </button>
             <button
                 v-if="menu.branch.current"
-                class="local-branch-menu-item orange"
+                class="local-branch-menu-item ctx-item orange"
                 :disabled="!menu.hasRemote || menu.branch.detached"
                 @click="act('pullRebase')">
                 <GitCommitVertical
-                    class="local-branch-menu-ic"
-                    width="13"
-                    height="13" />
-                Pull (rebase)
+                    class="ctx-ic"
+                    width="14"
+                    height="14" />
+                <span class="ctx-text">Pull (rebase)</span>
+            </button>
+            <template v-if="!menu.branch.current">
+                <div class="ctx-sep" />
+                <div class="ctx-label">Integrate</div>
+                <button
+                    v-if="menu.currentBranch && menu.currentBranch !== 'HEAD (detached)'"
+                    class="local-branch-menu-item ctx-item accent"
+                    :disabled="menu.branch.detached"
+                    @click="act('mergeInto')">
+                    <GitMerge
+                        class="ctx-ic"
+                        width="14"
+                        height="14" />
+                    <span class="ctx-text">Merge {{ menu.branch.name }} into {{ menu.currentBranch }}</span>
+                </button>
+                <button
+                    class="local-branch-menu-item ctx-item accent"
+                    :disabled="menu.branch.detached"
+                    @click="act('rebaseOnto')">
+                    <ListRestart
+                        class="ctx-ic"
+                        width="14"
+                        height="14" />
+                    <span class="ctx-text">Rebase {{ menu.currentBranch || 'current branch' }} onto this</span>
+                </button>
+            </template>
+            <div class="ctx-sep" />
+            <div class="ctx-label">Branch</div>
+            <button
+                class="local-branch-menu-item ctx-item green"
+                @click="act('createBranchHere')">
+                <GitBranchPlus
+                    class="ctx-ic"
+                    width="14"
+                    height="14" />
+                <span class="ctx-text">Create branch from here…</span>
             </button>
             <button
-                v-if="!menu.branch.current && menu.currentBranch && menu.currentBranch !== 'HEAD (detached)'"
-                class="local-branch-menu-item"
+                class="local-branch-menu-item ctx-item orange"
+                @click="act('createTagHere')">
+                <Tag
+                    class="ctx-ic"
+                    width="14"
+                    height="14" />
+                <span class="ctx-text">Create tag here…</span>
+            </button>
+            <button
+                class="local-branch-menu-item ctx-item accent"
                 :disabled="menu.branch.detached"
-                @click="act('mergeInto')">
-                <GitMerge
-                    class="local-branch-menu-ic"
-                    width="13"
-                    height="13" />
-                Merge {{ menu.branch.name }} into {{ menu.currentBranch }}
+                @click="act('solo')">
+                <Crosshair
+                    class="ctx-ic"
+                    width="14"
+                    height="14" />
+                <span class="ctx-text">{{ menu.soloed ? 'Unsolo' : 'Solo' }}</span>
+                <span
+                    class="ctx-hint"
+                    aria-hidden="true">
+                    view only
+                </span>
             </button>
+            <div class="ctx-danger">
+                <div class="ctx-label">Danger</div>
+                <button
+                    class="local-branch-menu-item ctx-item danger has-desc"
+                    :disabled="!menu.hasRemote || menu.branch.detached"
+                    @click="act('forcePush')">
+                    <Zap
+                        class="ctx-ic"
+                        width="14"
+                        height="14" />
+                    <span class="ctx-text">
+                        Force push
+                        <span class="ctx-desc">Overwrite the remote branch</span>
+                    </span>
+                </button>
+                <button
+                    class="local-branch-menu-item ctx-item danger"
+                    :disabled="menu.branch.current || menu.branch.detached || menu.soloActive"
+                    :title="menu.soloActive ? 'Unsolo before deleting' : ''"
+                    @click="act('delete')">
+                    <Trash2
+                        class="ctx-ic"
+                        width="14"
+                        height="14" />
+                    <span class="ctx-text">Delete branch</span>
+                </button>
+            </div>
+            <div class="ctx-sep" />
             <button
-                v-if="!menu.branch.current"
-                class="local-branch-menu-item"
-                :disabled="menu.branch.detached"
-                @click="act('rebaseOnto')">
-                <ListRestart
-                    class="local-branch-menu-ic"
-                    width="13"
-                    height="13" />
-                Rebase {{ menu.currentBranch || 'current branch' }} onto this
-            </button>
-            <button
-                class="local-branch-menu-item danger"
-                :disabled="!menu.hasRemote || menu.branch.detached"
-                @click="act('forcePush')">
-                <Zap
-                    class="local-branch-menu-ic"
-                    width="13"
-                    height="13" />
-                Force push
-            </button>
-            <div class="local-branch-menu-separator" />
-            <button
-                class="local-branch-menu-item danger"
-                :disabled="menu.branch.current || menu.branch.detached || menu.soloActive"
-                :title="menu.soloActive ? 'Unsolo before deleting' : ''"
-                @click="act('delete')">
-                <Trash2
-                    class="local-branch-menu-ic"
-                    width="13"
-                    height="13" />
-                Delete
-            </button>
-            <div class="local-branch-menu-separator" />
-            <button
-                class="local-branch-menu-item"
+                class="local-branch-menu-item ctx-item"
                 @click="act('copyName')">
                 <Copy
-                    class="local-branch-menu-ic"
-                    width="13"
-                    height="13" />
-                Copy branch name
+                    class="ctx-ic"
+                    width="14"
+                    height="14" />
+                <span class="ctx-text">Copy branch name</span>
             </button>
         </div>
     </Teleport>

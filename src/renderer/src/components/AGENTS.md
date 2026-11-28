@@ -59,11 +59,23 @@ Panel/modal component patterns. Loaded automatically when working under
   `.sidebar` at the panel's right edge. Keep the teleport in every menu SFC — the
   branch/tag/stash menus and the shared `ContextMenu.vue` (remote branches) all live in
   the sidebar. `useMenuKeyboard` and the document mousedown close work unchanged through it.
-- **Menu item colors are hover-only**: semantic classes (`.green`, `.orange`, `.blue`, `.pink`,
-  `.accent` teal for Solo, `.danger` red) stay neutral (`--text-secondary`) at rest and paint
-  their color plus a 12% tint on `:hover` / `:focus-visible`; `:disabled` rules stay last so
-  locked rows never take the color. Destructive actions (force push, delete/drop, hard reset,
-  kill terminals) are red only while targeted. Do not reintroduce a permanently colored menu label.
+- **One shared menu look (`.ctx-*` in `modern-ui.css`)**: every menu SFC keeps its own root/item
+  classes (`.commit-menu-item`, `.file-context-menu-item`, … — e2e locators and theme overrides hook
+  on them) and adds the shared ones: `.ctx-menu` root, `MenuHeader.vue` identity row (round tone
+  chip + title + subtitle: hash/subject, branch + ↑↓, file + folder, tag, stash), `.ctx-label`
+  section labels (CHECKOUT / SYNC / …), `.ctx-item` rows (30px, **8px radius, not pills** — product
+  decision), `.ctx-hint` muted right-edge text, `.ctx-desc` second line for risky actions, a
+  `.ctx-danger` zone (red-tinted top rule + DANGER label) holding destructive rows above the copy
+  row, `.ctx-wrap`/`.ctx-sub` submenus and the file menu's `.ctx-strip` of round Open-in buttons
+  (the real editor icons from `EDITOR_ICONS`, never letter badges). Do not add new per-menu
+  item/separator/submenu CSS — extend `.ctx-*`. Hints are `aria-hidden="true"` so accessible names
+  stay the plain label (e2e matches `Checkout dev` exactly).
+- **Icons sit in circles; labels are hover-only**: `.ctx-ic` is a 22px circle (`border-radius: 50%`)
+  tinted with the row's tone at rest — semantic classes (`.green`, `.orange`, `.blue`, `.pink`,
+  `.purple`, `.accent` teal, `.danger` red) set `--tone`. The label stays neutral
+  (`--text-secondary`) at rest and takes the tone plus a 12% row tint on `:hover` /
+  `:focus-visible`; `:disabled` rules stay last so locked rows never take the color. Do not
+  reintroduce a permanently colored menu label, and keep icon chips round (never rounded squares).
 
 ## DiffView & diff rendering
 
@@ -146,6 +158,13 @@ Panel/modal component patterns. Loaded automatically when working under
   never from the diff lines. The modal stays mounted while open and reloads on any
   `file`/`commitHash`/`stashHash` prop change (seq-guarded); markdown links never navigate the app
   window — http(s) opens via `app:openExternal` in the OS browser, everything else stays inert.
+  **HTML is not rendered in the modal**: `.html/.htm` (`isBrowserPreviewPath()` in `utils/preview.ts`)
+  get an `Open in browser` item in `FileContextMenu.vue` and a `Browser` button
+  (`.diff-browser-btn`) in the DiffView header instead, which call `app:openFileInBrowser` →
+  `openFileInBrowser()` (`main/openIn.ts`) → `shell.openPath`. Both gate on the worktree file
+  existing (same condition as the editor entries), so commit/stash views open the current
+  working-tree copy and hide the action when that copy is gone. The browser renders the page's own
+  CSS, scripts and relative assets — never move this back into the sanitized `v-html` path.
 - **Diff line highlighting** (`utils/highlight.ts` + `DiffView.vue`): word-level marks come
   from `markChangedLines()`, which pairs each `del` with its most similar `add` inside one
   block via weighted token LCS (letters/digits weigh 1, punctuation/whitespace 0.3) and only

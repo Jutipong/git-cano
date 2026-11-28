@@ -8,6 +8,7 @@
     import CornerDownRight from '~icons/lucide/corner-down-right'
     import GitBranch from '~icons/lucide/git-branch'
     import GitBranchPlus from '~icons/lucide/git-branch-plus'
+    import GitCommitVertical from '~icons/lucide/git-commit-vertical'
     import Globe2 from '~icons/lucide/globe2'
     import RotateCcw from '~icons/lucide/rotate-ccw'
     import Tag from '~icons/lucide/tag'
@@ -15,6 +16,7 @@
     import Undo2 from '~icons/lucide/undo-2'
 
     import { useMenuKeyboard } from '../utils/menuKeyboard'
+    import MenuHeader from './MenuHeader.vue'
 
     import type { NotifyOptions, ToastKind } from '../stores/uiTransient'
     import type { CommitNode } from '@shared/types'
@@ -146,10 +148,12 @@
 
     function menuStyle() {
         if (!props.menu) return {}
-        // Branch rows grow the menu — keep the top clamp in step so it never opens past the bottom edge.
-        const height = 330 + (props.menu.checkoutBranches?.length ?? 0) * 29
+        // Header + section labels ≈ 140px, rows 30px each. Branch rows grow the menu — keep the top
+        // clamp in step so it never opens past the bottom edge.
+        const rows = 8 + (props.menu.checkoutBranches?.length ?? 0) + ((props.menu.squashCount ?? 0) >= 2 ? 1 : 0)
+        const height = 140 + rows * 30
         return {
-            left: `${Math.min(props.menu.x, window.innerWidth - 240)}px`,
+            left: `${Math.min(props.menu.x, window.innerWidth - 350)}px`,
             top: `${Math.max(8, Math.min(props.menu.y, window.innerHeight - height))}px`,
         }
     }
@@ -159,135 +163,172 @@
     <div
         v-if="menu"
         ref="root"
-        class="commit-menu"
+        class="commit-menu ctx-menu"
         role="menu"
         :style="menuStyle()">
-        <button
-            class="commit-menu-item green"
-            @click="act('create-branch')">
-            <GitBranchPlus
-                class="commit-menu-ic"
-                width="13"
-                height="13" />
-            Create branch
-        </button>
-        <button
-            class="commit-menu-item orange"
-            @click="act('create-tag')">
-            <Tag
-                class="commit-menu-ic"
-                width="13"
-                height="13" />
-            Create tag
-        </button>
-        <div class="commit-menu-separator" />
-        <button
-            class="commit-menu-item pink"
-            @click="act('cherry-pick')">
-            <Cherry
-                class="commit-menu-ic"
-                width="13"
-                height="13" />
-            Cherry-pick onto HEAD
-        </button>
-        <button
-            v-if="(menu.squashCount ?? 0) >= 2"
-            class="commit-menu-item"
-            @click="act('squash')">
-            <Combine
-                class="commit-menu-ic"
-                width="13"
-                height="13" />
-            Squash {{ menu.squashCount }} commits…
-        </button>
-        <div class="commit-menu-separator" />
+        <MenuHeader
+            tone="pink"
+            mono
+            :title="menu.commit.shortHash"
+            :subtitle="menu.commit.subject">
+            <GitCommitVertical
+                width="15"
+                height="15" />
+        </MenuHeader>
+        <div class="ctx-label">Checkout</div>
         <button
             v-for="branch in menu.checkoutBranches ?? []"
             :key="`${branch.kind}:${branch.name}`"
-            class="commit-menu-item green"
+            class="commit-menu-item ctx-item green"
             :title="branch.kind === 'remote' ? `Track ${branch.remoteRef}` : ''"
             @click="checkoutBranch(branch)">
             <GitBranch
                 v-if="branch.kind === 'local'"
-                class="commit-menu-ic"
-                width="13"
-                height="13" />
+                class="ctx-ic"
+                width="14"
+                height="14" />
             <Globe2
                 v-else
-                class="commit-menu-ic"
-                width="13"
-                height="13" />
-            Checkout {{ branch.name }}<template v-if="branch.kind === 'remote'"> (track {{ branch.remoteRef }})</template>
+                class="ctx-ic"
+                width="14"
+                height="14" />
+            <span class="ctx-text">
+                Checkout {{ branch.name }}<template v-if="branch.kind === 'remote'"> (track {{ branch.remoteRef }})</template>
+            </span>
         </button>
         <button
-            class="commit-menu-item green"
+            class="commit-menu-item ctx-item green"
             @click="checkoutCommitItem">
             <CornerDownRight
-                class="commit-menu-ic"
-                width="13"
-                height="13" />
-            Checkout {{ menu.commit.shortHash }}
+                class="ctx-ic"
+                width="14"
+                height="14" />
+            <span class="ctx-text">Checkout {{ menu.commit.shortHash }}</span>
+            <span
+                class="ctx-hint"
+                aria-hidden="true">
+                detached
+            </span>
         </button>
-        <div class="commit-menu-separator" />
+        <div class="ctx-sep" />
+        <div class="ctx-label">Create</div>
         <button
-            class="commit-menu-item"
+            class="commit-menu-item ctx-item green"
+            @click="act('create-branch')">
+            <GitBranchPlus
+                class="ctx-ic"
+                width="14"
+                height="14" />
+            <span class="ctx-text">Create branch here…</span>
+        </button>
+        <button
+            class="commit-menu-item ctx-item orange"
+            @click="act('create-tag')">
+            <Tag
+                class="ctx-ic"
+                width="14"
+                height="14" />
+            <span class="ctx-text">Create tag here…</span>
+        </button>
+        <div class="ctx-sep" />
+        <div class="ctx-label">Apply</div>
+        <button
+            class="commit-menu-item ctx-item pink"
+            @click="act('cherry-pick')">
+            <Cherry
+                class="ctx-ic"
+                width="14"
+                height="14" />
+            <span class="ctx-text">Cherry-pick onto HEAD</span>
+        </button>
+        <button
+            v-if="(menu.squashCount ?? 0) >= 2"
+            class="commit-menu-item ctx-item blue"
+            @click="act('squash')">
+            <Combine
+                class="ctx-ic"
+                width="14"
+                height="14" />
+            <span class="ctx-text">Squash {{ menu.squashCount }} commits…</span>
+        </button>
+        <button
+            class="commit-menu-item ctx-item"
             @click="act('revert')">
             <Undo2
-                class="commit-menu-ic"
-                width="13"
-                height="13" />
-            Revert this commit
+                class="ctx-ic"
+                width="14"
+                height="14" />
+            <span class="ctx-text">Revert this commit</span>
+            <span
+                class="ctx-hint"
+                aria-hidden="true">
+                new commit
+            </span>
         </button>
-        <div
-            class="commit-menu-wrap"
-            :class="{ 'keyboard-open': submenuOpen }">
-            <button
-                class="commit-menu-item has-sub"
-                aria-haspopup="menu"
-                :aria-expanded="submenuOpen">
-                <RotateCcw
-                    class="commit-menu-ic"
-                    width="13"
-                    height="13" />
-                Revert main to this commit
-                <ChevronRight
-                    class="commit-menu-chev"
-                    width="12"
-                    height="12" />
-            </button>
+        <div class="ctx-danger">
+            <div class="ctx-label">Danger</div>
             <div
-                class="commit-menu-sub"
-                role="menu"
-                aria-label="Reset options">
+                class="commit-menu-wrap ctx-wrap"
+                :class="{ 'keyboard-open': submenuOpen }">
                 <button
-                    class="commit-menu-item orange"
-                    @click="act('reset-soft')">
-                    <CircleCheck
-                        class="commit-menu-ic"
+                    class="commit-menu-item ctx-item orange has-sub"
+                    aria-haspopup="menu"
+                    :aria-expanded="submenuOpen">
+                    <RotateCcw
+                        class="ctx-ic"
+                        width="14"
+                        height="14" />
+                    <span class="ctx-text">Reset current branch to here</span>
+                    <ChevronRight
+                        class="ctx-chev"
                         width="13"
                         height="13" />
-                    Soft — keep all changes
                 </button>
-                <button
-                    class="commit-menu-item danger"
-                    @click="act('reset-hard')">
-                    <Trash2
-                        class="commit-menu-ic"
-                        width="13"
-                        height="13" />
-                    Hard — discard all changes
-                </button>
+                <div
+                    class="commit-menu-sub ctx-sub"
+                    role="menu"
+                    aria-label="Reset options">
+                    <button
+                        class="commit-menu-item ctx-item orange has-desc"
+                        @click="act('reset-soft')">
+                        <CircleCheck
+                            class="ctx-ic"
+                            width="14"
+                            height="14" />
+                        <span class="ctx-text">
+                            Soft
+                            <span class="ctx-desc">Move the branch, keep all changes</span>
+                        </span>
+                    </button>
+                    <button
+                        class="commit-menu-item ctx-item danger has-desc"
+                        @click="act('reset-hard')">
+                        <Trash2
+                            class="ctx-ic"
+                            width="14"
+                            height="14" />
+                        <span class="ctx-text">
+                            Hard
+                            <span class="ctx-desc">Move the branch, discard all changes</span>
+                        </span>
+                    </button>
+                </div>
             </div>
         </div>
-        <div class="commit-menu-separator" />
+        <div class="ctx-sep" />
         <button
-            class="commit-menu-item"
+            class="commit-menu-item ctx-item"
             @click="copyHash">
             <Copy
-                class="commit-menu-ic"
-                width="13"
-                height="13" />
-            Copy hash
+                class="ctx-ic"
+                width="14"
+                height="14" />
+            <span class="ctx-text">Copy hash</span>
+            <span
+                class="ctx-hint mono"
+                aria-hidden="true">
+                {{ menu.commit.shortHash }}
+            </span>
         </button>
     </div>
 </template>

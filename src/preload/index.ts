@@ -81,6 +81,7 @@ const api = {
     openInKiro: (dir: string): Promise<void> => call('app:openInKiro', dir),
     openFileInEditor: (target: EditorTarget, repoPath: string, file: string): Promise<void> =>
         call('app:openFileInEditor', target, repoPath, file),
+    openFileInBrowser: (repoPath: string, file: string): Promise<void> => call('app:openFileInBrowser', repoPath, file),
     getOpenInTargets: (dir: string): Promise<OpenInTargets> => call('app:getOpenInTargets', dir),
     openInRider: (dir: string): Promise<void> => call('app:openInRider', dir),
     openInVisualStudio: (dir: string): Promise<void> => call('app:openInVisualStudio', dir),

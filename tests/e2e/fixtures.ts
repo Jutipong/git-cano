@@ -210,6 +210,9 @@ function createMainRepo(root: string): string {
     // Uncommitted markdown change — the preview modal target (workdir content, not a diff).
     fs.appendFileSync(path.join(dir, 'notes.md'), '\n## Preview section\n\nRendered **markdown** content.\n')
 
+    // Untracked HTML — the preview action must open it in the OS browser, never the in-app modal.
+    write(dir, 'page.html', '<!doctype html>\n<html><body><h1>HTML preview</h1></body></html>\n')
+
     return dir
 }
 

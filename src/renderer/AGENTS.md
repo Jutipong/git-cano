@@ -172,7 +172,8 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   overlays to their raw source booleans.
 - **Styling** has two layers: `styles.css` (base) and `modern-ui.css` (loaded after, overrides
   look & feel). Put visual tweaks in `modern-ui.css`. Keep cards/panels/modals at a consistent
-  `12px` radius; rows/buttons use pill (`999px`) shapes. Dark palettes use `color-mix` for tints;
+  `12px` radius; rows/buttons use pill (`999px`) shapes — except context-menu rows, which are
+  8px-rounded (see `components/AGENTS.md`). Icon chips are circles. Dark palettes use `color-mix` for tints;
   light is a warm-gray base — keep both legible on low-clarity Windows displays.
 - **Dark (default) is macOS-style + Liquid Glass overlays**: surfaces keep the original deep
   navy-black (`--canvas` `#0f0f14` → `--surface-*`, a product decision — don't swap them for

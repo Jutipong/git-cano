@@ -37,7 +37,7 @@
         0 12px 40px var(--shadow);
     backdrop-filter: blur(24px) saturate(180%);
 }
-:root[data-theme='dark'] :is(.file-context-menu-sub, .commit-menu-sub) {
+:root[data-theme='dark'] .ctx-sub {
     border-color: var(--glass-border);
     box-shadow:
         inset 0 1px 0 var(--glass-highlight),
@@ -4219,116 +4219,6 @@ body {
     flex: 0 0 14px;
 }
 
-.file-context-menu {
-    position: fixed;
-    z-index: var(--z-popover);
-    min-width: 210px;
-    padding: 4px;
-    background: var(--surface-2);
-    border: 1px solid var(--line-soft);
-    border-radius: var(--radius-card);
-    box-shadow: 0 18px 50px var(--shadow);
-}
-
-.file-context-menu-item {
-    display: flex;
-    align-items: center;
-    width: 100%;
-    gap: 7px;
-    min-height: 29px;
-    padding: 6px 9px;
-    color: var(--text-secondary);
-    background: transparent;
-    border: 0;
-    border-radius: var(--radius-md);
-    cursor: pointer;
-    font-size: 11px;
-    text-align: left;
-}
-
-.file-context-menu-item:hover {
-    color: var(--text);
-    background: color-mix(in srgb, var(--teal) 16%, transparent);
-    outline: none;
-}
-
-.file-context-menu-item:disabled {
-    opacity: 0.45;
-    cursor: default;
-}
-
-.file-context-menu-icon {
-    flex: 0 0 auto;
-    color: var(--text-muted);
-}
-
-.file-context-menu-chevron {
-    flex: 0 0 auto;
-    margin-left: auto;
-}
-
-.file-context-menu-separator {
-    height: 1px;
-    margin: 4px 6px;
-    background: var(--line-soft);
-}
-
-.file-context-menu-wrap {
-    position: relative;
-}
-
-.file-context-menu-sub {
-    position: absolute;
-    top: -5px;
-    left: calc(100% + 5px);
-    z-index: var(--z-popover-sub);
-    display: none;
-    min-width: 260px;
-    padding: 4px;
-    background: var(--surface-2);
-    border: 1px solid var(--line-soft);
-    border-radius: var(--radius-card);
-    box-shadow: 0 18px 50px var(--shadow);
-}
-
-/* Invisible bridge over the menu's right padding (see .commit-menu-sub::before). */
-.file-context-menu-sub::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    right: 100%;
-    bottom: 0;
-    width: 10px;
-}
-
-.file-context-menu.submenu-left .file-context-menu-sub::before {
-    right: auto;
-    left: 100%;
-}
-
-.file-context-menu-wrap:hover .file-context-menu-sub,
-.file-context-menu-wrap.keyboard-open .file-context-menu-sub {
-    display: block;
-}
-
-.file-context-menu-wrap:hover > .file-context-menu-item,
-.file-context-menu-wrap.keyboard-open > .file-context-menu-item {
-    color: var(--text);
-    background: var(--surface-hover);
-}
-
-.file-context-menu.submenu-left .file-context-menu-sub {
-    right: calc(100% + 5px);
-    left: auto;
-}
-
-.file-context-menu-note {
-    display: block;
-    padding: 5px 9px 4px;
-    color: var(--text-muted);
-    font-size: 9px;
-    line-height: 1.35;
-}
 
 .sync-count {
     display: inline-flex;
@@ -4852,182 +4742,6 @@ body {
     opacity: 0.4;
 }
 
-.stash-menu {
-    position: fixed;
-    z-index: 50;
-    min-width: 200px;
-    padding: 4px;
-    background: var(--surface-2);
-    border: 1px solid var(--line-soft);
-    border-radius: var(--radius-card);
-    box-shadow: 0 18px 50px var(--shadow);
-}
-
-.stash-menu-item {
-    display: flex;
-    width: 100%;
-    align-items: center;
-    padding: 7px 11px;
-    color: var(--text-secondary);
-    background: transparent;
-    border: 0;
-    border-radius: var(--radius-pill);
-    cursor: pointer;
-    font-size: 12px;
-    text-align: left;
-}
-
-.stash-menu-item:hover,
-.stash-menu-item:focus-visible {
-    color: var(--text);
-    background: var(--surface-hover);
-}
-
-.stash-menu-item.danger:hover,
-.stash-menu-item.danger:focus-visible {
-    color: var(--red);
-    background: color-mix(in srgb, var(--red) 12%, transparent);
-}
-
-.stash-menu-ic {
-    flex: 0 0 auto;
-    margin-right: 7px;
-}
-
-.stash-menu-separator {
-    height: 1px;
-    margin: 4px 6px;
-    background: var(--line-soft);
-}
-
-.tag-menu {
-    position: fixed;
-    z-index: 50;
-    min-width: 200px;
-    padding: 4px;
-    background: var(--surface-2);
-    border: 1px solid var(--line-soft);
-    border-radius: var(--radius-card);
-    box-shadow: 0 18px 50px var(--shadow);
-}
-
-.tag-menu-item {
-    display: flex;
-    width: 100%;
-    align-items: center;
-    padding: 7px 11px;
-    color: var(--text-secondary);
-    background: transparent;
-    border: 0;
-    border-radius: var(--radius-pill);
-    cursor: pointer;
-    font-size: 12px;
-    text-align: left;
-}
-
-.tag-menu-item:hover,
-.tag-menu-item:focus-visible {
-    color: var(--text);
-    background: var(--surface-hover);
-}
-
-.tag-menu-item.danger:hover,
-.tag-menu-item.danger:focus-visible {
-    color: var(--red);
-    background: color-mix(in srgb, var(--red) 12%, transparent);
-}
-
-.tag-menu-item:disabled {
-    opacity: 0.6;
-    cursor: default;
-}
-
-.tag-menu-item:disabled:hover {
-    color: var(--text-secondary);
-    background: transparent;
-}
-
-.tag-menu-ic {
-    flex: 0 0 auto;
-    margin-right: 7px;
-}
-
-.tag-menu-separator {
-    height: 1px;
-    margin: 4px 6px;
-    background: var(--line-soft);
-}
-
-.commit-menu {
-    position: fixed;
-    z-index: 50;
-    min-width: 210px;
-    padding: 4px;
-    background: var(--surface-2);
-    border: 1px solid var(--line-soft);
-    border-radius: var(--radius-card);
-    box-shadow: 0 18px 50px var(--shadow);
-}
-
-.commit-menu-item {
-    display: flex;
-    width: 100%;
-    align-items: center;
-    padding: 7px 11px;
-    color: var(--text-secondary);
-    background: transparent;
-    border: 0;
-    border-radius: var(--radius-pill);
-    cursor: pointer;
-    font-size: 12px;
-    text-align: left;
-}
-
-.commit-menu-item:hover,
-.commit-menu-item:focus-visible {
-    color: var(--text);
-    background: var(--surface-hover);
-}
-
-.commit-menu-item.danger:hover,
-.commit-menu-item.danger:focus-visible {
-    color: var(--red);
-    background: color-mix(in srgb, var(--red) 12%, transparent);
-}
-
-.commit-menu-item.green:hover,
-.commit-menu-item.green:focus-visible {
-    color: var(--green);
-    background: color-mix(in srgb, var(--green) 12%, transparent);
-}
-
-.commit-menu-item.orange:hover,
-.commit-menu-item.orange:focus-visible {
-    color: var(--orange);
-    background: color-mix(in srgb, var(--orange) 12%, transparent);
-}
-
-.commit-menu-item.pink:hover,
-.commit-menu-item.pink:focus-visible {
-    color: var(--pink);
-    background: color-mix(in srgb, var(--pink) 12%, transparent);
-}
-
-.commit-menu-ic {
-    flex: 0 0 auto;
-    margin-right: 7px;
-}
-
-.commit-menu-separator {
-    height: 1px;
-    margin: 4px 6px;
-    background: var(--line-soft);
-}
-
-.commit-menu-wrap {
-    position: relative;
-}
-
 /* create-branch / create-tag body: stacked groups spaced by gap, live name hint under the field */
 .confirm-dialog-body.prompt-body {
     display: flex;
@@ -5129,152 +4843,302 @@ body {
     cursor: default;
 }
 
-.commit-menu-chev {
-    flex: 0 0 auto;
-    margin-left: auto;
-    opacity: 0.6;
-}
-
-.commit-menu-sub {
-    position: absolute;
-    top: -4px;
-    left: calc(100% + 4px);
-    display: none;
-    min-width: 190px;
-    padding: 4px;
+/* ===== Context menus — one shared look (.ctx-*) =====
+   Every menu SFC keeps its own root/item classes (e2e locators, theme overrides hook on them) and
+   adds these shared ones. Layout: identity header (MenuHeader.vue) → sections with a small
+   uppercase label → danger zone → copy row. Icons sit in a 22px circle tinted with the row's tone;
+   the label stays neutral until hover/focus. Rows are 8px-rounded, not pills (product decision). */
+.ctx-menu {
+    position: fixed;
+    z-index: 50;
+    min-width: 240px;
+    max-width: 340px;
+    padding: 5px;
     background: var(--surface-2);
     border: 1px solid var(--line-soft);
     border-radius: var(--radius-card);
     box-shadow: 0 18px 50px var(--shadow);
 }
 
-/* Invisible bridge over the menu's right padding: the pointer is outside the
-   wrap while crossing it, which would drop :hover and hide the submenu. */
-.commit-menu-sub::before {
+.file-context-menu {
+    z-index: var(--z-popover);
+}
+
+.ctx-head {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 6px 7px 9px;
+    margin-bottom: 4px;
+    border-bottom: 1px solid var(--line-soft);
+}
+
+.ctx-head-chip {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    color: var(--tone, var(--teal));
+    background: color-mix(in srgb, var(--tone, var(--teal)) 16%, transparent);
+    border-radius: 50%;
+}
+
+.ctx-head-text {
+    flex: 1;
+    min-width: 0;
+}
+
+.ctx-head-title,
+.ctx-head-sub {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ctx-head-title {
+    color: var(--text);
+    font-size: var(--font-md);
+    font-weight: 600;
+}
+
+.ctx-head-title.mono {
+    font-family: var(--font-mono);
+    font-size: var(--font-base);
+}
+
+.ctx-head-sub {
+    margin-top: 1px;
+    color: var(--text-muted);
+    font-size: var(--font-sm);
+}
+
+.ctx-label {
+    padding: 7px 10px 3px;
+    color: var(--text-muted);
+    font-size: var(--font-xs);
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.ctx-sep {
+    height: 1px;
+    margin: 4px 8px;
+    background: var(--line-soft);
+}
+
+.ctx-danger {
+    margin-top: 4px;
+    padding-top: 4px;
+    border-top: 1px solid color-mix(in srgb, var(--red) 25%, var(--line-soft));
+}
+
+/* Tones: the icon circle carries the tone at rest, hover paints the label too. */
+:is(.ctx-item, .ctx-head).green {
+    --tone: var(--green);
+}
+:is(.ctx-item, .ctx-head).orange {
+    --tone: var(--orange);
+}
+:is(.ctx-item, .ctx-head).blue {
+    --tone: var(--blue);
+}
+:is(.ctx-item, .ctx-head).pink {
+    --tone: var(--pink);
+}
+:is(.ctx-item, .ctx-head).purple {
+    --tone: var(--purple);
+}
+:is(.ctx-item, .ctx-head).accent {
+    --tone: var(--teal);
+}
+:is(.ctx-item, .ctx-head).danger {
+    --tone: var(--red);
+}
+
+.ctx-item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    min-height: 30px;
+    padding: 0 10px 0 5px;
+    color: var(--text-secondary);
+    background: transparent;
+    border: 0;
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    font-size: var(--font-base);
+    text-align: left;
+}
+
+.ctx-item.has-desc {
+    padding-top: 4px;
+    padding-bottom: 4px;
+}
+
+.ctx-ic {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    padding: 4px;
+    color: color-mix(in srgb, var(--tone, var(--text-muted)) 80%, var(--text-muted));
+    background: color-mix(in srgb, var(--tone, var(--text-muted)) 14%, transparent);
+    border-radius: 50%;
+}
+
+/* Full-colour brand marks (editors, terminal) keep their own colours and fill a little more. */
+.ctx-ic.brand {
+    padding: 3px;
+}
+
+.ctx-text {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ctx-desc {
+    display: block;
+    overflow: hidden;
+    color: var(--text-muted);
+    font-size: var(--font-sm);
+    text-overflow: ellipsis;
+}
+
+.ctx-hint {
+    flex: none;
+    color: var(--text-muted);
+    font-size: var(--font-sm);
+}
+
+.ctx-hint.mono {
+    font-family: var(--font-mono);
+}
+
+.ctx-chev {
+    flex: none;
+    color: var(--text-muted);
+}
+
+.ctx-item:hover,
+.ctx-item:focus-visible,
+.ctx-wrap:hover > .ctx-item,
+.ctx-wrap.keyboard-open > .ctx-item {
+    color: var(--tone, var(--text));
+    background: color-mix(in srgb, var(--tone, var(--text-muted)) 12%, transparent);
+    outline: none;
+}
+
+.ctx-item:hover > .ctx-ic,
+.ctx-item:focus-visible > .ctx-ic,
+.ctx-wrap:hover > .ctx-item > .ctx-ic,
+.ctx-wrap.keyboard-open > .ctx-item > .ctx-ic {
+    color: var(--tone, var(--text));
+    background: color-mix(in srgb, var(--tone, var(--text-muted)) 24%, transparent);
+}
+
+/* Disabled rows stay last so a locked row never takes its tone. */
+.ctx-item:disabled,
+.ctx-item:disabled:hover {
+    color: var(--text-muted);
+    background: transparent;
+    cursor: default;
+    opacity: 0.55;
+}
+
+.ctx-item:disabled > .ctx-ic {
+    color: var(--text-muted);
+    background: color-mix(in srgb, var(--text-muted) 14%, transparent);
+}
+
+.ctx-wrap {
+    position: relative;
+}
+
+.ctx-sub {
+    position: absolute;
+    top: -5px;
+    left: calc(100% + 6px);
+    z-index: var(--z-popover-sub);
+    display: none;
+    min-width: 236px;
+    padding: 5px;
+    background: var(--surface-2);
+    border: 1px solid var(--line-soft);
+    border-radius: var(--radius-card);
+    box-shadow: 0 18px 50px var(--shadow);
+}
+
+/* Invisible bridge over the menu's right padding + the gap: the pointer is outside the wrap while
+   crossing it, which would drop :hover and hide the submenu. */
+.ctx-sub::before {
     content: '';
     position: absolute;
     top: 0;
     right: 100%;
     bottom: 0;
-    width: 8px;
+    width: 12px;
 }
 
-.commit-menu-wrap:hover .commit-menu-sub,
-.commit-menu-wrap.keyboard-open .commit-menu-sub {
+.ctx-wrap:hover > .ctx-sub,
+.ctx-wrap.keyboard-open > .ctx-sub {
     display: block;
 }
 
-.commit-menu-wrap:hover > .commit-menu-item,
-.commit-menu-wrap.keyboard-open > .commit-menu-item {
-    color: var(--text);
-    background: var(--surface-hover);
+.ctx-menu.submenu-left .ctx-sub {
+    right: calc(100% + 6px);
+    left: auto;
 }
 
-.local-branch-menu {
-    position: fixed;
-    z-index: 50;
-    min-width: 200px;
-    padding: 4px;
-    background: var(--surface-2);
-    border: 1px solid var(--line-soft);
-    border-radius: var(--radius-card);
-    box-shadow: 0 18px 50px var(--shadow);
+.ctx-menu.submenu-left .ctx-sub::before {
+    right: auto;
+    left: 100%;
 }
 
-.local-branch-menu-item {
+.ctx-note {
+    display: block;
+    padding: 6px 10px 3px;
+    color: var(--text-muted);
+    font-size: var(--font-sm);
+    line-height: 1.35;
+}
+
+/* One row of round icon buttons (file menu → Open in). */
+.ctx-strip {
     display: flex;
-    width: 100%;
     align-items: center;
-    padding: 7px 11px;
+    gap: 4px;
+    padding: 4px 6px 4px 10px;
+}
+
+.ctx-strip-label {
+    flex: 1;
     color: var(--text-secondary);
-    background: transparent;
-    border: 0;
-    border-radius: var(--radius-pill);
+    font-size: var(--font-base);
+}
+
+.ctx-strip-btn {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--control-h-md);
+    height: var(--control-h-md);
+    padding: 0;
+    background: var(--surface-1);
+    border: 1px solid var(--line-soft);
+    border-radius: 50%;
     cursor: pointer;
-    font-size: 12px;
-    text-align: left;
 }
 
-.local-branch-menu-item:hover,
-.local-branch-menu-item:focus-visible {
-    color: var(--text);
+.ctx-strip-btn:hover,
+.ctx-strip-btn:focus-visible {
     background: var(--surface-hover);
-}
-
-.local-branch-menu-item:disabled {
-    color: var(--text-muted);
-    cursor: not-allowed;
-}
-
-.local-branch-menu-item:disabled:hover {
-    color: var(--text-muted);
-    background: transparent;
-}
-
-.local-branch-menu-item.danger:hover,
-.local-branch-menu-item.danger:focus-visible {
-    color: var(--red);
-    background: color-mix(in srgb, var(--red) 12%, transparent);
-}
-
-.local-branch-menu-item.danger:disabled {
-    color: var(--text-muted);
-    background: transparent;
-}
-
-.local-branch-menu-item.orange:hover,
-.local-branch-menu-item.orange:focus-visible {
-    color: var(--orange);
-    background: color-mix(in srgb, var(--orange) 12%, transparent);
-}
-
-.local-branch-menu-item.orange:disabled {
-    color: var(--text-muted);
-    background: transparent;
-}
-
-.local-branch-menu-item.green:hover,
-.local-branch-menu-item.green:focus-visible {
-    color: var(--green);
-    background: color-mix(in srgb, var(--green) 12%, transparent);
-}
-
-.local-branch-menu-item.green:disabled {
-    color: var(--text-muted);
-    background: transparent;
-}
-
-.local-branch-menu-item.blue:hover,
-.local-branch-menu-item.blue:focus-visible {
-    color: var(--blue);
-    background: color-mix(in srgb, var(--blue) 12%, transparent);
-}
-
-.local-branch-menu-item.blue:disabled {
-    color: var(--text-muted);
-    background: transparent;
-}
-
-.local-branch-menu-item.accent:hover,
-.local-branch-menu-item.accent:focus-visible {
-    color: var(--teal);
-    background: color-mix(in srgb, var(--teal) 12%, transparent);
-}
-
-.local-branch-menu-item.accent:disabled {
-    color: var(--text-muted);
-    background: transparent;
-}
-
-.local-branch-menu-ic {
-    flex: 0 0 auto;
-    margin-right: 7px;
-}
-
-.local-branch-menu-separator {
-    height: 1px;
-    margin: 4px 6px;
-    background: var(--line-soft);
+    border-color: var(--line);
+    outline: none;
 }
 
 .tag-row .tag-remote-ic {
@@ -5704,10 +5568,6 @@ body {
     align-items: center;
 }
 
-.context-menu-item .menu-ic {
-    flex: 0 0 auto;
-    margin-right: 7px;
-}
 
 .context-menu-item .menu-ic-terminal {
     color: #2ea043;

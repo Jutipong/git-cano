@@ -9,6 +9,7 @@
     import ILucideCopy from '~icons/lucide/copy'
     import ILucideEye from '~icons/lucide/eye'
     import ILucideGitCompareArrows from '~icons/lucide/git-compare-arrows'
+    import ILucideGlobe from '~icons/lucide/globe'
     import ILucideHeading from '~icons/lucide/heading'
     import ILucideHistory from '~icons/lucide/history'
     import ILucideMaximize from '~icons/lucide/maximize'
@@ -49,7 +50,7 @@
         type LineRenderContext,
     } from '../utils/highlight'
     import { editorTargetOptions, fetchOpenInTargets, peekOpenInTargets } from '../utils/openIn'
-    import { isPreviewablePath } from '../utils/preview'
+    import { isBrowserPreviewPath, isPreviewablePath } from '../utils/preview'
     import { eventToCombos } from '../utils/shortcuts'
     import { buildPrefix, indexAtOffset } from '../utils/virtual'
     import { wrappedRows } from '../utils/wrapRows'
@@ -109,6 +110,12 @@
         const repoPath = repoStore.repo?.path
         if (!repoPath || !props.file) return
         window.api.openFileInEditor(target, repoPath, props.file.path).catch(error => notify(errorMessage(error), 'error'))
+    }
+
+    function openInBrowser() {
+        const repoPath = repoStore.repo?.path
+        if (!repoPath || !props.file) return
+        window.api.openFileInBrowser(repoPath, props.file.path).catch(error => notify(errorMessage(error), 'error'))
     }
 
     localStorage.removeItem('ogit-diff-mode')
@@ -538,6 +545,9 @@
         const body = lines.value.filter(line => line.type !== 'hunk' && line.type !== 'meta')
         return !(body.length > 0 && body.every(line => line.type === 'del'))
     })
+
+    /** HTML is not rendered in the preview modal — the browser opens the worktree copy, so it follows the editor entries' gate. */
+    const browserPreviewable = computed(() => !!props.file && isBrowserPreviewPath(props.file.path) && canOpenInEditor.value)
 
     /**
      * Snapshot fallback (ALL FILES on an unchanged file, in workdir/commit/stash): the main process rendered the full blob as context lines
@@ -1578,6 +1588,16 @@
                         width="13"
                         height="13" />
                     Preview
+                </button>
+                <button
+                    v-if="browserPreviewable"
+                    class="btn small diff-browser-btn"
+                    :title="`Open in browser${openEditorHint}`"
+                    @click="openInBrowser">
+                    <i-lucide-globe
+                        width="13"
+                        height="13" />
+                    Browser
                 </button>
                 <div class="segmented diff-header-actions">
                     <button

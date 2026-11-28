@@ -6,9 +6,11 @@
     import ChevronRight from '~icons/lucide/chevron-right'
     import Copy from '~icons/lucide/copy'
     import Eye from '~icons/lucide/eye'
+    import EyeOff from '~icons/lucide/eye-off'
     import File from '~icons/lucide/file'
     import Files from '~icons/lucide/files'
     import Folder from '~icons/lucide/folder'
+    import Globe from '~icons/lucide/globe'
     import History from '~icons/lucide/history'
     import ScanSearch from '~icons/lucide/scan-search'
     import NotepadPlusPlus from '~icons/selfhst/notepad-plus-plus'
@@ -17,7 +19,8 @@
 
     import { useMenuKeyboard } from '../utils/menuKeyboard'
     import { editorTargetOptions, fetchOpenInTargets, peekOpenInTargets } from '../utils/openIn'
-    import { isPreviewablePath } from '../utils/preview'
+    import { isBrowserPreviewPath, isPreviewablePath } from '../utils/preview'
+    import MenuHeader from './MenuHeader.vue'
 
     import type { ToastKind } from '../stores/uiTransient'
     import type { EditorTarget, OpenInTargets } from '@shared/types'
@@ -49,7 +52,8 @@
     }>()
     const notify = inject<(m: string, t?: ToastKind) => void>('notify', () => {})
     const root = ref<HTMLElement | null>(null)
-    const submenuLeft = computed(() => (props.menu?.x ?? 0) > window.innerWidth - 430)
+    // Menu (≤340px) + gap + submenu (236px) must fit to the right, else the submenu flips left.
+    const submenuLeft = computed(() => (props.menu?.x ?? 0) > window.innerWidth - 600)
     const submenuOpen = ref(false)
 
     function close() {
@@ -120,6 +124,8 @@
     const editorTargets = ref<OpenInTargets | null>(null)
     const editorOptions = computed(() => editorTargetOptions(editorTargets.value))
     const canOpenInEditor = computed(() => !!props.menu?.repoPath && !props.menu.directory && !props.menu.missingFromWorktree)
+    /** HTML opens in the OS browser, so it needs the same "file exists in the worktree" gate as the editor entries. */
+    const canOpenInBrowser = computed(() => canOpenInEditor.value && isBrowserPreviewPath(props.menu?.path ?? ''))
 
     watch(
         () => props.menu,
@@ -146,13 +152,21 @@
     onMounted(() => document.addEventListener('mousedown', onDocMouseDown))
     onBeforeUnmount(() => document.removeEventListener('mousedown', onDocMouseDown))
 
+    /** Header subtitle: the folder the entry lives in. */
+    const parentFolder = computed(() => {
+        const path = props.menu?.path ?? ''
+        const slash = path.lastIndexOf('/')
+        return slash > 0 ? path.slice(0, slash) : 'Repository root'
+    })
+
     function menuStyle() {
         const menu = props.menu
         if (!menu) return {}
-        const itemCount = 4 + (canOpenInEditor.value ? editorOptions.value.length : 0) + (menu.workdir && !menu.deleted ? 2 : 0)
-        const estimatedHeight = 16 + itemCount * 29
+        // Header + section labels ≈ 110px, rows 30px, the Open in strip ≈ 44px.
+        const rows = 3 + (isPreviewable.value ? 1 : 0) + (canOpenInBrowser.value ? 1 : 0) + (menu.workdir && !menu.deleted ? 1 : 0)
+        const estimatedHeight = 110 + rows * 30 + (canOpenInEditor.value ? 44 : 0)
         return {
-            left: `${Math.max(8, Math.min(menu.x, window.innerWidth - 250))}px`,
+            left: `${Math.max(8, Math.min(menu.x, window.innerWidth - 350))}px`,
             top: `${Math.max(8, Math.min(menu.y, window.innerHeight - estimatedHeight))}px`,
         }
     }
@@ -174,6 +188,13 @@
         if (!menu?.repoPath) return
         emit('close')
         window.api.openFileInEditor(target, menu.repoPath, menu.path).catch(error => notify(errorMessage(error), 'error'))
+    }
+
+    function openInBrowser() {
+        const menu = props.menu
+        if (!menu?.repoPath) return
+        emit('close')
+        window.api.openFileInBrowser(menu.repoPath, menu.path).catch(error => notify(errorMessage(error), 'error'))
     }
 
     async function addIgnoreRule(rule: string) {
@@ -205,23 +226,37 @@
     <div
         v-if="menu"
         ref="root"
-        class="file-context-menu"
+        class="file-context-menu ctx-menu"
         role="menu"
         :class="{ 'submenu-left': submenuLeft }"
         :style="menuStyle()">
+        <MenuHeader
+            :tone="menu.directory ? 'blue' : undefined"
+            :title="fileName"
+            :subtitle="parentFolder">
+            <Folder
+                v-if="menu.directory"
+                width="15"
+                height="15" />
+            <File
+                v-else
+                width="15"
+                height="15" />
+        </MenuHeader>
+        <div class="ctx-label">Inspect</div>
         <button
-            class="file-context-menu-item"
+            class="file-context-menu-item ctx-item blue"
             :disabled="menu.directory || menu.untracked"
             :title="menu.untracked ? 'Untracked files have no git history yet' : menu.directory ? 'Choose a file to view history' : ''"
             @click="act('history')">
             <History
-                class="file-context-menu-icon"
-                width="13"
-                height="13" />
-            View history
+                class="ctx-ic"
+                width="14"
+                height="14" />
+            <span class="ctx-text">View history</span>
         </button>
         <button
-            class="file-context-menu-item"
+            class="file-context-menu-item ctx-item blue"
             :disabled="menu.directory || menu.untracked || menu.deleted"
             :title="
                 menu.deleted
@@ -234,111 +269,131 @@
             "
             @click="act('blame')">
             <ScanSearch
-                class="file-context-menu-icon"
-                width="13"
-                height="13" />
-            Blame
+                class="ctx-ic"
+                width="14"
+                height="14" />
+            <span class="ctx-text">Blame</span>
         </button>
         <button
             v-if="isPreviewable"
-            class="file-context-menu-item"
+            class="file-context-menu-item ctx-item blue"
             :disabled="menu.directory || menu.deleted"
             :title="menu.deleted ? 'Deleted files cannot be previewed (no longer in working tree)' : ''"
             @click="act('preview')">
             <Eye
-                class="file-context-menu-icon"
-                width="13"
-                height="13" />
-            Preview
+                class="ctx-ic"
+                width="14"
+                height="14" />
+            <span class="ctx-text">Preview</span>
+        </button>
+        <button
+            v-if="canOpenInBrowser"
+            class="file-context-menu-item ctx-item blue"
+            :title="menu.workdir ? '' : 'Open current working-tree file in the browser'"
+            @click="openInBrowser()">
+            <Globe
+                class="ctx-ic"
+                width="14"
+                height="14" />
+            <span class="ctx-text">Open in browser</span>
         </button>
         <template v-if="canOpenInEditor">
-            <button
-                v-for="option in editorOptions"
-                :key="option.target"
-                class="file-context-menu-item"
-                :data-editor="option.target"
-                :title="menu.workdir ? '' : `Open current working-tree file in ${option.label}`"
-                @click="openInEditor(option.target)">
-                <component
-                    :is="EDITOR_ICONS[option.target]"
-                    class="file-context-menu-icon"
-                    width="13"
-                    height="13" />
-                Open in {{ option.label }}
-            </button>
+            <div class="ctx-sep" />
+            <div class="ctx-strip">
+                <span class="ctx-strip-label">Open in</span>
+                <button
+                    v-for="option in editorOptions"
+                    :key="option.target"
+                    class="file-context-menu-item ctx-strip-btn"
+                    :data-editor="option.target"
+                    :aria-label="`Open in ${option.label}`"
+                    :title="menu.workdir ? `Open in ${option.label}` : `Open current working-tree file in ${option.label}`"
+                    @click="openInEditor(option.target)">
+                    <component
+                        :is="EDITOR_ICONS[option.target]"
+                        width="16"
+                        height="16" />
+                </button>
+            </div>
         </template>
+        <div class="ctx-sep" />
         <div
             v-if="menu.workdir && !menu.deleted"
-            class="file-context-menu-separator" />
-        <div
-            v-if="menu.workdir && !menu.deleted"
-            class="file-context-menu-wrap"
+            class="file-context-menu-wrap ctx-wrap"
             :class="{ 'keyboard-open': submenuOpen }">
             <button
-                class="file-context-menu-item has-sub"
+                class="file-context-menu-item ctx-item has-sub"
                 type="button"
                 aria-haspopup="menu"
                 :aria-expanded="submenuOpen">
-                <Folder
-                    class="file-context-menu-icon"
+                <EyeOff
+                    class="ctx-ic"
+                    width="14"
+                    height="14" />
+                <span class="ctx-text">Add to .gitignore</span>
+                <ChevronRight
+                    class="ctx-chev"
                     width="13"
                     height="13" />
-                Ignore
-                <ChevronRight
-                    class="file-context-menu-chevron"
-                    width="12"
-                    height="12" />
             </button>
             <div
-                class="file-context-menu-sub"
+                class="file-context-menu-sub ctx-sub"
                 role="menu"
                 aria-label="Ignore options">
                 <button
                     v-if="!menu.directory"
-                    class="file-context-menu-item"
+                    class="file-context-menu-item ctx-item has-desc"
                     @click="addIgnoreRule(menu.path)">
                     <File
-                        class="file-context-menu-icon"
-                        width="13"
-                        height="13" />
-                    Ignore {{ fileName }}
+                        class="ctx-ic"
+                        width="14"
+                        height="14" />
+                    <span class="ctx-text">
+                        {{ fileName }}
+                        <span class="ctx-desc">This file only</span>
+                    </span>
                 </button>
                 <button
                     v-if="!menu.directory && fileExtension"
-                    class="file-context-menu-item"
+                    class="file-context-menu-item ctx-item has-desc"
                     @click="addIgnoreRule(`*${fileExtension}`)">
                     <Files
-                        class="file-context-menu-icon"
-                        width="13"
-                        height="13" />
-                    Ignore All {{ fileExtension }} Files...
+                        class="ctx-ic"
+                        width="14"
+                        height="14" />
+                    <span class="ctx-text">
+                        *{{ fileExtension }}
+                        <span class="ctx-desc">Every {{ fileExtension }} file in the repo</span>
+                    </span>
                 </button>
                 <button
                     v-if="menu.directory"
-                    class="file-context-menu-item"
+                    class="file-context-menu-item ctx-item has-desc"
                     @click="addIgnoreRule(`${menu.path}/`)">
                     <Folder
-                        class="file-context-menu-icon"
-                        width="13"
-                        height="13" />
-                    Ignore All Files in '{{ menu.path }}'...
+                        class="ctx-ic"
+                        width="14"
+                        height="14" />
+                    <span class="ctx-text">
+                        {{ menu.path }}/
+                        <span class="ctx-desc">Everything in this folder</span>
+                    </span>
                 </button>
                 <span
                     v-if="!menu.directory"
-                    class="file-context-menu-note">
+                    class="ctx-note">
                     Tracked files are not untracked automatically.
                 </span>
             </div>
         </div>
-        <div class="file-context-menu-separator" />
         <button
-            class="file-context-menu-item"
+            class="file-context-menu-item ctx-item"
             @click="copyName()">
             <Copy
-                class="file-context-menu-icon"
-                width="13"
-                height="13" />
-            {{ menu.directory ? 'Copy folder name' : 'Copy file name' }}
+                class="ctx-ic"
+                width="14"
+                height="14" />
+            <span class="ctx-text">{{ menu.directory ? 'Copy folder name' : 'Copy file name' }}</span>
         </button>
     </div>
 </template>

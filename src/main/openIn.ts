@@ -320,3 +320,21 @@ export function openFileInEditor(target: EditorTarget, repoPath: string, file: s
             return Promise.reject(new Error(`Unsupported editor: ${String(target)}`))
     }
 }
+
+/**
+ * Opens one repository file with the OS default app. HTML previews use this instead of the in-app modal: the browser renders the page's own
+ * CSS and scripts and resolves its relative assets, which an isolated in-app view cannot do faithfully.
+ */
+export function openFileInBrowser(repoPath: string, file: string): Promise<void> {
+    const filePath = path.resolve(repoPath, file)
+    let stat: fs.Stats
+    try {
+        stat = fs.statSync(filePath)
+    } catch {
+        return Promise.reject(new Error(`File not found: ${file}`))
+    }
+    if (!stat.isFile()) return Promise.reject(new Error(`Not a file: ${file}`))
+    return shell.openPath(filePath).then(errorMessage => {
+        if (errorMessage) throw new Error(errorMessage)
+    })
+}

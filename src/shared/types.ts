@@ -152,6 +152,22 @@ export interface MenuItem {
     accent?: boolean
     icon?: string
     separatorBefore?: boolean
+    /** Row tone (tinted icon circle, label colour on hover) for items that are neither danger nor accent. */
+    tone?: 'green' | 'blue' | 'orange' | 'pink'
+    /** Short muted text at the right edge; decorative, so screen readers skip it. */
+    hint?: string
+    /** Second line under the label (what the action does). */
+    description?: string
+    /** Small uppercase section label rendered above this item (replaces the separator). */
+    section?: string
+}
+
+/** Identity row at the top of a generic context menu. */
+export interface MenuHeaderInfo {
+    title: string
+    subtitle?: string
+    icon: string
+    tone?: 'green' | 'blue' | 'orange' | 'pink' | 'purple' | 'accent' | 'danger'
 }
 
 export interface OpenInTargets {

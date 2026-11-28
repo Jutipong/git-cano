@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { stripMarkdown } from '../../src/renderer/src/utils/changelog'
 import { editorTargetOptions } from '../../src/renderer/src/utils/openIn'
-import { isPreviewablePath } from '../../src/renderer/src/utils/preview'
+import { isBrowserPreviewPath, isPreviewablePath } from '../../src/renderer/src/utils/preview'
 import { isFreeZenId, toGoModel } from '../../src/shared/models'
 
 describe('isPreviewablePath', () => {
@@ -16,6 +16,19 @@ describe('isPreviewablePath', () => {
     it('rejects other files', () => {
         expect(isPreviewablePath('app.ts')).toBe(false)
         expect(isPreviewablePath('notes.txt')).toBe(false)
+    })
+})
+
+describe('isBrowserPreviewPath', () => {
+    it('accepts html and htm variants', () => {
+        expect(isBrowserPreviewPath('index.html')).toBe(true)
+        expect(isBrowserPreviewPath('docs/page.HTM')).toBe(true)
+    })
+
+    it('rejects the in-app preview formats and other files', () => {
+        expect(isBrowserPreviewPath('README.md')).toBe(false)
+        expect(isBrowserPreviewPath('data.json')).toBe(false)
+        expect(isBrowserPreviewPath('page.xhtml')).toBe(false)
     })
 })
 

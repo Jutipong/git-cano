@@ -80,6 +80,22 @@ test('a preview opened over a fullscreen diff stays on top', async () => {
     await expect(diff).not.toHaveClass(/fullscreen/)
 })
 
+test('html files open in the OS browser instead of the preview modal', async () => {
+    await page.locator('.file-row', { hasText: 'page.html' }).first().click({ button: 'right' })
+    await expect(page.locator('.file-context-menu')).toBeVisible()
+    await expect(page.locator('.file-context-menu-item', { hasText: 'Open in browser' })).toBeVisible()
+    await expect(page.locator('.file-context-menu-item', { hasText: 'Preview' })).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.file-context-menu')).toHaveCount(0)
+
+    // No click on the action itself — it would launch the real browser. The DiffView header must offer it too.
+    await page.locator('.file-row', { hasText: 'page.html' }).first().click()
+    await expect(page.locator('.diff-browser-btn')).toBeVisible()
+    await expect(page.locator('.diff-preview-btn')).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.diff-view')).toHaveCount(0)
+})
+
 test('file history modal opens from the file context menu', async () => {
     await page.locator('.file-row', { hasText: 'notes.md' }).first().click({ button: 'right' })
     await expect(page.locator('.file-context-menu')).toBeVisible()

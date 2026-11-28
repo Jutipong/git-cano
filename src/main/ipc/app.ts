@@ -5,7 +5,17 @@ import { app, ipcMain, shell } from 'electron'
 
 import { getStatusAccelerators, setStatusAccelerators } from '../git'
 import { log, summarize } from '../logger'
-import { getOpenInTargets, openFileInEditor, openFolder, openKiro, openRider, openTerminal, openVisualStudio, openVSCode } from '../openIn'
+import {
+    getOpenInTargets,
+    openFileInBrowser,
+    openFileInEditor,
+    openFolder,
+    openKiro,
+    openRider,
+    openTerminal,
+    openVisualStudio,
+    openVSCode,
+} from '../openIn'
 import { downloadUpdate, installUpdate, isAutoUpdateSupported, openReleasePage } from '../updater'
 
 import { handle } from './core'
@@ -111,6 +121,7 @@ export function registerAppIpc(): void {
     handle('app:openInFolder', (dir: string) => openFolder(dir as string))
     handle('app:openInVSCode', (dir: string) => openVSCode(dir as string))
     handle('app:openFileInEditor', (target: EditorTarget, repoPath: string, file: string) => openFileInEditor(target, repoPath, file))
+    handle('app:openFileInBrowser', (repoPath: string, file: string) => openFileInBrowser(repoPath as string, file as string))
     handle('app:getOpenInTargets', (dir: string) => getOpenInTargets(dir as string))
     handle('app:openInKiro', (dir: string) => openKiro(dir as string))
     handle('app:openInRider', (dir: string) => openRider(dir as string))

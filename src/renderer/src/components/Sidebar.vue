@@ -348,25 +348,27 @@
         const soloed = repoStore.soloBranch === branch.name
         const items: MenuItem[] = [
             {
+                label: `Checkout ${localNameForRemote(branch.name)}`,
+                icon: 'git-branch',
+                tone: 'green',
+                action: () => void checkoutRemote(branch.name),
+            },
+            {
                 label: soloed ? 'Unsolo' : 'Solo',
                 accent: true,
                 icon: 'crosshair',
+                hint: 'view only',
                 action: () => toggleSolo(branch.name),
-            },
-            {
-                label: `Checkout ${localNameForRemote(branch.name)}`,
-                icon: 'git-branch',
-                separatorBefore: true,
-                action: () => void checkoutRemote(branch.name),
             },
         ]
         // MenuItem has no disabled state — omit delete while soloing (deleteRemoteBranch guards it too)
         if (!repoStore.soloBranch) {
             items.push({
                 label: `Delete ${stripRemote(branch.name)}`,
+                description: 'Removes the branch from the remote',
                 icon: 'trash',
                 danger: true,
-                separatorBefore: true,
+                section: 'Danger',
                 action: () => void deleteRemoteBranch(branch.name),
             })
         }
@@ -589,7 +591,12 @@
         }
     }
     function openRemoteBranchContextMenu(branch: { name: string; current: boolean }, event: MouseEvent) {
-        menu.value = { x: event.clientX, y: event.clientY, items: buildRemoteBranchMenu(branch) }
+        menu.value = {
+            x: event.clientX,
+            y: event.clientY,
+            header: { title: branch.name, subtitle: 'Remote branch', icon: 'globe', tone: 'blue' },
+            items: buildRemoteBranchMenu(branch),
+        }
     }
     /** Split a drag payload (`kind:value`) on the first colon — branch names may contain slashes but never colons. */
     function parseDropPayload(payload: string): [string, string] | null {
