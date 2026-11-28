@@ -2071,27 +2071,13 @@ body {
     border-color: var(--line);
 }
 
-.clone-modal {
-    width: min(440px, 92vw);
-}
-
-.clone-modal-body {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
-
-.clone-dest-label {
-    color: var(--text-muted);
-    font-size: 11px;
-}
-
+/* root-folder picker: a button dressed as the prompt's pill field */
 .clone-dest-field {
     display: flex;
     align-items: center;
     gap: 7px;
     width: 100%;
-    min-height: var(--control-h-lg);
+    min-height: var(--control-h-md);
     padding: 0 12px;
     overflow: hidden;
     color: var(--text-muted);
@@ -2129,34 +2115,21 @@ body {
     white-space: nowrap;
 }
 
-.clone-dest-hint {
-    color: var(--text-muted);
-    font-size: 11px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
 .clone-folder-row {
     display: flex;
-    gap: 8px;
+    gap: var(--space-3);
     align-items: center;
 }
 
-.clone-folder-row input {
+.clone-folder-row input.prompt-input {
     flex: 1;
     min-width: 0;
-    padding: 6px 12px;
-    color: var(--text);
-    font-size: 12px;
-    background: var(--surface-2);
-    border: 1px solid var(--line-soft);
-    border-radius: var(--radius-pill);
-    outline: none;
 }
 
-.clone-folder-row input:focus {
-    border-color: color-mix(in srgb, var(--teal) 45%, transparent);
+.clone-reset-btn {
+    flex: none;
+    width: var(--control-h-md);
+    padding: 0;
 }
 
 .app-body {
@@ -4279,7 +4252,6 @@ body {
 
 .commit-box textarea,
 .new-branch input,
-.tag-modal-body > input:not([type='checkbox']),
 .clone-box input,
 .tools-body input,
 .tools-body select,
@@ -4431,11 +4403,6 @@ body {
 .prompt-local-changes .prompt-local-label {
     margin-top: 0;
     margin-bottom: 3px;
-}
-
-.prompt-local-changes.disabled {
-    opacity: 0.45;
-    pointer-events: none;
 }
 
 .prompt-local-label {
@@ -4671,6 +4638,107 @@ body {
 
 .commit-menu-wrap {
     position: relative;
+}
+
+/* create-branch / create-tag body: stacked groups spaced by gap, live name hint under the field */
+.confirm-dialog-body.prompt-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+}
+
+.prompt-body .prompt-option {
+    margin-top: 0;
+}
+
+.prompt-field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+.confirm-dialog-body .prompt-field input.prompt-input {
+    margin-top: 0;
+}
+
+.confirm-dialog-body input.prompt-input.invalid {
+    border-color: var(--red);
+}
+
+.prompt-hint {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 15px;
+    padding-left: var(--space-5);
+    color: var(--text-muted);
+    font-size: var(--font-sm);
+}
+
+.prompt-hint svg {
+    flex: none;
+}
+
+.prompt-hint.ok {
+    color: var(--green);
+}
+
+/* long hint text (e.g. the clone target path) truncates instead of widening the dialog */
+.prompt-hint-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.prompt-field-label {
+    color: var(--text-muted);
+    font-size: var(--font-sm);
+}
+
+.prompt-hint.error {
+    color: var(--red);
+}
+
+.prompt-choice {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+.prompt-choice.disabled {
+    opacity: 0.45;
+}
+
+.prompt-choice-label {
+    color: var(--text-muted);
+    font-size: var(--font-sm);
+}
+
+/* full-width three-way pill: the middle option carries the longest label */
+.segmented.prompt-segmented {
+    display: grid;
+    grid-template-columns: 1fr 1.45fr 1fr;
+}
+
+.prompt-segmented .segmented-btn.labeled {
+    justify-content: center;
+    width: auto;
+    font-size: var(--font-base);
+    white-space: nowrap;
+}
+
+.prompt-segmented .segmented-btn.active {
+    font-weight: 600;
+}
+
+.prompt-segmented .segmented-btn.danger.active {
+    color: var(--red);
+    background: color-mix(in srgb, var(--red) 14%, transparent);
+}
+
+.prompt-segmented .segmented-btn:disabled {
+    cursor: default;
 }
 
 .commit-menu-chev {
@@ -4954,19 +5022,6 @@ body {
         font-size: var(--font-xs);
         padding: 0 6px;
     }
-}
-
-.tag-modal-body {
-    padding: 10px 14px;
-}
-
-/* same pill input language as the branch prompt */
-.tag-modal-body > input:not([type='checkbox']) {
-    height: var(--control-h-lg);
-    padding: 0 12px;
-    border-color: var(--line-soft);
-    border-radius: var(--radius-pill);
-    font-size: 12px;
 }
 
 .squash-modal {
@@ -5398,9 +5453,34 @@ body {
     font-size: 13px;
 }
 
-/* optional header context chip (branch dialog) — same language as the tag modal */
-.confirm-dialog-header .prompt-chip {
-    flex: 0 1 auto;
+/* create-branch / create-tag header: title row (+ ✕) over a "From" context row */
+.confirm-dialog-header.prompt-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-2);
+    padding: 10px 12px 10px 15px;
+}
+
+.prompt-title-row {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+}
+
+.prompt-title-row > svg:first-child {
+    flex: none;
+    color: var(--blue);
+}
+
+.prompt-title-row .commit-close-btn {
+    margin-left: 0;
+}
+
+.prompt-from {
+    display: flex;
+    align-items: center;
+    gap: 7px;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -5631,11 +5711,40 @@ body {
     list-style: none;
 }
 
+    /* lines the row up under the title text, past the 17px icon + 9px gap */
+    padding-left: 26px;
+    color: var(--text-muted);
+    font-size: var(--font-sm);
+}
+
+.prompt-from-label {
+    flex: none;
+}
+
+.prompt-from-dot {
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--blue);
+}
+
+.prompt-from .rebase-base {
+    flex: none;
+    max-width: 45%;
 .merge-conflict-list li {
     display: flex;
     align-items: center;
     gap: var(--space-3);
     min-height: 26px;
+.prompt-from-detail {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text-secondary);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
     padding: 0 var(--space-3);
     color: var(--text);
     font-size: var(--font-base);

@@ -8,6 +8,8 @@ export interface PromptOptions {
     message?: string
     /** Short context chip shown in the header (e.g. short hash or branch name), styled like the tag modal's chip. */
     chip?: string
+    /** Optional text after the chip in the From row (e.g. the commit subject), truncated with an ellipsis. */
+    chipDetail?: string
     placeholder?: string
     defaultValue?: string
     confirmLabel?: string

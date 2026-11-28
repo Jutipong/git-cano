@@ -2,6 +2,8 @@
     import { cloneFolderError, extractRepoFolderName, isValidCloneFolderName, joinClonePath } from '@shared/clone'
     import { errorMessage } from '@shared/errors'
     import { computed, inject, onMounted, ref, useTemplateRef, watch } from 'vue'
+    import ILucideCheck from '~icons/lucide/check'
+    import ILucideCircleAlert from '~icons/lucide/circle-alert'
     import ILucideDownload from '~icons/lucide/download'
     import ILucideFolderPlus from '~icons/lucide/folder-plus'
     import ILucideRotateCcw from '~icons/lucide/rotate-ccw'
@@ -10,6 +12,7 @@
     import { useUiTransientStore, type ToastKind } from '../stores/uiTransient'
     import { useModalA11y } from '../utils/modalA11y'
     import CloseXIcon from './CloseXIcon.vue'
+    import ThinkSpinner from './ThinkSpinner.vue'
 
     const emit = defineEmits<{ (e: 'close'): void }>()
     const notify = inject<(m: string, t?: ToastKind) => void>('notify', () => {})
@@ -35,6 +38,8 @@
     })
 
     const folderProblem = computed(() => (folder.value ? cloneFolderError(folder.value) : 'Folder name is required'))
+    // "required" only once the user has started — an untouched dialog shows the neutral hint instead.
+    const showFolderProblem = computed(() => !!folderProblem.value && !!(folder.value || url.value.trim()))
     const fullPath = computed(() => {
         if (!parent.value.trim() || !folder.value.trim()) return ''
         return joinClonePath(parent.value, folder.value)
@@ -114,100 +119,176 @@
 </script>
 
 <template>
-    <div class="modal-overlay">
+    <div class="confirm-dialog-overlay">
         <div
             ref="dialog"
-            class="rebase-modal clone-modal"
+            class="confirm-dialog clone-confirm"
             role="dialog"
             aria-modal="true"
             aria-labelledby="clone-repo-title"
             tabindex="-1">
-            <div class="rebase-modal-header">
-                <strong id="clone-repo-title">Clone repository</strong>
-                <span class="spacer" />
-                <button
-                    class="icon-btn danger commit-close-btn"
-                    title="Close"
-                    aria-label="Close"
-                    @click="emit('close')">
-                    <CloseXIcon />
-                </button>
-            </div>
-            <div class="tag-modal-body clone-modal-body">
-                <input
-                    ref="urlInput"
-                    v-model="url"
-                    autofocus
-                    placeholder="Repository URL (https://github.com/user/repo.git)"
-                    spellcheck="false"
-                    @input="error = ''"
-                    @keydown.enter="submit()" />
-                <span class="clone-dest-label">Root folder</span>
-                <button
-                    type="button"
-                    class="clone-dest-field"
-                    :class="{ 'has-value': !!parent }"
-                    :disabled="pickingParent || loadingRoot"
-                    @click="pickParent()">
-                    <i-lucide-folder-plus
-                        width="14"
-                        height="14" />
-                    <span class="clone-dest-text">{{
-                        parent || (loadingRoot ? 'Loading last folder…' : pickingParent ? 'Choosing folder…' : 'Choose root folder')
-                    }}</span>
-                </button>
-                <span class="clone-dest-label">Folder name</span>
-                <div class="clone-folder-row">
-                    <input
-                        v-model="folder"
-                        placeholder="repo-folder"
-                        spellcheck="false"
-                        autocomplete="off"
-                        @input="onFolderInput()"
-                        @keydown.enter="submit()" />
+            <div class="confirm-dialog-header flow prompt-header">
+                <div class="prompt-title-row">
+                    <i-lucide-download
+                        width="17"
+                        height="17"
+                        aria-hidden="true" />
+                    <strong id="clone-repo-title">Clone repository</strong>
+                    <span class="spacer" />
+                    <!-- Esc already closes; keeping ✕ out of the Tab order leaves the URL field as the first stop -->
                     <button
-                        v-if="folderEdited"
-                        type="button"
-                        class="btn small"
-                        title="Reset to name from URL"
-                        @click="resetFolder()">
-                        <i-lucide-rotate-ccw
-                            width="13"
-                            height="13" />
-                    </button>
-                </div>
-                <div
-                    v-if="fullPath"
-                    class="clone-dest-hint">
-                    Will clone into {{ fullPath }}
-                </div>
-                <div
-                    v-if="folderProblem && (folder || url.trim())"
-                    class="tag-modal-error">
-                    {{ folderProblem }}
-                </div>
-                <div
-                    v-if="error"
-                    class="tag-modal-error">
-                    {{ error }}
-                </div>
-                <div class="stash-create-actions tag-modal-actions">
-                    <button
-                        class="btn small"
+                        class="icon-btn danger commit-close-btn"
+                        tabindex="-1"
+                        title="Close (Esc)"
+                        aria-label="Close"
                         :disabled="busy"
                         @click="emit('close')">
-                        Cancel
-                    </button>
-                    <button
-                        class="btn primary small"
-                        :disabled="!canSubmit"
-                        @click="submit()">
-                        <i-lucide-download
-                            width="13"
-                            height="13" />
-                        Clone
+                        <CloseXIcon />
                     </button>
                 </div>
+            </div>
+            <div class="confirm-dialog-body prompt-body">
+                <div class="prompt-field">
+                    <label
+                        for="clone-url"
+                        class="prompt-field-label"
+                        >Repository URL</label
+                    >
+                    <input
+                        id="clone-url"
+                        ref="urlInput"
+                        v-model="url"
+                        class="prompt-input"
+                        autofocus
+                        placeholder="https://github.com/user/repo.git"
+                        spellcheck="false"
+                        :disabled="busy"
+                        aria-describedby="clone-url-hint"
+                        @input="error = ''"
+                        @keydown.enter="submit()" />
+                    <span
+                        id="clone-url-hint"
+                        class="prompt-hint"
+                        >HTTPS or SSH address of the remote repository</span
+                    >
+                </div>
+                <div class="prompt-field">
+                    <span
+                        id="clone-root-label"
+                        class="prompt-field-label"
+                        >Root folder</span
+                    >
+                    <button
+                        type="button"
+                        class="clone-dest-field"
+                        :class="{ 'has-value': !!parent }"
+                        aria-labelledby="clone-root-label"
+                        :disabled="busy || pickingParent || loadingRoot"
+                        @click="pickParent()">
+                        <i-lucide-folder-plus
+                            width="14"
+                            height="14"
+                            aria-hidden="true" />
+                        <span class="clone-dest-text">{{
+                            parent || (loadingRoot ? 'Loading last folder…' : pickingParent ? 'Choosing folder…' : 'Choose root folder')
+                        }}</span>
+                    </button>
+                </div>
+                <div class="prompt-field">
+                    <label
+                        for="clone-folder"
+                        class="prompt-field-label"
+                        >Folder name</label
+                    >
+                    <div class="clone-folder-row">
+                        <input
+                            id="clone-folder"
+                            v-model="folder"
+                            class="prompt-input"
+                            :class="{ invalid: showFolderProblem }"
+                            placeholder="repo-folder"
+                            spellcheck="false"
+                            autocomplete="off"
+                            :disabled="busy"
+                            :aria-invalid="showFolderProblem"
+                            aria-describedby="clone-folder-hint"
+                            @input="onFolderInput()"
+                            @keydown.enter="submit()" />
+                        <button
+                            v-if="folderEdited"
+                            type="button"
+                            class="btn clone-reset-btn"
+                            title="Reset to name from URL"
+                            aria-label="Reset to name from URL"
+                            :disabled="busy"
+                            @click="resetFolder()">
+                            <i-lucide-rotate-ccw
+                                width="13"
+                                height="13"
+                                aria-hidden="true" />
+                        </button>
+                    </div>
+                    <span
+                        v-if="showFolderProblem"
+                        id="clone-folder-hint"
+                        class="prompt-hint error"
+                        role="alert">
+                        <i-lucide-circle-alert
+                            width="12"
+                            height="12"
+                            aria-hidden="true" />
+                        {{ folderProblem }}
+                    </span>
+                    <span
+                        v-else-if="fullPath"
+                        id="clone-folder-hint"
+                        class="prompt-hint ok"
+                        :title="fullPath">
+                        <i-lucide-check
+                            width="12"
+                            height="12"
+                            aria-hidden="true" />
+                        <span class="prompt-hint-text">Will clone into {{ fullPath }}</span>
+                    </span>
+                    <span
+                        v-else
+                        id="clone-folder-hint"
+                        class="prompt-hint"
+                        >Filled in from the URL</span
+                    >
+                </div>
+                <span
+                    v-if="error"
+                    class="prompt-hint error"
+                    role="alert">
+                    <i-lucide-circle-alert
+                        width="12"
+                        height="12"
+                        aria-hidden="true" />
+                    {{ error }}
+                </span>
+            </div>
+            <div class="confirm-dialog-actions">
+                <button
+                    class="btn"
+                    :disabled="busy"
+                    @click="emit('close')">
+                    Cancel
+                </button>
+                <button
+                    class="btn primary"
+                    :disabled="!canSubmit"
+                    @click="submit()">
+                    <ThinkSpinner
+                        v-if="busy"
+                        compact />
+                    <i-lucide-download
+                        v-else
+                        width="13"
+                        height="13"
+                        aria-hidden="true" />
+                    {{ busy ? 'Cloning…' : 'Clone' }}
+                </button>
             </div>
         </div>
     </div>

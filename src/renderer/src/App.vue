@@ -1008,7 +1008,8 @@
         const result = await promptDialog({
             title: 'Create branch',
             chip: commit.shortHash,
-            placeholder: 'branch name',
+            chipDetail: commit.subject,
+            placeholder: 'Branch name',
             confirmLabel: 'Create',
             existing,
             branchOptions: { checkout: true, localChanges: 'stash' },

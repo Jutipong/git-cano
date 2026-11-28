@@ -2,6 +2,7 @@
     import { errorMessage } from '@shared/errors'
     import { computed, inject, onMounted, ref, useTemplateRef } from 'vue'
     import ILucideCheck from '~icons/lucide/check'
+    import ILucideCircleAlert from '~icons/lucide/circle-alert'
     import ILucideTag from '~icons/lucide/tag'
 
     import { useRepoStore } from '../stores/repo'
@@ -9,6 +10,7 @@
     import { useUiTransientStore, type ToastKind } from '../stores/uiTransient'
     import { useModalA11y } from '../utils/modalA11y'
     import AppCheckbox from './AppCheckbox.vue'
+    import CloseXIcon from './CloseXIcon.vue'
     import ThinkSpinner from './ThinkSpinner.vue'
 
     const props = defineProps<{
@@ -41,21 +43,34 @@
         } catch {}
     })
 
-    const head = computed(() => {
+    const branchLabel = computed(() => {
         const branch = props.commit.branchName?.trim() ?? ''
-        if (branch) return branch.length > 48 ? `${branch.slice(0, 48).trimEnd()}…` : branch
-        return props.commit.shortHash?.trim() || props.commit.hash?.slice(0, 7) || ''
+        return branch.length > 48 ? `${branch.slice(0, 48).trimEnd()}…` : branch
     })
+    const shortHash = computed(() => props.commit.shortHash?.trim() || props.commit.hash?.slice(0, 7) || '')
+    const subject = computed(() => props.commit.subject?.trim() ?? '')
 
-    /** Full hover text — the header itself only shows the branch name or short hash. */
-    const headTitle = computed(() => props.commit.subject?.trim() || props.commit.hash || '')
+    /** Full hover text — the From row truncates the subject. */
+    const fromTitle = computed(() => subject.value || props.commit.hash || '')
 
     const TAG_NAME_FORBIDDEN = /[\s~^:?*[\]\\]/
+    const TAG_NAME_RULE = 'Spaces and ~ ^ : ? * [ ] \\ are not allowed'
 
     const isDuplicate = computed(() => {
         const trimmed = name.value.trim()
         return trimmed.length > 0 && existing.value.includes(trimmed)
     })
+
+    /** Live validation for the typed name — empty while the name is blank or valid. */
+    const nameIssue = computed(() => {
+        const trimmed = name.value.trim()
+        if (!trimmed) return ''
+        if (TAG_NAME_FORBIDDEN.test(trimmed)) return TAG_NAME_RULE
+        if (isDuplicate.value) return `A tag named ${trimmed} already exists`
+        return ''
+    })
+    const shownError = computed(() => error.value || nameIssue.value)
+    const isValid = computed(() => !!name.value.trim() && !nameIssue.value)
 
     async function submit() {
         const trimmed = name.value.trim()
@@ -116,45 +131,108 @@
             aria-modal="true"
             aria-labelledby="tag-create-title"
             tabindex="-1">
-            <div class="confirm-dialog-header flow">
-                <i-lucide-tag
-                    width="17"
-                    height="17"
-                    aria-hidden="true" />
-                <strong id="tag-create-title">Create tag</strong>
-                <code
-                    class="rebase-base prompt-chip"
-                    :title="headTitle"
-                    >{{ head }}</code
-                >
+            <div class="confirm-dialog-header flow prompt-header">
+                <div class="prompt-title-row">
+                    <i-lucide-tag
+                        width="17"
+                        height="17"
+                        aria-hidden="true" />
+                    <strong id="tag-create-title">Create tag</strong>
+                    <span class="spacer" />
+                    <!-- Esc already closes; keeping ✕ out of the Tab order leaves the input as the first stop -->
+                    <button
+                        class="icon-btn danger commit-close-btn"
+                        tabindex="-1"
+                        title="Close (Esc)"
+                        aria-label="Close"
+                        :disabled="busy"
+                        @click="emit('close')">
+                        <CloseXIcon />
+                    </button>
+                </div>
+                <div
+                    class="prompt-from"
+                    :title="fromTitle">
+                    <span class="prompt-from-label">From</span>
+                    <span
+                        class="prompt-from-dot"
+                        aria-hidden="true" />
+                    <code
+                        v-if="branchLabel"
+                        class="rebase-base"
+                        >{{ branchLabel }}</code
+                    >
+                    <code
+                        v-if="shortHash"
+                        class="rebase-base"
+                        >{{ shortHash }}</code
+                    >
+                    <span
+                        v-if="subject"
+                        class="prompt-from-detail"
+                        >{{ subject }}</span
+                    >
+                </div>
             </div>
-            <div class="confirm-dialog-body">
-                <input
-                    ref="nameInput"
-                    v-model="name"
-                    class="prompt-input"
-                    autofocus
-                    placeholder="Tag name"
-                    spellcheck="false"
-                    :disabled="busy"
-                    @input="error = ''"
-                    @keydown.enter="submit()" />
+            <div class="confirm-dialog-body prompt-body">
+                <div class="prompt-field">
+                    <input
+                        ref="nameInput"
+                        v-model="name"
+                        class="prompt-input"
+                        :class="{ invalid: !!shownError }"
+                        autofocus
+                        placeholder="Tag name"
+                        spellcheck="false"
+                        :disabled="busy"
+                        :aria-invalid="!!shownError"
+                        aria-describedby="tag-create-hint"
+                        @input="error = ''"
+                        @keydown.enter="submit()" />
+                    <span
+                        v-if="shownError"
+                        id="tag-create-hint"
+                        class="prompt-hint error"
+                        role="alert">
+                        <i-lucide-circle-alert
+                            width="12"
+                            height="12"
+                            aria-hidden="true" />
+                        {{ shownError }}
+                    </span>
+                    <span
+                        v-else-if="busy && phase === 'push'"
+                        id="tag-create-hint"
+                        class="prompt-hint ok">
+                        <i-lucide-check
+                            width="12"
+                            height="12"
+                            aria-hidden="true" />
+                        Created, pushing to origin…
+                    </span>
+                    <span
+                        v-else-if="isValid"
+                        id="tag-create-hint"
+                        class="prompt-hint ok">
+                        <i-lucide-check
+                            width="12"
+                            height="12"
+                            aria-hidden="true" />
+                        Name is available
+                    </span>
+                    <span
+                        v-else
+                        id="tag-create-hint"
+                        class="prompt-hint"
+                        >{{ TAG_NAME_RULE }}</span
+                    >
+                </div>
                 <AppCheckbox
                     v-model="ui.tagPushToOrigin"
                     class="prompt-option"
                     :disabled="busy">
                     Push to origin
                 </AppCheckbox>
-                <div
-                    v-if="isDuplicate"
-                    class="prompt-error">
-                    Tag name already exists
-                </div>
-                <div
-                    v-else-if="error"
-                    class="prompt-error">
-                    {{ error }}
-                </div>
             </div>
             <div class="confirm-dialog-actions">
                 <button
@@ -165,7 +243,7 @@
                 </button>
                 <button
                     class="btn primary"
-                    :disabled="!name.trim() || busy"
+                    :disabled="!isValid || busy"
                     @click="submit()">
                     <ThinkSpinner
                         v-if="busy"

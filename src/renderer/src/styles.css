@@ -1640,24 +1640,6 @@ kbd {
     border-top: 1px solid var(--line-soft);
     padding-top: 8px;
 }
-.tag-modal-body {
-    padding: 12px 14px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
-.tag-modal-body > input:not([type='checkbox']) {
-    width: 100%;
-    padding: 6px 8px;
-    color: var(--text);
-    background: var(--surface-1);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-xs);
-    outline: none;
-}
-.tag-modal-body > input:focus {
-    border-color: var(--teal);
-}
 .tag-modal-error {
     color: var(--red);
     font-size: 12px;

@@ -515,11 +515,21 @@ Panel/modal component patterns. Loaded automatically when working under
   Use a keyed function ref (`:ref="el => (inputs[key] = el as HTMLInputElement | null)"` →
   `inputs.value[key]`), as `TerminalPanel.vue` (`views`, `renameInputs`) and `WorkspaceButton.vue`
   (`renameInputs`) do. Do not "fix" this by indexing `ref.value[0]` — the ref carries no stable type.
-- **Create-form modals share the confirm family**: `TagCreateModal.vue`, `StashCreateModal.vue`
-  and `PromptDialog.vue` (branch create) all use `.confirm-dialog-overlay` + `.confirm-dialog`
-    - `.confirm-dialog-header.flow` (icon + title + optional `chip`/`prompt-chip` context) +
-      `.confirm-dialog-body` + `.confirm-dialog-actions` at `400px` (via `.tag-confirm` or
-      `:has(.prompt-input)`). Do not build new forms on `.rebase-modal`/`.tag-modal-body`.
+- **Create-form modals share the confirm family**: `TagCreateModal.vue`, `StashCreateModal.vue`,
+  `CloneRepoModal.vue` and `PromptDialog.vue` (branch create) all use `.confirm-dialog-overlay` + `.confirm-dialog`
+    - `.confirm-dialog-header.flow` + `.confirm-dialog-body` + `.confirm-dialog-actions` at `400px`
+      (via `.tag-confirm` or `:has(.prompt-input)`). Do not build new forms on `.rebase-modal`
+      (the old `.tag-modal-body` CSS is gone).
+      All four add `.prompt-header`: a title row with a ✕ (`tabindex="-1"` — Esc
+      closes, and `useModalA11y` skips negative-tabindex elements so the input stays the first Tab stop)
+      over an optional `.prompt-from` row (`From` + ref chip(s) + truncated detail — branch/tag: commit
+      subject via `PromptOptions.chip` / `chipDetail`; stash: current branch + changed-file count; clone
+      has none). Fields sit in `.prompt-body` as `.prompt-field` groups (optional `.prompt-field-label`
+      above, `.prompt-hint` below: muted rule → green ok / red error, live while typing) and the primary
+      button stays disabled until the form is valid. Clone shows its target path as the folder field's
+      ok hint (`.prompt-hint-text` truncates it) and its Root folder picker is `.clone-dest-field`.
+      Branch create's local-changes choice is a full-width `.segmented.prompt-segmented` radiogroup
+      (Discard turns red when picked); `SwitchDialog.vue` keeps its `AppRadio` list.
       `AppRadio` in a `v-for` must bind `:value="opt.value"` — without it no option ever matches
       and clicks emit the garbage value `"on"`. The local-changes choice lives in persisted
       `ui.localChangesMode` (default `stash`), shared by branch create and switch.

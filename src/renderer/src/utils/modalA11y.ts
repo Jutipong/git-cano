@@ -42,8 +42,9 @@ if (typeof document !== 'undefined') {
 
 function focusableIn(container: HTMLElement | null): HTMLElement[] {
     if (!container) return []
+    // tabIndex < 0 (e.g. a ✕ kept out of the Tab order) is no Tab stop natively, so the trap must not wrap onto it either.
     return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
-        element => element.getClientRects().length > 0 && element.getAttribute('aria-hidden') !== 'true'
+        element => element.tabIndex >= 0 && element.getClientRects().length > 0 && element.getAttribute('aria-hidden') !== 'true'
     )
 }
 

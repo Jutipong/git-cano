@@ -473,7 +473,7 @@
         const result = await promptDialog({
             title: 'Create branch',
             chip: branch.name,
-            placeholder: 'branch name',
+            placeholder: 'Branch name',
             confirmLabel: 'Create',
             existing: local.value.map(b => b.name),
             branchOptions: { checkout: true, localChanges: 'stash' },

@@ -1,13 +1,14 @@
 <script setup lang="ts">
     import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
     import ILucideCheck from '~icons/lucide/check'
+    import ILucideCircleAlert from '~icons/lucide/circle-alert'
     import ILucideGitBranch from '~icons/lucide/git-branch'
 
     import { usePromptStore, type PromptResult } from '../stores/prompt'
     import { useUiStore } from '../stores/ui'
     import { useModalA11y } from '../utils/modalA11y'
     import AppCheckbox from './AppCheckbox.vue'
-    import AppRadio from './AppRadio.vue'
+    import CloseXIcon from './CloseXIcon.vue'
 
     import type { LocalChangesMode } from '@shared/types'
 
@@ -21,12 +22,13 @@
     const localChanges = ref<LocalChangesMode>(ui.localChangesMode ?? 'stash')
 
     const LOCAL_CHANGE_OPTIONS: { value: LocalChangesMode; label: string }[] = [
-        { value: 'keep', label: "Don't change" },
-        { value: 'stash', label: 'Stash and reapply' },
+        { value: 'keep', label: 'Keep' },
+        { value: 'stash', label: 'Stash & reapply' },
         { value: 'discard', label: 'Discard' },
     ]
 
     const REF_NAME_FORBIDDEN = /[\s~^:?*[\]\\]/
+    const REF_NAME_RULE = 'Spaces and ~ ^ : ? * [ ] \\ are not allowed'
 
     const existing = computed(() => promptStore.current?.existing ?? [])
     const isBranch = computed(() => !!promptStore.current?.branchOptions)
@@ -35,7 +37,18 @@
         return trimmed.length > 0 && existing.value.includes(trimmed)
     })
 
-    const blocked = computed(() => !value.value.trim() || isDuplicate.value)
+    /** Live validation for the typed name — empty while the name is blank or valid. */
+    const nameIssue = computed(() => {
+        const trimmed = value.value.trim()
+        if (!trimmed) return ''
+        if (REF_NAME_FORBIDDEN.test(trimmed)) return REF_NAME_RULE
+        if (isDuplicate.value) return isBranch.value ? `A branch named ${trimmed} already exists` : `${trimmed} already exists`
+        return ''
+    })
+    const shownError = computed(() => error.value || nameIssue.value)
+    const isValid = computed(() => !!value.value.trim() && !nameIssue.value)
+
+    const blocked = computed(() => !isValid.value)
 
     function submit() {
         const trimmed = value.value.trim()
@@ -105,40 +118,84 @@
             aria-labelledby="prompt-dialog-title"
             :aria-describedby="promptStore.current.message ? 'prompt-dialog-message' : undefined"
             tabindex="-1">
-            <div class="confirm-dialog-header flow">
-                <i-lucide-git-branch
-                    width="17"
-                    height="17"
-                    aria-hidden="true" />
-                <strong id="prompt-dialog-title">{{ promptStore.current.title }}</strong>
-                <code
+            <div class="confirm-dialog-header flow prompt-header">
+                <div class="prompt-title-row">
+                    <i-lucide-git-branch
+                        width="17"
+                        height="17"
+                        aria-hidden="true" />
+                    <strong id="prompt-dialog-title">{{ promptStore.current.title }}</strong>
+                    <span class="spacer" />
+                    <!-- Esc already closes; keeping ✕ out of the Tab order leaves the input as the first stop -->
+                    <button
+                        class="icon-btn danger commit-close-btn"
+                        tabindex="-1"
+                        title="Close (Esc)"
+                        aria-label="Close"
+                        @click="promptStore.settle(null)">
+                        <CloseXIcon />
+                    </button>
+                </div>
+                <div
                     v-if="promptStore.current.chip"
-                    class="rebase-base prompt-chip"
-                    :title="promptStore.current.chip"
-                    >{{ promptStore.current.chip }}</code
-                >
+                    class="prompt-from"
+                    :title="promptStore.current.chipDetail || promptStore.current.chip">
+                    <span class="prompt-from-label">From</span>
+                    <span
+                        class="prompt-from-dot"
+                        aria-hidden="true" />
+                    <code class="rebase-base">{{ promptStore.current.chip }}</code>
+                    <span
+                        v-if="promptStore.current.chipDetail"
+                        class="prompt-from-detail"
+                        >{{ promptStore.current.chipDetail }}</span
+                    >
+                </div>
             </div>
-            <div class="confirm-dialog-body">
+            <div class="confirm-dialog-body prompt-body">
                 <pre
                     v-if="promptStore.current.message"
                     id="prompt-dialog-message"
                     >{{ promptStore.current.message }}</pre>
-                <input
-                    ref="input"
-                    v-model="value"
-                    class="prompt-input"
-                    :placeholder="promptStore.current.placeholder ?? ''"
-                    spellcheck="false"
-                    :aria-invalid="!!(error || isDuplicate)"
-                    :aria-describedby="error || isDuplicate ? 'prompt-error' : undefined"
-                    @input="error = ''" />
-                <span
-                    v-if="error || isDuplicate"
-                    id="prompt-error"
-                    class="prompt-error"
-                    role="alert"
-                    >{{ error || `${value.trim()} already exists` }}</span
-                >
+                <div class="prompt-field">
+                    <input
+                        ref="input"
+                        v-model="value"
+                        class="prompt-input"
+                        :class="{ invalid: !!shownError }"
+                        :placeholder="promptStore.current.placeholder ?? ''"
+                        spellcheck="false"
+                        :aria-invalid="!!shownError"
+                        aria-describedby="prompt-hint"
+                        @input="error = ''" />
+                    <span
+                        v-if="shownError"
+                        id="prompt-hint"
+                        class="prompt-hint error"
+                        role="alert">
+                        <i-lucide-circle-alert
+                            width="12"
+                            height="12"
+                            aria-hidden="true" />
+                        {{ shownError }}
+                    </span>
+                    <span
+                        v-else-if="isValid"
+                        id="prompt-hint"
+                        class="prompt-hint ok">
+                        <i-lucide-check
+                            width="12"
+                            height="12"
+                            aria-hidden="true" />
+                        Name is available
+                    </span>
+                    <span
+                        v-else
+                        id="prompt-hint"
+                        class="prompt-hint"
+                        >{{ REF_NAME_RULE }}</span
+                    >
+                </div>
                 <template v-if="isBranch">
                     <AppCheckbox
                         v-model="checkout"
@@ -146,19 +203,30 @@
                         Check out after create
                     </AppCheckbox>
                     <div
-                        class="prompt-local-changes"
+                        class="prompt-choice"
                         :class="{ disabled: !checkout }">
-                        <span class="prompt-local-label">Local changes:</span>
-                        <AppRadio
-                            v-for="opt in LOCAL_CHANGE_OPTIONS"
-                            :key="opt.value"
-                            v-model="localChanges"
-                            :value="opt.value"
-                            name="prompt-local-changes"
-                            class="prompt-option"
-                            :disabled="!checkout">
-                            {{ opt.label }}
-                        </AppRadio>
+                        <span
+                            id="prompt-local-label"
+                            class="prompt-choice-label"
+                            >Local changes</span
+                        >
+                        <div
+                            class="segmented prompt-segmented"
+                            role="radiogroup"
+                            aria-labelledby="prompt-local-label">
+                            <button
+                                v-for="opt in LOCAL_CHANGE_OPTIONS"
+                                :key="opt.value"
+                                type="button"
+                                role="radio"
+                                class="segmented-btn labeled"
+                                :class="{ active: localChanges === opt.value, danger: opt.value === 'discard' }"
+                                :aria-checked="localChanges === opt.value"
+                                :disabled="!checkout"
+                                @click="localChanges = opt.value">
+                                {{ opt.label }}
+                            </button>
+                        </div>
                     </div>
                 </template>
             </div>
