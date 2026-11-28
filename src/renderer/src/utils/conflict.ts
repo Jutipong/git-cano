@@ -111,6 +111,16 @@ export function blockPicked(block: ConflictBlock | undefined): boolean {
     return sidePicked(block, 'ours') || sidePicked(block, 'theirs')
 }
 
+/** Which sides feed this block's output — the navigator's status chip ('open' = nothing picked yet). */
+export function blockChoice(block: ConflictBlock | undefined): ConflictSide | 'both' | 'open' {
+    const ours = sidePicked(block, 'ours')
+    const theirs = sidePicked(block, 'theirs')
+    if (ours && theirs) return 'both'
+    if (ours) return 'ours'
+    if (theirs) return 'theirs'
+    return 'open'
+}
+
 /** Block-level pick: take (or un-take) every line of this side; an empty side flips its whole-side marker instead. */
 export function toggleSidePick(block: ConflictBlock | undefined, side: ConflictSide): void {
     if (!block) return
@@ -172,6 +182,8 @@ export interface ConflictOutputLine {
     text: string
     /** Block index this line belongs to, or -1 for common context. */
     block: number
+    /** Side a picked block line came from (drives the output's origin colour); unset for context and raw markers. */
+    side?: ConflictSide
 }
 
 /** Placeholder card that replaces a fully unresolved block's raw markers in the output pane. */
@@ -207,10 +219,10 @@ export function conflictOutputLines(text: string, blocks: ConflictBlock[]): Conf
         const end = i < lines.length ? i : lines.length - 1 // last marker line (or EOF)
         if (block && blockPicked(block)) {
             block.ours.forEach((lineText, li) => {
-                if (block.pickOursLines[li]) out.push({ kind: 'line', text: lineText, block: idx })
+                if (block.pickOursLines[li]) out.push({ kind: 'line', text: lineText, block: idx, side: 'ours' })
             })
             block.theirs.forEach((lineText, li) => {
-                if (block.pickTheirsLines[li]) out.push({ kind: 'line', text: lineText, block: idx })
+                if (block.pickTheirsLines[li]) out.push({ kind: 'line', text: lineText, block: idx, side: 'theirs' })
             })
         } else {
             lines.slice(start, end + 1).forEach(lineText => out.push({ kind: 'line', text: lineText, block: idx }))

@@ -73,8 +73,9 @@ test('clean cherry-pick applies the commit and Undo reverts it', async () => {
 test('conflicting cherry-pick shows the error and leaves the pick in progress', async () => {
     await commitRow('feat: clash side').click({ button: 'right' })
     await pickMenuItem().click()
-    await expect(page.locator('.confirm-dialog')).toContainText('Cherry-pick will cause conflicts — 1 file(s)')
-    await page.locator('.confirm-dialog').getByRole('button', { name: 'Cherry-pick', exact: true }).click()
+    await expect(page.locator('.confirm-dialog')).toContainText('Conflicts')
+    await expect(page.locator('.merge-conflict-count')).toHaveText('1 file')
+    await page.locator('.confirm-dialog').getByRole('button', { name: 'Cherry-pick & resolve', exact: true }).click()
 
     const error = page.locator('.error-dialog')
     await expect(error).toBeVisible()

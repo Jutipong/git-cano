@@ -33,8 +33,8 @@ test('conflict view picks a side, saves and stages the result', async () => {
 
     // Pick THEIRS: the main branch already has the "ours" content, so only the incoming side leaves a
     // staged change to assert afterwards.
-    await page.locator('.conflict-pane.theirs .pane-head-all .conflict-check').click()
-    await expect(page.locator('.conflict-footer .footer-count')).toContainText('1/1 resolved')
+    await page.locator('.conflict-nav .conflict-take-all.theirs').click()
+    await expect(page.locator('.conflict-footer .footer-count')).toContainText('1 of 1 resolved')
     await page.locator('.conflict-footer .footer-save').click()
     await expect(page.locator('.toast').filter({ hasText: 'resolved' })).toBeVisible()
     await expect(page.locator('.conflict-view')).toHaveCount(0)
@@ -87,9 +87,9 @@ test('whole-side pick resolves a conflict whose chosen side is empty', async () 
     await page.locator('.file-row', { hasText: 'mixed-conflict.txt' }).first().click()
     await expect(page.locator('.conflict-view')).toBeVisible()
 
-    await page.locator('.conflict-pane.theirs .pane-head-all .conflict-check').click()
-    // Regression: the empty side used to stay unresolved, leaving the footer at 1/2 with Save disabled.
-    await expect(page.locator('.conflict-footer .footer-count')).toContainText('2/2 resolved')
+    await page.locator('.conflict-nav .conflict-take-all.theirs').click()
+    // Regression: the empty side used to stay unresolved, leaving the footer at 1 of 2 with Save disabled.
+    await expect(page.locator('.conflict-footer .footer-count')).toContainText('2 of 2 resolved')
     await expect(page.locator('.conflict-footer .footer-save')).toBeEnabled()
 
     await page.locator('.conflict-footer .footer-save').click()

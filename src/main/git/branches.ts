@@ -254,6 +254,21 @@ async function isFastForward(g: SimpleGit, source: string, target: string): Prom
  */
 export async function checkMergeConflicts(source: string, target: string): Promise<MergeCheck> {
     const { git: g } = getRepo()
+    const [check, commits] = await Promise.all([dryRunMerge(g, source, target), countIncomingCommits(g, source, target)])
+    return commits === undefined ? check : { ...check, commits }
+}
+
+/** Commits on `source` that `target` lacks — the merge dialog's "N commits"; undefined when git cannot count them. */
+async function countIncomingCommits(g: SimpleGit, source: string, target: string): Promise<number | undefined> {
+    try {
+        const count = Number((await g.raw(['rev-list', '--count', `${target}..${source}`])).trim())
+        return Number.isFinite(count) ? count : undefined
+    } catch {
+        return undefined
+    }
+}
+
+async function dryRunMerge(g: SimpleGit, source: string, target: string): Promise<MergeCheck> {
     if (await isFastForward(g, source, target)) {
         return { supported: true, fastForward: true, conflicts: [] }
     }

@@ -30,6 +30,11 @@ function confirmMerge() {
     return page.locator('.confirm-dialog').getByRole('button', { name: 'Merge', exact: true })
 }
 
+/** A merge the dry run says will conflict confirms with the orange "Merge & resolve" button instead. */
+function confirmConflictingMerge() {
+    return page.locator('.confirm-dialog').getByRole('button', { name: 'Merge & resolve', exact: true })
+}
+
 test.beforeAll(async () => {
     handle = await launchApp([fx.mergeRepo])
     page = handle.page
@@ -49,6 +54,7 @@ test('merge is blocked on a dirty worktree and changes nothing', async () => {
     await mergeMenuItem('side-branch', 'main').click()
 
     await expect(page.locator('.confirm-dialog')).toContainText('Uncommitted changes')
+    await expect(page.locator('.merge-change-list')).toContainText('scratch.txt')
     await page.keyboard.press('Escape')
     await expect(page.locator('.confirm-dialog')).toHaveCount(0)
 
@@ -62,7 +68,7 @@ test('fast-forward merge moves the branch and Undo restores it', async () => {
 
     await branchRow('ff-branch').click({ button: 'right' })
     await mergeMenuItem('ff-branch', 'main').click()
-    await expect(page.locator('.confirm-dialog')).toContainText('Fast-forward — no conflicts possible')
+    await expect(page.locator('.confirm-dialog')).toContainText('Fast-forward')
     await confirmMerge().click()
 
     await expect(page.locator('.toast').filter({ hasText: 'Merged ff-branch into main' })).toBeVisible()
@@ -75,7 +81,7 @@ test('fast-forward merge moves the branch and Undo restores it', async () => {
 test('diverged clean merge creates a merge commit with both sides', async () => {
     await branchRow('side-branch').click({ button: 'right' })
     await mergeMenuItem('side-branch', 'main').click()
-    await expect(page.locator('.confirm-dialog')).toContainText('Merge can be done without conflicts')
+    await expect(page.locator('.confirm-dialog')).toContainText('Merges cleanly')
     await confirmMerge().click()
 
     await expect(page.locator('.toast').filter({ hasText: 'Merged side-branch into main' })).toBeVisible()
@@ -89,8 +95,9 @@ test('conflicting merge into the current branch shows the error and leaves the m
 
     await branchRow('conflict-branch').click({ button: 'right' })
     await mergeMenuItem('conflict-branch', 'main').click()
-    await expect(page.locator('.confirm-dialog')).toContainText('Merge will cause conflicts — 1 file(s)')
-    await confirmMerge().click()
+    await expect(page.locator('.merge-conflict-count')).toHaveText('1 file')
+    await expect(page.locator('.merge-conflict-list')).toContainText('shared.txt')
+    await confirmConflictingMerge().click()
 
     await expect(page.locator('.error-dialog')).toBeVisible()
     await page.keyboard.press('Escape')
@@ -119,7 +126,7 @@ test('dragging a conflicting branch onto a non-current branch checks it out and 
     await branchRow('conflict-branch').dragTo(branchRow('conflict-release'))
 
     await expect(page.locator('.confirm-dialog')).toContainText('Will checkout "conflict-release" to resolve conflicts.')
-    await confirmMerge().click()
+    await confirmConflictingMerge().click()
 
     await expect(page.locator('.error-dialog')).toBeVisible()
     await page.keyboard.press('Escape')

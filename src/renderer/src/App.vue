@@ -31,6 +31,7 @@
     import WorkspaceButton from './components/WorkspaceButton.vue'
     import { useAiStore } from './stores/ai'
     import { useAuthStore } from './stores/auth'
+    import type { ConfirmOptions } from './stores/confirm'
     import { useRepoStore } from './stores/repo'
     import { useSyncStore } from './stores/sync'
     import { useTerminalStore } from './stores/terminal'
@@ -56,7 +57,7 @@
     import { notifyUndoable } from './utils/undo'
 
     import type { CommitBranchOption } from './components/CommitContextMenu.vue'
-    import type { CommitNode, RepoStatus } from '@shared/types'
+    import type { CommitNode, FileEntry, RepoStatus } from '@shared/types'
 
     /**
      * Heavy overlays (diff rendering + the syntax tokenizer, markdown, the whole settings modal) are code-split so the boot bundle stays
@@ -1020,14 +1021,28 @@
             )
     }
 
-    async function showUncommittedChanges(count: number) {
+    /** The Changes panel's status letter for a working-tree file (untracked counts as added, rename/copy as modified). */
+    function changeBadge(file: FileEntry): string {
+        const code = file.staged.trim() || file.unstaged.trim()
+        if (code === '?') return 'A'
+        if (code === 'R' || code === 'C') return 'M'
+        return code || 'M'
+    }
+
+    async function showUncommittedChanges(files: FileEntry[]) {
         const manage = await confirmDialog({
             title: 'Uncommitted changes',
-            message: `This action requires a clean working tree. Stash or commit ${count} changed file(s), then try again.`,
-            status: { kind: 'warn', text: `${count} file(s) have uncommitted changes` },
+            message: 'This action needs a clean working tree.',
+            changes: files.map(file => ({ path: file.path, badge: changeBadge(file) })),
+            footnote: 'Stash or commit them, then try again',
             confirmLabel: 'Create stash',
         })
         if (manage) stashCreateOpen.value = true
+    }
+
+    /** "1 file" / "5 files" — the conflict count in the merge and cherry-pick dialogs. */
+    function fileCount(count: number): string {
+        return `${count} file${count === 1 ? '' : 's'}`
     }
 
     async function ensureCleanWorktree(): Promise<RepoStatus | null> {
@@ -1039,7 +1054,7 @@
             return null
         }
         if (current.files.length > 0) {
-            await showUncommittedChanges(current.files.length)
+            await showUncommittedChanges(current.files)
             return null
         }
         return current
@@ -1067,24 +1082,25 @@
 
         const currentTarget = current.branch === 'HEAD (detached)' ? 'HEAD' : current.branch
         const switching = targetBranch !== currentTarget
-        let status: { kind: 'ok' | 'warn' | 'unknown'; text: string }
-        let willConflict = false
+        let status: ConfirmOptions['status']
+        let conflicts: string[] = []
         try {
             const check = await uiTransient.withBusy(
                 () => window.api.cherryPickCheck(hash, targetBranch),
                 `Checking cherry-pick onto ${targetBranch}…`
             )
-            willConflict = check.conflicts.length > 0
+            conflicts = check.conflicts
             status = !check.supported
                 ? { kind: 'unknown', text: 'Conflict check unavailable' }
                 : check.fastForward
                   ? { kind: 'warn', text: 'Already in this branch — pick would come out empty' }
-                  : willConflict
-                    ? { kind: 'warn', text: `Cherry-pick will cause conflicts — ${check.conflicts.length} file(s)` }
-                    : { kind: 'ok', text: 'Can be picked without conflicts' }
+                  : conflicts.length
+                    ? { kind: 'warn', text: fileCount(conflicts.length) }
+                    : { kind: 'ok', text: 'Can be picked without conflicts', detail: `${short} is replayed as a new commit on ${targetBranch}.` }
         } catch {
             status = { kind: 'unknown', text: 'Conflict check unavailable' }
         }
+        const willConflict = conflicts.length > 0
         const ok = await confirmDialog({
             title: 'Cherry-pick commit',
             message: switching
@@ -1092,9 +1108,16 @@
                     ? `Will checkout "${targetBranch}" to resolve conflicts.`
                     : `Will checkout "${targetBranch}" first, then pick ${short} onto it.`
                 : `Pick ${short} onto "${targetBranch}"?`,
-            flow: { from: short, to: targetBranch, label: 'cherry-pick' },
+            flow: {
+                from: short,
+                to: targetBranch,
+                label: 'cherry-pick',
+                toNote: switching ? 'will be checked out' : 'current branch',
+            },
             status,
-            confirmLabel: 'Cherry-pick',
+            conflicts,
+            footnote: willConflict ? 'Abort anytime from Changes' : 'Undo available after the pick',
+            confirmLabel: willConflict ? 'Cherry-pick & resolve' : 'Cherry-pick',
         })
         if (!ok) return
         await runGitFlow(
@@ -1119,32 +1142,50 @@
         const current = await ensureCleanWorktree()
         if (!current) return
 
-        let status: { kind: 'ok' | 'warn' | 'unknown'; text: string }
-        let willConflict = false
+        let status: ConfirmOptions['status']
+        let conflicts: string[] = []
+        let fastForward = false
+        let commits: number | undefined
         try {
             const check = await uiTransient.withBusy(
                 () => window.api.mergeCheckConflicts(source, targetBranch),
                 `Checking merge of ${source} into ${targetBranch}…`
             )
-            willConflict = check.conflicts.length > 0
+            conflicts = check.conflicts
+            fastForward = check.fastForward
+            commits = check.commits
             status = !check.supported
                 ? { kind: 'unknown', text: 'Conflict check unavailable (git too old)' }
-                : willConflict
-                  ? { kind: 'warn', text: `Merge will cause conflicts — ${check.conflicts.length} file(s)` }
-                  : check.fastForward
-                    ? { kind: 'ok', text: 'Fast-forward — no conflicts possible' }
-                    : { kind: 'ok', text: 'Merge can be done without conflicts' }
+                : conflicts.length
+                  ? { kind: 'warn', text: fileCount(conflicts.length) }
+                  : fastForward
+                    ? {
+                          kind: 'ok',
+                          text: 'Fast-forward',
+                          detail: `${targetBranch} just moves up to ${source}. No new commit, no conflicts possible.`,
+                      }
+                    : { kind: 'ok', text: 'Merges cleanly', detail: `A merge commit is created on ${targetBranch}.` }
         } catch {
             status = { kind: 'unknown', text: 'Conflict check unavailable' }
         }
+        const willConflict = conflicts.length > 0
+        const targetIsCurrent = targetBranch === current.branch
         const ok = await confirmDialog({
             title: 'Merge branch',
             message: willConflict
                 ? `Will checkout "${targetBranch}" to resolve conflicts.`
                 : 'Merges without switching your current branch.',
-            flow: { from: source, to: targetBranch },
+            flow: {
+                from: source,
+                to: targetBranch,
+                commits,
+                fastForward,
+                toNote: targetIsCurrent ? 'current branch' : willConflict ? 'will be checked out' : 'not checked out',
+            },
             status,
-            confirmLabel: 'Merge',
+            conflicts,
+            footnote: willConflict ? 'Abort anytime from Changes' : 'Undo available after the merge',
+            confirmLabel: willConflict ? 'Merge & resolve' : 'Merge',
         })
         if (!ok) return
         await runGitFlow(

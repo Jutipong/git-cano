@@ -138,6 +138,8 @@ export interface MergeCheck {
     fastForward: boolean
     /** Files that would conflict */
     conflicts: string[]
+    /** Commits the merge brings in (`target..source`); only the branch merge check fills it */
+    commits?: number
 }
 
 export type MergeMode = 'default' | 'ff-only' | 'no-ff'

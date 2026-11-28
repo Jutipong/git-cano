@@ -124,6 +124,28 @@ Panel/modal component patterns. Loaded automatically when working under
   through `revokeImages()` (reload + unmount). `file:diff` payloads are capped in main
   (`capDiffLines`, 20k lines) — the truncation marker is intentional.
 
+## Merge dialog & ConflictView
+
+- **Merge-style confirm** (`ConfirmDialog.vue` when `flow` is set — branch merge and cherry-pick only):
+  460px `.merge-dialog` with a "Merge `<from>` into `<to>`" header (the message is its subtitle), a
+  From/Into card with a small lane diagram (fast-forward / merge commit / blocked) and then either a
+  Result card (`status.text` + `status.detail`) or a Conflicts list fed by `conflicts` (5 files, then
+  "+N more"). Source/target always use the graph's pink → green lanes. A conflicting run confirms with
+  the orange `.btn.warn` and a `… & resolve` label. The commit count comes from `MergeCheck.commits`
+  (`rev-list --count target..source`, filled by `checkMergeConflicts` only — cherry-pick leaves it unset).
+  The dirty-worktree block (`changes`, from `ensureCleanWorktree`) reuses the same shell with a "Changed
+  files" list using the Changes panel's status badges. Plain confirms (neither) keep the generic
+  header/body/status layout.
+- **ConflictView** is ours | theirs over the Output, with a 220px **conflict navigator on the right**
+  (`.conflict-nav`: progress, one row per block with its line range and a status chip from
+  `blockChoice()` — ours / theirs / both / open — plus the whole-file "All `<side>`" buttons). Each side's
+  colour lives in `--side` (ours `--blue`, theirs `--pink`). The first row of a block carries a 26px hunk
+  header (`Conflict N · X lines` + `Use`/`Using <side>`), which is what `BLOCK_BANNER_H` reserves — keep the
+  CSS and the constant in step, and keep `.out-gap` at `OUTPUT_GAP_H` (64px). "Use" takes the whole side
+  and only clears it when the side is already fully taken (a partial line-by-line pick is never wiped by
+  it). Lines left out of a decided block fade; Output lines carry a `from-ours` / `from-theirs` bar from
+  `ConflictOutputLine.side`. There is no per-block checkbox gutter any more — do not bring `.ck-all` back.
+
 ## Commit graph
 
 - **Commit graph virtualization** (`GraphView.vue`): SVG edges are collected in the

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
     allSidesPicked,
     annotateConflictMatches,
+    blockChoice,
     blockPicked,
     conflictDisplayRows,
     conflictOutputLines,
@@ -132,6 +133,20 @@ describe('block picks', () => {
         takeSideOfBlock(blocks[1], 'theirs')
         expect(blocks.every(block => blockPicked(block))).toBe(true)
     })
+
+    it('reports which sides feed each block for the navigator', () => {
+        const blocks = parseConflictBlocks(TWO_BLOCKS, 'theirs')
+        expect(blockChoice(blocks[1])).toBe('open')
+        toggleLinePick(blocks[1], 'ours', 0)
+        expect(blockChoice(blocks[1])).toBe('ours')
+        takeSideOfBlock(blocks[1], 'theirs')
+        expect(blockChoice(blocks[1])).toBe('both')
+        toggleSidePick(blocks[1], 'ours')
+        expect(blockChoice(blocks[1])).toBe('theirs')
+        // an empty side counts once its whole-side pick is set
+        takeSideOfBlock(blocks[0], 'theirs')
+        expect(blockChoice(blocks[0])).toBe('theirs')
+    })
 })
 
 describe('conflict output', () => {
@@ -142,6 +157,16 @@ describe('conflict output', () => {
 
     it('drops an empty chosen side and emits the picked lines', () => {
         expect(resolvedText(TWO_BLOCKS)).toBe('top\nl1\nl2\nmiddle\nfeature side\nbottom\n')
+    })
+
+    it('tags picked lines with the side they came from', () => {
+        const blocks = parseConflictBlocks(TWO_BLOCKS, 'theirs')
+        takeBothSides(blocks[1])
+        const blockRows = conflictOutputLines(TWO_BLOCKS, blocks).filter(row => row.block === 1)
+        expect(blockRows).toEqual([
+            { kind: 'line', text: 'main side', block: 1, side: 'ours' },
+            { kind: 'line', text: 'feature side', block: 1, side: 'theirs' },
+        ])
     })
 
     it('collapses unresolved blocks into placeholder cards in the output pane', () => {

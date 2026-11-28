@@ -6,10 +6,31 @@ export interface ConfirmOptions {
     confirmLabel?: string
     danger?: boolean
     confirmIcon?: 'reset' | 'delete' | 'force-push'
-    /** Visual "from → to" diagram (e.g. merge/reset direction) rendered above the message. */
-    flow?: { from: string; to: string; label?: string }
-    /** Pre-computed check result shown as a status row (✓ ok / ⚠ warn / dim unknown). */
-    status?: { kind: 'ok' | 'warn' | 'unknown'; text: string }
+    /**
+     * Merge-style dialog (branch merge, cherry-pick): the header reads "<verb> <from> into <to>", the message becomes its subtitle, and the
+     * body shows a From/Into card with a small lane diagram. `label: 'cherry-pick'` switches the verb and the row names.
+     */
+    flow?: {
+        from: string
+        to: string
+        label?: string
+        /** Commits the merge brings in — shown next to the source when known. */
+        commits?: number
+        /** State of the target, e.g. "current branch" / "not checked out". */
+        toNote?: string
+        fastForward?: boolean
+    }
+    /** Pre-computed check result shown as a status row (✓ ok / ⚠ warn / dim unknown); `detail` adds a second line in flow dialogs. */
+    status?: { kind: 'ok' | 'warn' | 'unknown'; text: string; detail?: string }
+    /** Files the dry run says will conflict — listed under the status in flow dialogs. */
+    conflicts?: string[]
+    /**
+     * Working-tree files blocking the action — renders the merge-style layout with a "Changed files" list. `badge` is the Changes
+     * panel's status letter (M / A / D / U).
+     */
+    changes?: { path: string; badge: string }[]
+    /** Small hint at the left of the action row (flow and changes dialogs). */
+    footnote?: string
     /** Optional checkbox above the actions — only honored by confirmDialogWithOption(). */
     checkOption?: { label: string; defaultChecked?: boolean }
 }

@@ -1,6 +1,7 @@
 <script setup lang="ts">
     import { errorMessage } from '@shared/errors'
     import { nextTick, computed, ref, watch, inject } from 'vue'
+    import ILucideAlertTriangle from '~icons/lucide/alert-triangle'
     import ILucideArrowDown from '~icons/lucide/arrow-down'
     import ILucideArrowUp from '~icons/lucide/arrow-up'
     import ILucideCheck from '~icons/lucide/check'
@@ -18,12 +19,12 @@
     import {
         allSidesPicked,
         annotateConflictMatches,
+        blockChoice,
         blockPicked,
         conflictDisplayRows,
         conflictOutputLines,
         linePicked,
         parseConflictBlocks,
-        sidePicked,
         takeBothSides,
         takeSideOfBlock,
         toggleAllSidePicks,
@@ -67,11 +68,9 @@
 
     // ---- virtualization state (declared before loadConflict — the immediate watch runs during setup) ----
 
-    // Conflict rows: 20px base line-height (.diff-line pre / .ln in styles.css); the block-outline
-    // borders add 2px on block edges (modern-ui.css .blk-top / .blk-bottom) and the first row
-    // of every block reserves 26px on top for the full-width "Use side" banner bar.
+    // Conflict rows: 20px base line-height (.diff-line pre / .ln in styles.css); the first row of
+    // every block reserves 26px on top for its hunk header (modern-ui.css .conflict-line.blk-start).
     const CONFLICT_ROW_H = 20
-    const CONFLICT_BORDER_H = 2
     const BLOCK_BANNER_H = 26
     /** Unresolved-block placeholder card height in the output pane (must match .out-gap height). */
     const OUTPUT_GAP_H = 64
@@ -124,11 +123,24 @@
 
     watch(() => props.file, loadConflict, { immediate: true })
 
+    /** Header path split so the folder can be dimmed and the file name reads first. */
+    const fileDir = computed(() => {
+        const path = props.file?.path ?? ''
+        return path.slice(0, path.lastIndexOf('/') + 1)
+    })
+    const fileName = computed(() => (props.file?.path ?? '').slice(fileDir.value.length))
+
     /** A block is unresolved until either side is picked (an empty side counts once its whole-side pick is set). */
     const unresolvedCount = computed(() => blocks.value.filter(block => !blockPicked(block)).length)
     /** Save allowed only when every block is picked (manual edit always allowed — output is typed directly). */
     const canSave = computed(() => manualOutput.value !== null || unresolvedCount.value === 0)
     const resolvedCount = computed(() => blocks.value.length - unresolvedCount.value)
+    /** Why Save is still disabled — names the first open conflict so the user knows where to go. */
+    const saveHint = computed(() => {
+        const open = blocks.value.findIndex(block => !blockPicked(block))
+        if (open < 0) return ''
+        return unresolvedCount.value === 1 ? `Pick a side for conflict ${open + 1}` : `${unresolvedCount.value} conflicts still open`
+    })
     const progressPct = computed(() => (blocks.value.length ? Math.round((resolvedCount.value / blocks.value.length) * 100) : 100))
     /** Header counter — always 1-based now that the first block is auto-selected on load. */
     const navLabel = computed(() => {
@@ -140,12 +152,67 @@
         return `Conflict ${currentBlock.value + 1} of ${blocks.value.length} — ${resolvedCount.value} resolved`
     })
 
-    /** Banner-bar label for a whole side (includes the line count so the pick is predictable). */
-    function blockUseLabel(side: Side, blockIndex: number): string {
+    function sideLabel(side: Side): string {
+        return side === 'ours' ? repoStore.oursLabel : repoStore.theirsLabel
+    }
+
+    function lineCount(n: number): string {
+        return `${n} line${n === 1 ? '' : 's'}`
+    }
+
+    /** Every line of this side is taken (or, for an empty side, its whole-side pick is set). */
+    function sideFull(side: Side, blockIndex: number): boolean {
         const block = blocks.value[blockIndex]
-        const name = side === 'ours' ? repoStore.oursLabel : repoStore.theirsLabel
-        const n = block?.[side].length ?? 0
-        return `Use ${name} · ${n} line${n === 1 ? '' : 's'}`
+        if (!block) return false
+        return block[side].length ? block[side].every((_, li) => linePicked(block, side, li)) : block.emptyPick[side]
+    }
+
+    function pickedCount(side: Side, blockIndex: number): number {
+        const block = blocks.value[blockIndex]
+        if (!block) return 0
+        return block[side].filter((_, li) => linePicked(block, side, li)).length
+    }
+
+    /** Hunk-header "Use <side>": takes the whole side, or clears it once it is already fully taken. */
+    function useSide(side: Side, blockIndex: number) {
+        if (sideFull(side, blockIndex)) toggleSidePick(blocks.value[blockIndex], side)
+        else takeSideOfBlock(blocks.value[blockIndex], side)
+        setCurrent(blockIndex)
+    }
+
+    /** Hunk-header note for a side taken line by line ("1 of 2 picked"); empty when the side is all-or-nothing. */
+    function partialNote(side: Side, blockIndex: number): string {
+        const total = blocks.value[blockIndex]?.[side].length ?? 0
+        const picked = pickedCount(side, blockIndex)
+        return picked > 0 && picked < total ? `${picked} of ${total} picked` : ''
+    }
+
+    /** "Lines 11–13" in the ours file (theirs when ours has no lines here). */
+    function blockRangeLabel(block: ConflictBlock): string {
+        const side: Side = block.ours.length ? 'ours' : 'theirs'
+        const from = block.matchIdx[side]
+        const n = block[side].length
+        if (from < 0 || !n) return 'No lines'
+        return n === 1 ? `Line ${from + 1}` : `Lines ${from + 1}–${from + n}`
+    }
+
+    /** Right-hand navigator rows: where each conflict sits and which side(s) currently feed it. */
+    const navItems = computed(() =>
+        blocks.value.map((block, index) => {
+            const choice = blockChoice(block)
+            return {
+                index,
+                range: blockRangeLabel(block),
+                sizes: `${block.ours.length} ↔ ${block.theirs.length} lines`,
+                choice,
+                chip: choice === 'ours' || choice === 'theirs' ? sideLabel(choice) : choice,
+            }
+        })
+    )
+
+    function jumpToBlock(blockIndex: number) {
+        setCurrent(blockIndex)
+        scrollToBlock(blockIndex)
     }
 
     const resultLines = computed(() => conflictOutputLines(worktree.value, blocks.value))
@@ -179,15 +246,6 @@
             confirmIcon: 'reset',
         })
         if (ok) manualOutput.value = null
-    }
-
-    /** Block-level checkbox: take (or un-take) every line of this side. */
-    function togglePick(side: Side, blockIndex: number) {
-        toggleSidePick(blocks.value[blockIndex], side)
-    }
-
-    function isPicked(side: Side, blockIndex: number): boolean {
-        return sidePicked(blocks.value[blockIndex], side)
     }
 
     function toggleLine(side: Side, blockIndex: number, lineIndex: number) {
@@ -281,43 +339,29 @@
         theirs: toCtxLines(versions.value?.theirs ?? null),
     }))
 
-    /** Where a line sits inside its block — drives the GitKraken-style rounded block outline. */
-    type BlockEdge = 'top' | 'bottom' | 'only'
-
     /**
      * Per-line block metadata precomputed from block geometry (matchIdx + lengths). Deliberately never reads the per-line picks, so
      * toggling a checkbox does NOT re-run this — per-line template work stays O(1) instead of O(blocks).
      */
-    const paneMeta = computed<
-        Record<Side, { block: number[]; start: boolean[]; lineInBlock: number[]; edge: (BlockEdge | null)[]; prefix: Float64Array }>
-    >(() => {
+    const paneMeta = computed<Record<Side, { block: number[]; start: boolean[]; lineInBlock: number[]; prefix: Float64Array }>>(() => {
         const build = (side: Side, lines: DiffLine[]) => {
             const block = Array.from<number>({ length: lines.length }).fill(-1)
             const start = Array.from<boolean>({ length: lines.length }).fill(false)
             const lineInBlock = Array.from<number>({ length: lines.length }).fill(-1)
-            const edge = Array.from<BlockEdge | null>({ length: lines.length }).fill(null)
             for (let bi = 0; bi < blocks.value.length; bi++) {
                 const b = blocks.value[bi]
                 const from = b.matchIdx[side]
-                if (from < 0) continue
+                if (from < 0 || !b[side].length) continue
                 for (let i = from; i < from + b[side].length && i < block.length; i++) {
                     block[i] = bi
                     lineInBlock[i] = i - from
-                    if (i === from) edge[i] = b[side].length === 1 ? 'only' : 'top'
-                    else if (i === from + b[side].length - 1) edge[i] = 'bottom'
                 }
                 if (from < start.length) start[from] = true
             }
-            // Row heights for virtualization: base line-height plus the block-outline borders
-            // and the full-width "Use side" banner bar on the first row of each block.
+            // Row heights for virtualization: base line-height plus the hunk header on the first row of each block.
             const heights = new Float64Array(lines.length)
-            for (let i = 0; i < lines.length; i++) {
-                let h = CONFLICT_ROW_H
-                if (edge[i] === 'top' || edge[i] === 'only') h += CONFLICT_BORDER_H + (start[i] ? BLOCK_BANNER_H : 0)
-                if (edge[i] === 'bottom' || edge[i] === 'only') h += CONFLICT_BORDER_H
-                heights[i] = h
-            }
-            return { block, start, lineInBlock, edge, prefix: buildPrefix(heights) }
+            for (let i = 0; i < lines.length; i++) heights[i] = CONFLICT_ROW_H + (start[i] ? BLOCK_BANNER_H : 0)
+            return { block, start, lineInBlock, prefix: buildPrefix(heights) }
         }
         return { ours: build('ours', paneLines.value.ours), theirs: build('theirs', paneLines.value.theirs) }
     })
@@ -522,14 +566,15 @@
 
     // ---- output pane resizing (height persists via ui store, like the other splitters) ----
 
-    const conflictMainEl = ref<HTMLElement | null>(null)
+    /** Column holding ours|theirs + Output — the output height is a percentage of it (the navigator sits beside it). */
+    const conflictWorkEl = ref<HTMLElement | null>(null)
 
     function startOutputResize(event: MouseEvent) {
         event.preventDefault()
         beginPersistenceBurst()
         const startY = event.clientY
         const startPct = ui.conflictOutputHeight
-        const containerH = conflictMainEl.value?.clientHeight ?? 1
+        const containerH = conflictWorkEl.value?.clientHeight ?? 1
         const onMove = (moveEvent: MouseEvent) => {
             ui.conflictOutputHeight = Math.min(70, Math.max(15, startPct + ((startY - moveEvent.clientY) / containerH) * 100))
         }
@@ -559,8 +604,10 @@
         class="diff-view conflict-view"
         :class="{ fullscreen: isFullscreen }">
         <div class="diff-header">
-            <strong>{{ file.path }}</strong>
-            <span class="diff-source">· conflict</span>
+            <strong class="conflict-path"
+                ><span class="dir">{{ fileDir }}</span>{{ fileName }}</strong
+            >
+            <span class="conflict-chip">Conflict</span>
             <span
                 v-if="loading"
                 class="muted"
@@ -631,7 +678,6 @@
         </div>
 
         <div
-            ref="conflictMainEl"
             class="diff-main conflict-main">
             <div
                 v-if="loading"
@@ -678,192 +724,278 @@
             </div>
 
             <template v-else>
-                <div class="conflict-2pane">
+                <div class="conflict-body">
                     <div
-                        v-for="pane in panes"
-                        :key="pane.side"
-                        :ref="setPaneRef(pane.side)"
-                        class="conflict-pane"
-                        :class="[pane.side, { missing: !pane.exists }]"
-                        @scroll.passive="onPaneScroll">
-                        <div class="pane-head">
-                            <span
-                                v-if="pane.exists"
-                                class="pane-head-all">
-                                <button
-                                    class="conflict-check"
-                                    :class="{ picked: allPickedFor(pane.side) }"
-                                    :title="`Take every ${pane.label} line of every conflict`"
-                                    @click="toggleAllPicks(pane.side)">
-                                    <i-lucide-check
-                                        v-if="allPickedFor(pane.side)"
-                                        width="10"
-                                        height="10" />
-                                </button>
-                            </span>
-                            <span class="pane-title">{{ pane.title }}</span>
-                            <span class="pane-label">{{ pane.label }}</span>
-                        </div>
-                        <div
-                            v-if="!pane.exists"
-                            class="pane-empty">
-                            (this side deleted the file)
-                        </div>
-                        <template v-else>
+                        ref="conflictWorkEl"
+                        class="conflict-work">
+                        <div class="conflict-2pane">
                             <div
-                                class="diff-spacer"
-                                :style="{ height: `${pane.padTop}px` }" />
-                            <div
-                                v-for="row in pane.rows"
-                                :key="row.idx"
-                                class="diff-line ctx conflict-line"
-                                :class="{
-                                    hl: pane.meta.block[row.idx] >= 0,
-                                    current: pane.meta.block[row.idx] >= 0 && pane.meta.block[row.idx] === currentBlock,
-                                    'blk-top': pane.meta.edge[row.idx] === 'top' || pane.meta.edge[row.idx] === 'only',
-                                    'blk-bottom': pane.meta.edge[row.idx] === 'bottom' || pane.meta.edge[row.idx] === 'only',
-                                }"
-                                @click="pane.meta.block[row.idx] >= 0 && setCurrent(pane.meta.block[row.idx])">
-                                <button
-                                    v-if="pane.meta.start[row.idx]"
-                                    class="block-use-btn"
-                                    :class="{ active: isPicked(pane.side, pane.meta.block[row.idx]) }"
-                                    :title="`Use every ${pane.side === 'ours' ? repoStore.oursLabel : repoStore.theirsLabel} line of this conflict`"
-                                    @click.stop="togglePick(pane.side, pane.meta.block[row.idx])">
-                                    {{ blockUseLabel(pane.side, pane.meta.block[row.idx]) }}
-                                </button>
-                                <span class="ck-all">
-                                    <button
-                                        v-if="pane.meta.block[row.idx] >= 0 && pane.meta.start[row.idx]"
-                                        class="conflict-check"
-                                        :class="{ picked: isPicked(pane.side, pane.meta.block[row.idx]) }"
-                                        :title="`Use the whole ${pane.side === 'ours' ? repoStore.oursLabel : repoStore.theirsLabel} side of this conflict`"
-                                        @click.stop="togglePick(pane.side, pane.meta.block[row.idx])">
-                                        <i-lucide-check
-                                            v-if="isPicked(pane.side, pane.meta.block[row.idx])"
-                                            width="10"
-                                            height="10" />
-                                    </button>
-                                </span>
-                                <span class="ln">{{ row.idx + 1 }}</span>
-                                <span class="ck">
-                                    <button
-                                        v-if="pane.meta.block[row.idx] >= 0"
-                                        class="conflict-check"
+                                v-for="pane in panes"
+                                :key="pane.side"
+                                :ref="setPaneRef(pane.side)"
+                                class="conflict-pane"
+                                :class="[pane.side, { missing: !pane.exists }]"
+                                @scroll.passive="onPaneScroll">
+                                <div class="pane-head">
+                                    <span class="pane-dot" />
+                                    <span class="pane-title">{{ pane.title }}</span>
+                                    <span
+                                        class="pane-label"
+                                        :title="pane.label"
+                                        >{{ pane.label }}</span
+                                    >
+                                </div>
+                                <div
+                                    v-if="!pane.exists"
+                                    class="pane-empty">
+                                    (this side deleted the file)
+                                </div>
+                                <template v-else>
+                                    <div
+                                        class="diff-spacer"
+                                        :style="{ height: `${pane.padTop}px` }" />
+                                    <div
+                                        v-for="row in pane.rows"
+                                        :key="row.idx"
+                                        class="diff-line ctx conflict-line"
                                         :class="{
-                                            picked: isLinePicked(pane.side, pane.meta.block[row.idx], pane.meta.lineInBlock[row.idx]),
+                                            hl: pane.meta.block[row.idx] >= 0,
+                                            current: pane.meta.block[row.idx] >= 0 && pane.meta.block[row.idx] === currentBlock,
+                                            'blk-start': pane.meta.start[row.idx],
+                                            picked:
+                                                pane.meta.block[row.idx] >= 0 &&
+                                                isLinePicked(pane.side, pane.meta.block[row.idx], pane.meta.lineInBlock[row.idx]),
+                                            settled: pane.meta.block[row.idx] >= 0 && blockPicked(blocks[pane.meta.block[row.idx]]),
                                         }"
-                                        :title="`Include this ${pane.side === 'ours' ? repoStore.oursLabel : repoStore.theirsLabel} line in the output`"
-                                        @click.stop="toggleLine(pane.side, pane.meta.block[row.idx], pane.meta.lineInBlock[row.idx])">
-                                        <i-lucide-check
-                                            v-if="isLinePicked(pane.side, pane.meta.block[row.idx], pane.meta.lineInBlock[row.idx])"
-                                            width="10"
-                                            height="10" />
-                                    </button>
-                                </span>
-                                <!-- eslint-disable-next-line vue/no-v-html -->
-                                <pre v-html="paneHtmlFor(pane.side, row.line, row.idx)" />
+                                        @click="pane.meta.block[row.idx] >= 0 && setCurrent(pane.meta.block[row.idx])">
+                                        <div
+                                            v-if="pane.meta.start[row.idx]"
+                                            class="conflict-hunk"
+                                            :class="{ open: !blockPicked(blocks[pane.meta.block[row.idx]]) }">
+                                            <i-lucide-check
+                                                v-if="blockPicked(blocks[pane.meta.block[row.idx]])"
+                                                class="hunk-done"
+                                                width="12"
+                                                height="12"
+                                                aria-hidden="true" />
+                                            <span
+                                                v-else
+                                                class="hunk-open-dot" />
+                                            <span class="hunk-title"
+                                                >Conflict {{ pane.meta.block[row.idx] + 1 }} ·
+                                                {{ lineCount(blocks[pane.meta.block[row.idx]][pane.side].length) }}</span
+                                            >
+                                            <span
+                                                v-if="partialNote(pane.side, pane.meta.block[row.idx])"
+                                                class="hunk-note"
+                                                >· {{ partialNote(pane.side, pane.meta.block[row.idx]) }}</span
+                                            >
+                                            <button
+                                                class="hunk-use"
+                                                :class="{ active: sideFull(pane.side, pane.meta.block[row.idx]) }"
+                                                :title="`Use every ${pane.label} line of this conflict`"
+                                                @click.stop="useSide(pane.side, pane.meta.block[row.idx])">
+                                                <i-lucide-check
+                                                    v-if="sideFull(pane.side, pane.meta.block[row.idx])"
+                                                    width="11"
+                                                    height="11"
+                                                    aria-hidden="true" />
+                                                {{ sideFull(pane.side, pane.meta.block[row.idx]) ? 'Using' : 'Use' }} {{ pane.label }}
+                                            </button>
+                                        </div>
+                                        <span class="ln">{{ row.idx + 1 }}</span>
+                                        <span class="ck">
+                                            <button
+                                                v-if="pane.meta.block[row.idx] >= 0"
+                                                class="conflict-check"
+                                                :class="{
+                                                    picked: isLinePicked(pane.side, pane.meta.block[row.idx], pane.meta.lineInBlock[row.idx]),
+                                                }"
+                                                :title="`Include this ${pane.label} line in the output`"
+                                                @click.stop="toggleLine(pane.side, pane.meta.block[row.idx], pane.meta.lineInBlock[row.idx])">
+                                                <i-lucide-check
+                                                    v-if="isLinePicked(pane.side, pane.meta.block[row.idx], pane.meta.lineInBlock[row.idx])"
+                                                    width="10"
+                                                    height="10" />
+                                            </button>
+                                        </span>
+                                        <!-- eslint-disable-next-line vue/no-v-html -->
+                                        <pre v-html="paneHtmlFor(pane.side, row.line, row.idx)" />
+                                    </div>
+                                    <div
+                                        class="diff-spacer"
+                                        :style="{ height: `${pane.padBottom}px` }" />
+                                </template>
                             </div>
-                            <div
-                                class="diff-spacer"
-                                :style="{ height: `${pane.padBottom}px` }" />
-                        </template>
-                    </div>
-                </div>
+                        </div>
 
-                <div
-                    class="conflict-splitter"
-                    title="Drag to resize the output pane"
-                    @mousedown="startOutputResize" />
-
-                <div
-                    class="conflict-output"
-                    :style="{ flexBasis: `${ui.conflictOutputHeight}%` }">
-                    <div class="pane-head">
-                        <span class="pane-title">OUTPUT</span>
-                        <span
-                            v-if="manualOutput !== null"
-                            class="pane-label"
-                            >edited by hand — picks won't update this</span
-                        >
-                        <span
-                            v-else
-                            class="pane-label"
-                            >merged result</span
-                        >
-                        <span
-                            class="chip conflict-chip"
-                            :class="{ ok: !unresolvedCount }">
-                            {{ unresolvedCount ? `${unresolvedCount} unresolved` : 'all picked' }}
-                        </span>
-                    </div>
-                    <textarea
-                        v-if="manualOutput !== null"
-                        ref="outputEl"
-                        v-model="manualOutput"
-                        class="output-edit"
-                        spellcheck="false"
-                        @scroll.passive="onPaneScroll" />
-                    <div
-                        v-else
-                        ref="outputEl"
-                        class="output-body"
-                        @scroll.passive="onPaneScroll">
                         <div
-                            class="diff-spacer"
-                            :style="{ height: `${outputWindow.padTop}px` }" />
-                        <template
-                            v-for="row in outputRows"
-                            :key="row.idx">
-                            <div
-                                v-if="row.row.kind === 'gap'"
-                                class="out-gap"
-                                :class="{ 'out-current': row.row.block === currentBlock }"
-                                @click="setCurrent(row.row.block)">
-                                <span class="out-gap-label">Unresolved conflict {{ row.row.block + 1 }} — pick a side</span>
-                                <span class="out-gap-sub">{{ row.row.oursN + row.row.theirsN }} lines hidden</span>
-                                <span class="out-gap-actions">
-                                    <button
-                                        class="out-gap-btn"
-                                        :title="`Take every ${repoStore.oursLabel} line of conflict ${row.row.block + 1}`"
-                                        @click.stop="takeBlockSide('ours', row.row.block)">
-                                        {{ repoStore.oursLabel }}
-                                    </button>
-                                    <button
-                                        class="out-gap-btn"
-                                        title="Take both sides (ours first, then theirs)"
-                                        @click.stop="takeBoth(row.row.block)">
-                                        Both
-                                    </button>
-                                    <button
-                                        class="out-gap-btn"
-                                        :title="`Take every ${repoStore.theirsLabel} line of conflict ${row.row.block + 1}`"
-                                        @click.stop="takeBlockSide('theirs', row.row.block)">
-                                        {{ repoStore.theirsLabel }}
-                                    </button>
+                            class="conflict-splitter"
+                            title="Drag to resize the output pane"
+                            @mousedown="startOutputResize" />
+
+                        <div
+                            class="conflict-output"
+                            :style="{ flexBasis: `${ui.conflictOutputHeight}%` }">
+                            <div class="pane-head">
+                                <span class="pane-dot" />
+                                <span class="pane-title">OUTPUT</span>
+                                <span
+                                    v-if="manualOutput !== null"
+                                    class="pane-label"
+                                    >edited by hand — picks won't update this</span
+                                >
+                                <span
+                                    v-else
+                                    class="pane-label"
+                                    >merged result · colour shows which side a line came from</span
+                                >
+                                <span
+                                    class="conflict-chip"
+                                    :class="{ ok: !unresolvedCount }">
+                                    {{ unresolvedCount ? `${unresolvedCount} unresolved` : 'all picked' }}
                                 </span>
                             </div>
+                            <textarea
+                                v-if="manualOutput !== null"
+                                ref="outputEl"
+                                v-model="manualOutput"
+                                class="output-edit"
+                                spellcheck="false"
+                                @scroll.passive="onPaneScroll" />
                             <div
                                 v-else
-                                class="diff-line ctx output-line"
-                                :class="{
-                                    'out-hl': row.row.block >= 0,
-                                    'out-current': row.row.block >= 0 && row.row.block === currentBlock,
-                                }">
-                                <span class="ln">{{ row.idx + 1 }}</span>
-                                <!-- eslint-disable-next-line vue/no-v-html -->
-                                <pre v-html="outputHtmlFor(row.idx)" />
+                                ref="outputEl"
+                                class="output-body"
+                                @scroll.passive="onPaneScroll">
+                                <div
+                                    class="diff-spacer"
+                                    :style="{ height: `${outputWindow.padTop}px` }" />
+                                <template
+                                    v-for="row in outputRows"
+                                    :key="row.idx">
+                                    <div
+                                        v-if="row.row.kind === 'gap'"
+                                        class="out-gap"
+                                        :class="{ 'out-current': row.row.block === currentBlock }"
+                                        @click="setCurrent(row.row.block)">
+                                        <div class="out-gap-card">
+                                            <i-lucide-alert-triangle
+                                                width="15"
+                                                height="15"
+                                                aria-hidden="true" />
+                                            <span class="out-gap-text">
+                                                <span class="out-gap-label">Conflict {{ row.row.block + 1 }} — pick a side</span>
+                                                <span class="out-gap-sub">{{ row.row.oursN + row.row.theirsN }} lines hidden</span>
+                                            </span>
+                                            <span class="segmented out-gap-actions">
+                                                <button
+                                                    class="out-gap-btn ours"
+                                                    :title="`Take every ${repoStore.oursLabel} line of conflict ${row.row.block + 1}`"
+                                                    @click.stop="takeBlockSide('ours', row.row.block)">
+                                                    {{ repoStore.oursLabel }}
+                                                </button>
+                                                <button
+                                                    class="out-gap-btn"
+                                                    title="Take both sides (ours first, then theirs)"
+                                                    @click.stop="takeBoth(row.row.block)">
+                                                    Both
+                                                </button>
+                                                <button
+                                                    class="out-gap-btn theirs"
+                                                    :title="`Take every ${repoStore.theirsLabel} line of conflict ${row.row.block + 1}`"
+                                                    @click.stop="takeBlockSide('theirs', row.row.block)">
+                                                    {{ repoStore.theirsLabel }}
+                                                </button>
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <div
+                                        v-else
+                                        class="diff-line ctx output-line"
+                                        :class="[
+                                            row.row.side ? `from-${row.row.side}` : '',
+                                            { 'out-current': row.row.block >= 0 && row.row.block === currentBlock },
+                                        ]">
+                                        <span class="ln">{{ row.idx + 1 }}</span>
+                                        <!-- eslint-disable-next-line vue/no-v-html -->
+                                        <pre v-html="outputHtmlFor(row.idx)" />
+                                    </div>
+                                </template>
+                                <div
+                                    class="diff-spacer"
+                                    :style="{ height: `${outputWindow.padBottom}px` }" />
                             </div>
-                        </template>
-                        <div
-                            class="diff-spacer"
-                            :style="{ height: `${outputWindow.padBottom}px` }" />
+                        </div>
                     </div>
+
+                    <aside
+                        class="conflict-nav"
+                        aria-label="Conflicts in this file">
+                        <div class="conflict-nav-head">
+                            <div class="conflict-nav-title">
+                                <span>Conflicts</span>
+                                <span class="conflict-nav-count"
+                                    ><b>{{ resolvedCount }}</b> of {{ blocks.length }} done</span
+                                >
+                            </div>
+                            <div class="conflict-progress">
+                                <div
+                                    class="conflict-progress-fill"
+                                    :style="{ width: `${progressPct}%` }" />
+                            </div>
+                        </div>
+                        <div class="conflict-nav-list">
+                            <button
+                                v-for="item in navItems"
+                                :key="item.index"
+                                class="conflict-nav-item"
+                                :class="{ current: item.index === currentBlock }"
+                                :aria-current="item.index === currentBlock ? 'true' : undefined"
+                                @click="jumpToBlock(item.index)">
+                                <span
+                                    class="conflict-nav-num"
+                                    :class="{ open: item.choice === 'open' }"
+                                    >{{ item.index + 1 }}</span
+                                >
+                                <span class="conflict-nav-text">
+                                    <span class="conflict-nav-range">{{ item.range }}</span>
+                                    <span class="conflict-nav-sizes">{{ item.sizes }}</span>
+                                </span>
+                                <span
+                                    class="conflict-nav-chip"
+                                    :class="item.choice"
+                                    :title="item.chip"
+                                    >{{ item.chip }}</span
+                                >
+                            </button>
+                        </div>
+                        <div class="conflict-nav-foot">
+                            <span class="conflict-nav-label">Whole file</span>
+                            <div class="conflict-nav-all">
+                                <button
+                                    class="conflict-take-all ours"
+                                    :class="{ active: allPickedFor('ours') }"
+                                    :title="`Take every ${repoStore.oursLabel} line of every conflict`"
+                                    @click="toggleAllPicks('ours')">
+                                    All {{ repoStore.oursLabel }}
+                                </button>
+                                <button
+                                    class="conflict-take-all theirs"
+                                    :class="{ active: allPickedFor('theirs') }"
+                                    :title="`Take every ${repoStore.theirsLabel} line of every conflict`"
+                                    @click="toggleAllPicks('theirs')">
+                                    All {{ repoStore.theirsLabel }}
+                                </button>
+                            </div>
+                        </div>
+                    </aside>
                 </div>
 
                 <div class="conflict-footer">
                     <button
                         class="footer-btn footer-reset"
+                        :disabled="manualOutput === null"
                         title="Discard manual edits — let the picks drive the output again"
                         @click="discardManualEdit()">
                         <i-lucide-rotate-ccw
@@ -879,16 +1011,20 @@
                         <i-lucide-pencil
                             width="12"
                             height="12" />
-                        Edit manual
+                        Edit manually
                     </button>
-                    <div
-                        class="conflict-progress"
-                        :title="`${resolvedCount} of ${blocks.length} conflicts resolved`">
-                        <div
-                            class="conflict-progress-fill"
-                            :style="{ width: `${progressPct}%` }" />
-                    </div>
-                    <span class="footer-count">{{ resolvedCount }}/{{ blocks.length }} resolved</span>
+                    <span class="footer-spacer" />
+                    <span
+                        class="footer-count"
+                        :title="`${resolvedCount} of ${blocks.length} conflicts resolved`"
+                        ><b>{{ resolvedCount }}</b> of {{ blocks.length }} resolved</span
+                    >
+                    <span class="footer-spacer" />
+                    <span
+                        v-if="!canSave"
+                        class="footer-hint"
+                        >{{ saveHint }}</span
+                    >
                     <button
                         class="footer-btn footer-save"
                         :disabled="!canSave"
