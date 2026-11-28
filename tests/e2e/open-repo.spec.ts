@@ -35,7 +35,7 @@ test('opening a folder without .git asks before initializing (cancel keeps it un
     const dialog = page.locator('.confirm-dialog')
     await expect(dialog).toBeVisible()
     await expect(dialog.locator('#confirm-dialog-title')).toHaveText('Initialize repository?')
-    await expect(dialog.locator('#confirm-dialog-message')).toContainText(folder)
+    await expect(dialog.locator('.confirm-target-path')).toContainText(folder)
 
     await dialog.getByRole('button', { name: 'Cancel' }).click()
     await expect(dialog).toHaveCount(0)

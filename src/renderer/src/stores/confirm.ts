@@ -1,11 +1,62 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
+
+/** Icons a confirm can draw — the header tile, the confirm button and target rows share one set (mapped in ConfirmDialog.vue). */
+export type ConfirmIcon =
+    | 'delete'
+    | 'reset'
+    | 'force-push'
+    | 'revert'
+    | 'reflog'
+    | 'push'
+    | 'stash'
+    | 'workspace'
+    | 'key'
+    | 'terminal'
+    | 'kill'
+    | 'close'
+    | 'init'
+    | 'edit'
+    | 'branch'
+    | 'remote'
+    | 'tag'
+    | 'commit'
+    | 'file'
+    | 'folder'
+
+/** One row of the target card. Parts render in this order: icon, ref, → to, hash, text, path, meta. */
+export interface ConfirmTargetRow {
+    icon?: ConfirmIcon
+    /** Ref chip — local branch (blue), remote ref (purple) or tag (yellow). */
+    ref?: { name: string; kind: 'branch' | 'remote' | 'tag' }
+    /** Where a ref moves or is pushed to — another ref chip or a commit hash, drawn after an arrow. */
+    to?: { name: string; kind: 'branch' | 'remote' | 'tag' | 'hash' }
+    hash?: string
+    /** Plain label: a stash message, terminal name, commit subject. */
+    text?: string
+    /** Monospace path; the folder part is dimmed like the Changes panel. */
+    path?: string
+    /** Right-aligned hint such as "local", "untracked", "3 shells". */
+    meta?: string
+}
+
 export interface ConfirmOptions {
     title?: string
+    /** Subtitle under the title — what happens when confirmed. */
     message: string
     confirmLabel?: string
-    danger?: boolean
-    confirmIcon?: 'reset' | 'delete' | 'force-push'
+    cancelLabel?: string
+    /** Red for destructive actions, orange for risky ones; omitted = neutral teal. */
+    tone?: 'danger' | 'warn'
+    /** Header tile icon for plain confirms (flow and changes dialogs pick their own). */
+    icon?: ConfirmIcon
+    confirmIcon?: ConfirmIcon
+    /** Card naming what the action applies to, e.g. `{ label: 'Branch', rows: [{ icon: 'branch', ref: … }] }`. */
+    target?: { label: string; rows: ConfirmTargetRow[] }
+    /** Short consequence list — what is lost, what needs care, what is kept. */
+    effects?: { kind: 'lost' | 'warn' | 'kept'; text: string }[]
+    /** Footer recovery hint: "Cannot be undone" / "Undo from the toast" / "Nothing on disk changes". */
+    note?: 'irreversible' | 'undoable' | 'disk-safe'
     /**
      * Merge-style dialog (branch merge, cherry-pick): the header reads "<verb> <from> into <to>", the message becomes its subtitle, and the
      * body shows a From/Into card with a small lane diagram. `label: 'cherry-pick'` switches the verb and the row names.

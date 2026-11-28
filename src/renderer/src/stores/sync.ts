@@ -6,7 +6,8 @@ import { ref } from 'vue'
  * Shared fetch/pull/push actions used by both the tab-bar sync buttons and the global keyboard shortcuts, so both paths share the busy
  * guard and toasts.
  */
-import { confirmDialog } from '../utils/confirm'
+import { confirmDialog, forcePushConfirm } from '../utils/confirm'
+import { useRepoStore } from './repo'
 import { useUiTransientStore } from './uiTransient'
 
 export const useSyncStore = defineStore('sync', () => {
@@ -35,12 +36,7 @@ export const useSyncStore = defineStore('sync', () => {
         sync('Pull', () => window.api.pull(rebase), rebase ? 'Pull (rebase) completed' : 'Pull completed', refresh)
     const push = async (refresh: () => Promise<unknown>, force = false) => {
         if (force) {
-            const ok = await confirmDialog({
-                message: 'Force push will overwrite the remote branch history.\nThis cannot be undone.',
-                confirmLabel: 'Force push',
-                confirmIcon: 'force-push',
-                danger: true,
-            })
+            const ok = await confirmDialog(forcePushConfirm(useRepoStore().repo?.branch ?? 'current branch'))
             if (!ok) return
         }
         return sync('Push', () => window.api.push(force), force ? 'Force push completed' : 'Push completed', refresh)

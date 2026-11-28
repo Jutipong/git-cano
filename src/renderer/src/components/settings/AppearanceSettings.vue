@@ -22,9 +22,11 @@
 
     async function resetAppearance() {
         const ok = await confirmDialog({
-            message: 'Reset appearance settings to defaults?',
+            title: 'Reset appearance settings',
+            message: 'Appearance options go back to their defaults.',
             confirmLabel: 'Reset',
-            danger: true,
+            tone: 'danger',
+            icon: 'reset',
             confirmIcon: 'reset',
         })
         if (!ok) return

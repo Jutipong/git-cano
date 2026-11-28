@@ -62,9 +62,11 @@
 
     async function resetTerminal() {
         const ok = await confirmDialog({
-            message: 'Reset terminal settings to defaults?',
+            title: 'Reset terminal settings',
+            message: 'Terminal options go back to their defaults.',
             confirmLabel: 'Reset',
-            danger: true,
+            tone: 'danger',
+            icon: 'reset',
             confirmIcon: 'reset',
         })
         if (!ok) return

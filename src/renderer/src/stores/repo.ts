@@ -257,8 +257,10 @@ export const useRepoStore = defineStore('repo', () => {
             }
             const ok = await confirmDialog({
                 title: 'Initialize repository?',
-                message: `"${result.dir}" is not a Git repository. Initialize one here? Existing files are left untouched.`,
+                message: 'This folder is not a Git repository yet. Existing files are left untouched.',
+                target: { label: 'Folder', rows: [{ icon: 'folder', path: result.dir }] },
                 confirmLabel: 'Initialize',
+                icon: 'init',
             })
             if (!ok) return
             const status = await uiTransient.withBusy(() => window.api.initRepo(result.dir), 'Initializing repository…')
@@ -440,9 +442,12 @@ export const useRepoStore = defineStore('repo', () => {
             shells === 0 ? '' : shells === 1 ? ' Its terminal session also ends.' : ` Its ${shells} terminal sessions also end.`
         const ok = await confirmDialog({
             title: `Close ${tab.name}`,
-            message: `Closing this repository tab removes it from the workspace.${sessionNote} Nothing on disk is changed.`,
+            message: `The tab is removed from this workspace.${sessionNote}`,
+            target: { label: 'Repository', rows: [{ icon: 'folder', path: tab.path }] },
+            note: 'disk-safe',
             confirmLabel: 'Close repo',
-            danger: true,
+            tone: 'danger',
+            icon: 'close',
         })
         if (!ok) return
         const wasActive = index === activeTab.value

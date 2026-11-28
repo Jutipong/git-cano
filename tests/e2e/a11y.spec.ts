@@ -64,7 +64,7 @@ test('confirm dialog is modal, traps tab and keeps the settings modal open', asy
     await expect(dialog).toHaveAttribute('role', 'dialog')
     await expect(dialog).toHaveAttribute('aria-modal', 'true')
     await expect(dialog).toHaveAttribute('aria-labelledby', 'confirm-dialog-title')
-    await expect(page.locator('#confirm-dialog-title')).toHaveText('Confirm')
+    await expect(page.locator('#confirm-dialog-title')).toHaveText('Reset shortcuts')
 
     const cancel = page.locator('.confirm-dialog-actions .btn').first()
     const confirm = page.locator('.confirm-dialog-actions .btn.danger')

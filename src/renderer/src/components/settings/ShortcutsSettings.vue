@@ -85,9 +85,11 @@
 
     async function resetShortcutsToDefaults() {
         const ok = await confirmDialog({
-            message: 'Reset all custom shortcuts to defaults?',
+            title: 'Reset shortcuts',
+            message: 'Every custom shortcut goes back to its default.',
             confirmLabel: 'Reset',
-            danger: true,
+            tone: 'danger',
+            icon: 'reset',
             confirmIcon: 'reset',
         })
         if (!ok) return

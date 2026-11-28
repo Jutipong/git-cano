@@ -815,10 +815,15 @@
             title: count > 1 ? `Close ${count} terminals` : 'Close terminal',
             message:
                 count > 1
-                    ? `Closing these ${count} terminals will end their shell sessions and clear their scrollback.`
-                    : 'Closing the terminal will end its shell session and clear its scrollback.',
+                    ? 'Their shell sessions end and their scrollback is cleared.'
+                    : 'The shell session ends and its scrollback is cleared.',
+            target: {
+                label: 'Repository',
+                rows: [{ icon: 'folder', path, meta: `${count} shell${count > 1 ? 's' : ''}` }],
+            },
             confirmLabel: count > 1 ? `Close ${count} terminals` : 'Close terminal',
-            danger: true,
+            tone: 'danger',
+            icon: 'terminal',
         })
         if (ok) await terminalStore.closeRepoTerminals(path)
     }
@@ -829,9 +834,11 @@
         if (!label) return false
         const ok = await confirmDialog({
             title: `Close ${label}`,
-            message: 'Closing this terminal will end its shell session and clear its scrollback.',
+            message: 'The shell session ends and its scrollback is cleared.',
+            target: { label: 'Terminal', rows: [{ icon: 'terminal', text: label, meta: path.split(/[\\/]/).pop() }] },
             confirmLabel: 'Close terminal',
-            danger: true,
+            tone: 'danger',
+            icon: 'terminal',
         })
         if (ok) terminalStore.closeTerminalTab(path, id)
         return ok
@@ -943,11 +950,20 @@
             uiTransient.notify('No terminals are running', 'info')
             return
         }
+        const runningIn = Object.entries(terminalStore.terminals)
+            .filter(([, state]) => state.tabs.length > 0)
+            .map(([path, state]) => ({
+                icon: 'folder' as const,
+                path,
+                meta: `${state.tabs.length} shell${state.tabs.length > 1 ? 's' : ''}`,
+            }))
         const ok = await confirmDialog({
             title: `Kill ${total} terminal${total > 1 ? 's' : ''}`,
-            message: 'Every running shell will end, including those of repositories that are not on screen.',
+            message: 'Every running shell ends, including those of repositories that are not on screen.',
+            target: { label: 'Running in', rows: runningIn },
             confirmLabel: 'Kill all',
-            danger: true,
+            tone: 'danger',
+            icon: 'kill',
         })
         if (!ok) return
         const killed = await terminalStore.killAllTerminals()
@@ -1201,8 +1217,12 @@
 
     async function revertCommit(commit: CommitNode) {
         const ok = await confirmDialog({
-            message: `Revert commit ${commit.shortHash}?`,
+            title: 'Revert commit',
+            message: `A new commit on ${repoStore.repo?.branch ?? 'HEAD'} undoes these changes.`,
+            target: { label: 'Commit', rows: [{ icon: 'commit', hash: commit.shortHash, text: commit.subject }] },
+            note: 'undoable',
             confirmLabel: 'Revert',
+            icon: 'revert',
         })
         if (!ok) return
         try {
@@ -1217,14 +1237,35 @@
     }
 
     async function resetTo(commit: CommitNode, mode: 'soft' | 'hard') {
-        const ok = await confirmDialog({
-            message:
-                mode === 'soft'
-                    ? `Soft reset "${repoStore.repo?.branch}" to ${commit.shortHash}?\nAll changes stay staged (nothing is lost).`
-                    : `Hard reset "${repoStore.repo?.branch}" to ${commit.shortHash}?\nAll uncommitted changes will be lost.`,
-            confirmLabel: mode === 'soft' ? 'Reset (soft)' : 'Reset (hard)',
-            danger: mode === 'hard',
-        })
+        const branch = repoStore.repo?.branch ?? 'HEAD'
+        const move: ConfirmOptions['target'] = {
+            label: 'Move',
+            rows: [{ ref: { name: branch, kind: 'branch' }, to: { name: commit.shortHash, kind: 'hash' }, text: commit.subject }],
+        }
+        const softReset: ConfirmOptions = {
+            title: `Soft reset ${branch}`,
+            message: 'Moves the branch. Changes from the undone commits stay staged — nothing is lost.',
+            target: move,
+            note: 'undoable',
+            confirmLabel: 'Soft reset',
+            icon: 'reset',
+            confirmIcon: 'reset',
+        }
+        const hardReset: ConfirmOptions = {
+            title: `Hard reset ${branch}`,
+            message: 'Moves the branch and overwrites the index and working tree.',
+            target: move,
+            effects: [
+                { kind: 'lost', text: 'All uncommitted changes are lost' },
+                { kind: 'kept', text: `Commits after ${commit.shortHash} stay in the reflog` },
+            ],
+            note: 'undoable',
+            confirmLabel: 'Hard reset',
+            tone: 'danger',
+            icon: 'reset',
+            confirmIcon: 'reset',
+        }
+        const ok = await confirmDialog(mode === 'soft' ? softReset : hardReset)
         if (!ok) return
         try {
             await uiTransient.withBusy(async () => {

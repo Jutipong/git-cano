@@ -5933,10 +5933,6 @@ body {
     color: var(--text);
 }
 
-.confirm-dialog-header.orange {
-    color: var(--orange);
-}
-
 /* merge-style dialogs (flow, not danger): neutral title, tinted branch icon */
 
 .confirm-dialog-header.flow {
@@ -6026,16 +6022,27 @@ body {
     height: var(--control-h-lg);
     color: var(--teal);
     background: color-mix(in srgb, var(--teal) 16%, transparent);
-    border-radius: var(--radius-md);
+    border-radius: 50%;
 }
 
-.merge-dialog-header.conflict .merge-dialog-icon {
+.merge-dialog-header.warn .merge-dialog-icon {
     color: var(--orange);
     background: color-mix(in srgb, var(--orange) 16%, transparent);
 }
 
+.merge-dialog-header.danger .merge-dialog-icon {
+    color: var(--red);
+    background: color-mix(in srgb, var(--red) 16%, transparent);
+}
+
 .merge-dialog-heading {
+    flex: 1;
     min-width: 0;
+}
+
+/* the 24px ✕ centres on the 32px icon tile */
+.merge-dialog-header .commit-close-btn {
+    margin-top: var(--space-1);
 }
 
 .merge-dialog-heading strong {
@@ -6359,65 +6366,134 @@ body {
     background: var(--orange);
 }
 
-.confirm-status {
+/* plain confirms: a target card (ref / commit / path rows), a consequence list and a recovery note */
+
+.confirm-target-rows {
     display: flex;
-    align-items: center;
-    gap: 7px;
-    margin-bottom: 10px;
-    color: var(--text-secondary);
-    font-size: 12px;
-    font-weight: 500;
+    flex-direction: column;
+    gap: var(--space-1);
 }
 
-.confirm-status svg {
+.confirm-target-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 0;
+    min-height: var(--control-h-lg);
+    padding: 0 var(--space-4);
+    background: var(--surface-0);
+    border: 1px solid var(--line-soft);
+    border-radius: var(--radius-md);
+    font-size: var(--font-base);
+}
+
+.confirm-target-icon,
+.confirm-target-arrow {
+    flex: none;
+    color: var(--text-muted);
+}
+
+.confirm-ref {
+    flex: none;
+    max-width: 60%;
+    overflow: hidden;
+    padding: 1px 7px;
+    color: var(--blue);
+    background: color-mix(in srgb, var(--blue) 12%, transparent);
+    border-radius: var(--radius-pill);
+    font-family: var(--font-mono);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.confirm-ref.remote {
+    color: var(--purple);
+    background: color-mix(in srgb, var(--purple) 14%, transparent);
+}
+
+.confirm-ref.tag {
+    color: var(--yellow);
+    background: color-mix(in srgb, var(--yellow) 12%, transparent);
+}
+
+.confirm-hash {
+    flex: none;
+    color: var(--yellow);
+    font-family: var(--font-mono);
+}
+
+.confirm-target-text,
+.confirm-target-path {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text-secondary);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    user-select: text;
+}
+
+.confirm-target-path {
+    color: var(--text);
+    font-family: var(--font-mono);
+}
+
+.confirm-target-path .dir {
+    color: var(--text-muted);
+}
+
+.confirm-target-meta {
+    flex: none;
+    margin-left: auto;
+    color: var(--text-muted);
+    font-size: var(--font-sm);
+}
+
+.confirm-effects {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.confirm-effects li {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    color: var(--text-secondary);
+    font-size: var(--font-base);
+    line-height: 1.45;
+}
+
+.confirm-effects li > svg {
     flex: none;
 }
 
-/* merge preflight result renders as one joined card: status head + message body.
-   (Only dialogs passing a status hit these selectors — plain confirms keep the bare <pre>.) */
-
-.confirm-status-warn,
-.confirm-status-ok {
-    padding: 9px 11px;
-    margin-bottom: 0;
-    font-weight: 600;
-    border: 1px solid;
-    border-bottom: 0;
-    border-radius: 10px 10px 0 0;
+.confirm-effects .lost > svg {
+    color: var(--red);
 }
 
-.confirm-status-warn {
+.confirm-effects .warn > svg {
     color: var(--orange);
-    background: color-mix(in srgb, var(--orange) 9%, transparent);
-    border-color: color-mix(in srgb, var(--orange) 38%, transparent);
 }
 
-.confirm-status-ok {
+.confirm-effects .kept > svg {
     color: var(--green);
-    background: color-mix(in srgb, var(--green) 8%, transparent);
-    border-color: color-mix(in srgb, var(--green) 35%, transparent);
 }
 
-.confirm-status-warn + pre,
-.confirm-status-ok + pre {
-    padding: 0 11px 9px 32px;
-    border: 1px solid;
-    border-top: 0;
-    border-radius: 0 0 10px 10px;
+.confirm-note {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
 }
 
-.confirm-status-warn + pre {
-    background: color-mix(in srgb, var(--orange) 9%, transparent);
-    border-color: color-mix(in srgb, var(--orange) 38%, transparent);
+.confirm-note.irreversible {
+    color: var(--red);
 }
 
-.confirm-status-ok + pre {
-    background: color-mix(in srgb, var(--green) 8%, transparent);
-    border-color: color-mix(in srgb, var(--green) 35%, transparent);
-}
-
-.confirm-status-unknown {
-    opacity: 0.75;
+.confirm-note.undoable {
+    color: var(--green);
 }
 
 /* ---- Conflict resolution (in Changes panel) ---- */

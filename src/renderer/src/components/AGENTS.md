@@ -201,8 +201,16 @@ Panel/modal component patterns. Loaded automatically when working under
   the orange `.btn.warn` and a `… & resolve` label. The commit count comes from `MergeCheck.commits`
   (`rev-list --count target..source`, filled by `checkMergeConflicts` only — cherry-pick leaves it unset).
   The dirty-worktree block (`changes`, from `ensureCleanWorktree`) reuses the same shell with a "Changed
-  files" list using the Changes panel's status badges. Plain confirms (neither) keep the generic
-  header/body/status layout.
+  files" list using the Changes panel's status badges.
+- **Every confirm uses that one shell** — there is no separate plain layout any more. A plain confirm
+  passes `title`, `message` (the subtitle: what happens), a header `icon` and a `tone` (`danger` red,
+  `warn` orange, omitted = teal primary), plus whichever of: `target` (a labelled card of rows — ref
+  chips blue/purple/yellow for branch/remote/tag, `ref → to` for a ref move, a yellow hash, a subject,
+  a Windows/POSIX path with the folder dimmed, a right-aligned meta), `effects` (lost / warn / kept
+  lines) and `note` (footer: `irreversible` "Cannot be undone", `undoable` "Undo from the toast" — only
+  for actions that really call `notifyUndoable`, `disk-safe` "Nothing on disk changes"). The header ✕
+  is `tabindex="-1"` like the create forms. Force push is shared by the sidebar and the sync button
+  through `forcePushConfirm()` in `utils/confirm.ts`.
 - **ConflictView** is ours | theirs over the Output, with a 220px **conflict navigator on the right**
   (`.conflict-nav`: progress, one row per block with its line range and a status chip from
   `blockChoice()` — ours / theirs / both / open — plus the whole-file "All `<side>`" buttons). Each side's

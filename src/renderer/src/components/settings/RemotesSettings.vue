@@ -90,9 +90,20 @@
 
     async function deleteKey(key: SshKeyInfo) {
         const ok = await confirmDialog({
-            message: `Permanently delete "${key.name}" (private + public key) from ~/.ssh? This cannot be undone.`,
-            confirmLabel: 'Delete',
-            danger: true,
+            title: `Delete SSH key ${key.name}`,
+            message: 'Both key files are permanently deleted.',
+            target: {
+                label: 'Files',
+                rows: [
+                    { icon: 'file', path: key.privateKeyPath, meta: 'private' },
+                    { icon: 'file', path: key.publicKeyPath, meta: 'public' },
+                ],
+            },
+            note: 'irreversible',
+            confirmLabel: 'Delete key',
+            tone: 'danger',
+            icon: 'key',
+            confirmIcon: 'delete',
         })
         if (!ok) return
         try {

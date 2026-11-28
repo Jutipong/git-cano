@@ -154,7 +154,7 @@ test('the repo tab menu kills only that repo’s shells, and only while it owns 
 
     // Cancelling the shared confirm leaves both repos' shells running.
     await kill.click()
-    await expect(page.locator('.confirm-dialog-header')).toContainText('Close terminal')
+    await expect(page.locator('#confirm-dialog-title')).toContainText('Close terminal')
     await page.locator('.confirm-dialog button', { hasText: 'Cancel' }).click()
     await expect(page.locator('.confirm-dialog')).toHaveCount(0)
     await expect(page.locator('.terminal-panel')).toHaveCount(2)
@@ -526,7 +526,7 @@ test('closing the repo tab asks first, then kills its shells, and the other repo
 
     // Cancelling leaves the repo, and its shell, open.
     await firstTab.locator('.tab-close').click()
-    await expect(page.locator('.confirm-dialog-header')).toContainText(`Close ${name}`)
+    await expect(page.locator('#confirm-dialog-title')).toContainText(`Close ${name}`)
     await page.locator('.confirm-dialog button', { hasText: 'Cancel' }).click()
     await expect(page.locator('.repo-tab')).toHaveCount(2)
     await expect(page.locator('.terminal-panel')).toHaveCount(2)
@@ -1078,7 +1078,7 @@ test('Alt+F4 in the focused terminal closes the panel instead of the window', as
     // The header ✕'s keyboard twin: the confirm appears and the window stays open. Cancelling hands
     // the keyboard back to the shell, so a second press still targets the panel.
     await page.keyboard.press('Alt+F4')
-    await expect(page.locator('.confirm-dialog-header')).toContainText('Close terminal')
+    await expect(page.locator('#confirm-dialog-title')).toContainText('Close terminal')
     await page.locator('.confirm-dialog button', { hasText: 'Cancel' }).click()
     await expect(shell).toBeFocused()
     await expect(panel.locator('.terminal-tab')).toHaveCount(1)
@@ -1112,7 +1112,7 @@ test('Ctrl+W closes the focused terminal tab behind a confirm, and the repo tab 
 
     const activeLabel = await panel.locator('.terminal-tab.active .terminal-tab-label').innerText()
     await page.keyboard.press('Control+w')
-    await expect(page.locator('.confirm-dialog-header')).toContainText(`Close ${activeLabel}`)
+    await expect(page.locator('#confirm-dialog-title')).toContainText(`Close ${activeLabel}`)
     await page.locator('.confirm-dialog button', { hasText: 'Close terminal' }).click()
     await expect(panel.locator('.terminal-tab')).toHaveCount(1)
 

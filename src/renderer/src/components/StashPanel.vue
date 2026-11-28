@@ -91,9 +91,17 @@
 
     async function dropStash(stash: StashEntry) {
         const ok = await confirmDialog({
-            message: `Delete stashes: ${normalizeMessage(stash.message)}`,
+            title: 'Delete stash',
+            message: 'The stash entry and its saved changes are dropped.',
+            target: {
+                label: 'Stash',
+                rows: [{ icon: 'stash', text: normalizeMessage(stash.message), meta: `stash@{${stash.index}}` }],
+            },
+            note: 'undoable',
             confirmLabel: 'Delete',
-            danger: true,
+            tone: 'danger',
+            icon: 'stash',
+            confirmIcon: 'delete',
         })
         if (!ok) return
         if (await run(() => window.api.dropStash(stash.index), null, 'Dropping stash…')) {

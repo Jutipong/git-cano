@@ -252,15 +252,15 @@ test('closing a repo tab asks for confirmation', async () => {
 
     // Cancel leaves the repo open.
     await first.locator('.tab-close').click()
-    await expect(page.locator('.confirm-dialog-header')).toContainText(`Close ${name}`)
-    await expect(page.locator('.confirm-dialog-body')).toContainText('Nothing on disk is changed')
+    await expect(page.locator('#confirm-dialog-title')).toContainText(`Close ${name}`)
+    await expect(page.locator('.confirm-dialog')).toContainText('Nothing on disk changes')
     await page.locator('.confirm-dialog button', { hasText: 'Cancel' }).click()
     await expect(tabs).toHaveCount(2)
 
     // Ctrl+W takes the same confirm before removing the active repo tab.
     await first.locator('.repo-tab-name').click()
     await page.keyboard.press('Control+w')
-    await expect(page.locator('.confirm-dialog-header')).toContainText(`Close ${name}`)
+    await expect(page.locator('#confirm-dialog-title')).toContainText(`Close ${name}`)
     await page.locator('.confirm-dialog button', { hasText: 'Close repo' }).click()
     await expect(tabs).toHaveCount(1)
 })

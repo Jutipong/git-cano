@@ -240,9 +240,12 @@
         if (manualOutput.value === null) return
         const ok = await confirmDialog({
             title: 'Discard manual edits?',
-            message: 'Your hand-edited output will be replaced by the picks-driven result.',
-            confirmLabel: 'Discard',
-            danger: true,
+            message: 'Your hand-edited Output is replaced by the result of your ours / theirs picks.',
+            target: props.file ? { label: 'Output', rows: [{ icon: 'file', path: props.file.path, meta: 'conflicted' }] } : undefined,
+            confirmLabel: 'Discard edits',
+            cancelLabel: 'Keep editing',
+            tone: 'warn',
+            icon: 'edit',
             confirmIcon: 'reset',
         })
         if (ok) manualOutput.value = null

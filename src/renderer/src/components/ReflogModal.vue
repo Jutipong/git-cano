@@ -95,8 +95,20 @@
         if (busyIndex.value !== null || dirty.value) return
         const ok = await confirmDialog({
             title: 'Restore from reflog',
-            message: `Move "${repoStore.repo?.branch}" back to ${entry.shortHash} (${entry.selector})?\nThe current tip is kept in the reflog — this is undoable.`,
+            message: 'Moves the branch back. The current tip is kept in the reflog.',
+            target: {
+                label: 'Move',
+                rows: [
+                    {
+                        ref: { name: repoStore.repo?.branch ?? 'HEAD', kind: 'branch' },
+                        to: { name: entry.shortHash, kind: 'hash' },
+                        meta: entry.selector,
+                    },
+                ],
+            },
+            note: 'undoable',
             confirmLabel: 'Restore',
+            icon: 'reflog',
         })
         if (!ok) return
         busyIndex.value = entry.index

@@ -72,9 +72,11 @@
     const TOAST_OPTIONS = TOAST_DURATION_OPTIONS.map(value => ({ value, label: `${value}s` }))
     async function resetGeneral() {
         const ok = await confirmDialog({
-            message: 'Reset general settings to defaults?',
+            title: 'Reset general settings',
+            message: 'General options go back to their defaults.',
             confirmLabel: 'Reset',
-            danger: true,
+            tone: 'danger',
+            icon: 'reset',
             confirmIcon: 'reset',
         })
         if (!ok) return

@@ -103,9 +103,14 @@
 
     async function deleteWorkspace(name: string) {
         const ok = await confirmDialog({
-            message: `Delete workspace: ${name}`,
+            title: 'Delete workspace',
+            message: 'The workspace and its tab list are removed from Git Cano.',
+            target: { label: 'Workspace', rows: [{ icon: 'workspace', text: name }] },
+            note: 'disk-safe',
             confirmLabel: 'Delete',
-            danger: true,
+            tone: 'danger',
+            icon: 'workspace',
+            confirmIcon: 'delete',
         })
         if (!ok) return
         const wasActive = name === ws.active

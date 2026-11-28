@@ -22,7 +22,7 @@
     import { useUiTransientStore, type NotifyOptions, type ToastKind } from '../stores/uiTransient'
     import { useUpdaterStore } from '../stores/updater'
     import { resolveCheckoutMode } from '../utils/checkout'
-    import { confirmDialog } from '../utils/confirm'
+    import { confirmDialog, forcePushConfirm } from '../utils/confirm'
     import { handleListKeydown } from '../utils/listKeyboard'
     import { beginPersistenceBurst, endPersistenceBurst } from '../utils/persistStorage'
     import { promptDialog } from '../utils/prompt'
@@ -404,9 +404,14 @@
             return
         }
         const ok = await confirmDialog({
-            message: `Delete branch: ${name}`,
-            confirmLabel: 'Delete',
-            danger: true,
+            title: 'Delete branch',
+            message: 'The local branch is removed. Commits only on this branch become unreachable.',
+            target: { label: 'Branch', rows: [{ icon: 'branch', ref: { name, kind: 'branch' }, meta: 'local' }] },
+            note: 'irreversible',
+            confirmLabel: 'Delete branch',
+            tone: 'danger',
+            icon: 'delete',
+            confirmIcon: 'delete',
         })
         if (!ok) return
         void run(() => window.api.deleteBranch(name), `Deleted ${name}`)
@@ -417,19 +422,33 @@
             return
         }
         const label = stripRemote(ref)
+        const remoteRef = ref.replace(/^remotes\//, '')
         const ok = await confirmDialog({
-            message: `Delete remote branch: ${label}`,
+            title: 'Delete remote branch',
+            message: 'The branch is removed from the remote for everyone. Your local branch is kept.',
+            target: {
+                label: 'Remote branch',
+                rows: [{ icon: 'remote', ref: { name: remoteRef, kind: 'remote' }, meta: remoteRef.split('/')[0] }],
+            },
+            note: 'irreversible',
             confirmLabel: 'Delete',
-            danger: true,
+            tone: 'danger',
+            icon: 'delete',
+            confirmIcon: 'delete',
         })
         if (!ok) return
         void run(() => window.api.deleteRemoteBranch(ref), `Remote branch ${label} deleted`)
     }
     async function deleteTag(tag: { name: string; hash: string }) {
         const ok = await confirmDialog({
-            message: `Delete local tag: ${tag.name}`,
+            title: 'Delete tag',
+            message: 'The tag is removed from this repository. A copy already pushed stays on the remote.',
+            target: { label: 'Tag', rows: [{ icon: 'tag', ref: { name: tag.name, kind: 'tag' }, meta: 'local' }] },
+            note: 'irreversible',
             confirmLabel: 'Delete',
-            danger: true,
+            tone: 'danger',
+            icon: 'delete',
+            confirmIcon: 'delete',
         })
         if (!ok) return
         void runWithTags(() => window.api.deleteTag(tag.name), `Tag ${tag.name} deleted`)
@@ -459,12 +478,7 @@
     }
     function forcePushBranch(branch: LocalBranchMenuState['branch']) {
         void (async () => {
-            const ok = await confirmDialog({
-                message: `Force push ${branch.name}?\nThis will overwrite remote history.`,
-                confirmLabel: 'Force push',
-                confirmIcon: 'force-push',
-                danger: true,
-            })
+            const ok = await confirmDialog(forcePushConfirm(branch.name))
             if (!ok) return
             void run(() => window.api.pushBranch(branch.name, true), `Force-pushed ${branch.name}`)
         })()
@@ -515,8 +529,12 @@
     function pushTagToRemote(tag: { name: string }) {
         void (async () => {
             const ok = await confirmDialog({
-                message: `Push tag: ${tag.name}`,
+                title: 'Push tag',
+                message: 'The tag is published to the remote.',
+                target: { label: 'Tag', rows: [{ icon: 'tag', ref: { name: tag.name, kind: 'tag' }, meta: 'local → remote' }] },
                 confirmLabel: 'Push',
+                icon: 'push',
+                confirmIcon: 'push',
             })
             if (!ok) return
             pendingRemoteTag.value = tag.name
@@ -528,9 +546,14 @@
     function deleteRemoteTag(tag: { name: string }) {
         void (async () => {
             const ok = await confirmDialog({
-                message: `Delete remote tag: ${tag.name}`,
+                title: 'Delete remote tag',
+                message: 'The tag is removed from the remote. The local tag is kept.',
+                target: { label: 'Remote tag', rows: [{ icon: 'remote', ref: { name: tag.name, kind: 'tag' }, meta: 'remote' }] },
+                note: 'irreversible',
                 confirmLabel: 'Delete',
-                danger: true,
+                tone: 'danger',
+                icon: 'delete',
+                confirmIcon: 'delete',
             })
             if (!ok) return
             pendingRemoteTag.value = tag.name

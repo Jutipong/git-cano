@@ -623,10 +623,14 @@
         const ok = await confirmDialog({
             title: untrackedFile ? 'Delete untracked file' : 'Discard changes',
             message: untrackedFile
-                ? `"${file.path}" is not in git history and will be permanently deleted.`
-                : `Discard all uncommitted changes to "${file.path}"? This cannot be undone.`,
-            confirmLabel: untrackedFile ? 'Delete' : 'Discard',
-            danger: true,
+                ? 'This file is not in Git history, so it is gone for good.'
+                : 'The file goes back to its last committed version.',
+            target: { label: 'File', rows: [{ icon: 'file', path: file.path, meta: untrackedFile ? 'untracked' : 'modified' }] },
+            note: 'irreversible',
+            confirmLabel: untrackedFile ? 'Delete file' : 'Discard',
+            tone: 'danger',
+            icon: untrackedFile ? 'delete' : 'reset',
+            confirmIcon: untrackedFile ? 'delete' : 'reset',
         })
         if (!ok) return
         void runIndex(() => window.api.discardFile(file.path), untrackedFile ? 'File deleted' : 'Changes discarded')
@@ -636,9 +640,20 @@
         if (files.length === 0) return
         const ok = await confirmDialog({
             title: 'Discard folder changes',
-            message: `All unstaged changes and untracked files in "${path}" will be lost. This cannot be undone.`,
+            message: 'Every unstaged change in this folder is reverted.',
+            target: {
+                label: 'Folder',
+                rows: [{ icon: 'folder', path, meta: `${files.length} file${files.length === 1 ? '' : 's'}` }],
+            },
+            effects: [
+                { kind: 'lost', text: 'Unstaged edits are reverted' },
+                { kind: 'lost', text: 'Untracked files inside are deleted' },
+            ],
+            note: 'irreversible',
             confirmLabel: 'Discard',
-            danger: true,
+            tone: 'danger',
+            icon: 'reset',
+            confirmIcon: 'reset',
         })
         if (!ok) return
         void runIndex(
@@ -649,9 +664,16 @@
     async function discardUnstagedAll() {
         const ok = await confirmDialog({
             title: 'Discard unstaged changes',
-            message: 'All unstaged changes to tracked files will be lost. Staged changes are kept.',
-            confirmLabel: 'Discard',
-            danger: true,
+            message: 'Every tracked file with unstaged edits is reverted.',
+            effects: [
+                { kind: 'lost', text: 'Unstaged changes to tracked files are lost' },
+                { kind: 'kept', text: 'Staged changes are kept' },
+            ],
+            note: 'irreversible',
+            confirmLabel: 'Discard all',
+            tone: 'danger',
+            icon: 'reset',
+            confirmIcon: 'reset',
         })
         if (!ok) return
         void runIndex(() => window.api.discardUnstaged(), 'Unstaged changes discarded')
