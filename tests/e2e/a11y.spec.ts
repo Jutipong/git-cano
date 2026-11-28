@@ -125,6 +125,8 @@ test('settings dialog is modal and traps tab', async () => {
 
 test('settings choice groups expose labels and pressed state', async () => {
     await page.keyboard.press('Control+,')
+    // Settings opens on General; the theme and font-size groups live on Appearance.
+    await page.locator('#settings-tab-appearance').click()
     await expect(page.getByRole('group', { name: 'Theme' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Dark', exact: true })).toHaveAttribute('aria-pressed', 'true')
     await expect(page.getByRole('button', { name: 'Light', exact: true })).toHaveAttribute('aria-pressed', 'false')
