@@ -27,6 +27,10 @@ Testing rules for the two layers. Overall architecture lives in the root `AGENTS
     - `conflict.spec.ts` covers the conflict flow.
     - `cherry-pick.spec.ts` covers the cherry-pick flow from the commit menu and by dragging a commit onto a
       branch: dirty-tree block, clean pick + Undo, conflict error dialog (abort), and the switch-then-pick path.
+    - `clone.spec.ts` covers the Clone dialog: Root folder prefilled from the last clone root (seeded through
+      `<userData>/settings.json`), folder name derived from the URL (a local Windows path included), a manual
+      name surviving URL edits and used for a real clone of the fixture bare repo, and invalid/empty names
+      disabling Clone.
     - `open-repo.spec.ts` covers opening a folder that is not yet a Git repository: cancel leaves it untouched, and
       confirming "Initialize" runs `git init` and opens the empty repository.
     - `settings.spec.ts` smoke-tests every Settings tab (panel wiring + first section title) and checks that an
