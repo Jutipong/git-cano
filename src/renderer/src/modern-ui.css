@@ -1424,7 +1424,7 @@ body {
 }
 
 /* Push/Pull carry icons + count badges — give them a wider share than Fetch/Stashes
-   and never let the label shrink below its full text (`Pu…` at the 330px panel minimum) */
+   and never let the label shrink below its full text (`Pu…` at the narrowest panel) */
 .tab-sync-actions .primary-action,
 .tab-sync-actions .action-pull {
     flex: 1.6 1 0;

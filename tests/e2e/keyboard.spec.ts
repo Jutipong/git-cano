@@ -190,12 +190,12 @@ test('repo tabs move with the arrow keys', async () => {
 
 test('sidebar and changes splitters resize with arrows', async () => {
     const sidebar = page.locator('.panel-splitter[aria-label="Resize sidebar"]')
-    expect(await sidebar.getAttribute('aria-valuenow')).toBe('280')
+    expect(await sidebar.getAttribute('aria-valuenow')).toBe('300')
     await sidebar.focus()
     await page.keyboard.press('ArrowRight')
-    await expect(sidebar).toHaveAttribute('aria-valuenow', '290')
+    await expect(sidebar).toHaveAttribute('aria-valuenow', '310')
     await page.keyboard.press('End')
-    await expect(sidebar).toHaveAttribute('aria-valuenow', '380')
+    await expect(sidebar).toHaveAttribute('aria-valuenow', '400')
     await page.keyboard.press('Home')
     await expect(sidebar).toHaveAttribute('aria-valuenow', String(SIDEBAR_MIN_WIDTH))
 

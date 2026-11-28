@@ -1,8 +1,8 @@
 /** Width floors/maxima shared by the splitters, the stores' clamps and the CSS. */
-export const SIDEBAR_MIN_WIDTH = 250
-export const SIDEBAR_MAX_WIDTH = 380
-export const RIGHT_PANEL_MIN_WIDTH = 330
-export const RIGHT_PANEL_MAX_WIDTH = 500
+export const SIDEBAR_MIN_WIDTH = 300
+export const SIDEBAR_MAX_WIDTH = 400
+export const RIGHT_PANEL_MIN_WIDTH = 360
+export const RIGHT_PANEL_MAX_WIDTH = 600
 /** The center column never gives up more than this before the side panels start shrinking. */
 export const CENTER_MIN_WIDTH = 380
 /**

@@ -151,7 +151,7 @@ export const useUiStore = defineStore(
             )
                 theme.value = DEFAULT_THEME
         })
-        const sidebarWidth = ref(280)
+        const sidebarWidth = ref(300)
         /** Mini sidebar: a narrow icon rail with the full sidebar floating beside it on hover/click. */
         const sidebarMini = ref(false)
         const rightPanelWidth = ref(360)

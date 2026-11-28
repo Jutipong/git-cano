@@ -10,25 +10,26 @@ import {
     computePanelWidths,
 } from '../../src/renderer/src/utils/panelLayout'
 
+/** A window just wide enough for both floors plus the center's floor, with a little slack to share out. */
+const NARROW_WINDOW = SIDEBAR_MIN_WIDTH + RIGHT_PANEL_MIN_WIDTH + CENTER_MIN_WIDTH + PANEL_CHROME_WIDTH + 30
+
 describe('computePanelWidths', () => {
     it('keeps the preferred widths when all three columns fit', () => {
-        expect(computePanelWidths(1400, 280, 360)).toEqual({ sidebar: 280, right: 360 })
+        expect(computePanelWidths(1400, 360, 400)).toEqual({ sidebar: 360, right: 400 })
     })
 
-    it('shrinks both panels proportionally at the minimum window width', () => {
-        const width = 1000
-        const { sidebar, right } = computePanelWidths(width, 280, 360)
-        expect(sidebar).toBeLessThan(280)
-        expect(right).toBeLessThan(360)
+    it('shrinks both panels proportionally when the window narrows', () => {
+        const { sidebar, right } = computePanelWidths(NARROW_WINDOW, 380, 440)
+        expect(sidebar).toBeLessThan(380)
+        expect(right).toBeLessThan(440)
         expect(sidebar).toBeGreaterThanOrEqual(SIDEBAR_MIN_WIDTH)
         expect(right).toBeGreaterThanOrEqual(RIGHT_PANEL_MIN_WIDTH)
-        expect(sidebar + right + CENTER_MIN_WIDTH).toBeLessThanOrEqual(width - PANEL_CHROME_WIDTH)
+        expect(sidebar + right + CENTER_MIN_WIDTH).toBeLessThanOrEqual(NARROW_WINDOW - PANEL_CHROME_WIDTH)
     })
 
     it('gives the panels their maximum slack before the center reaches its floor', () => {
-        const width = 1000
-        const { sidebar, right } = computePanelWidths(width, SIDEBAR_MAX_WIDTH, RIGHT_PANEL_MAX_WIDTH)
-        expect(sidebar + right + CENTER_MIN_WIDTH).toBeLessThanOrEqual(width - PANEL_CHROME_WIDTH)
+        const { sidebar, right } = computePanelWidths(NARROW_WINDOW, SIDEBAR_MAX_WIDTH, RIGHT_PANEL_MAX_WIDTH)
+        expect(sidebar + right + CENTER_MIN_WIDTH).toBeLessThanOrEqual(NARROW_WINDOW - PANEL_CHROME_WIDTH)
         expect(sidebar).toBeGreaterThanOrEqual(SIDEBAR_MIN_WIDTH)
         expect(right).toBeGreaterThanOrEqual(RIGHT_PANEL_MIN_WIDTH)
     })
