@@ -12,16 +12,24 @@ Renderer is plain HTML/CSS (no UI framework). Package manager: **pnpm**.
 ## Commands
 
 - `pnpm dev` — development with hot reload
-- `pnpm lint` — oxlint + `tsc` (TypeScript 7 native, `--runExternalCode` for `.vue`) + style guard (`check:styles`); run before every commit
+- `pnpm lint` — oxlint + `tsc` (TypeScript 7 native, `--runExternalCode` for `.vue`) + style guard (`check:styles`)
 - `pnpm typecheck` — `tsc` for both projects (web + node) only
 - `pnpm test:unit` — Vitest unit tests for pure logic (`tests/unit`)
 - `pnpm test:e2e` — Playwright Electron E2E; builds `out/` first (`tests/e2e`) — see `tests/AGENTS.md`
 - `pnpm test` — lint + typecheck + unit + e2e (release gate)
-- Verification workflow: while refactoring, use `pnpm exec tsc --noEmit --runExternalCode -p tsconfig.node.json`
-  (node project) and `pnpm test:unit` for fast feedback; run `pnpm test` **once** before committing —
-  it already covers lint + typecheck + unit + e2e, so don't repeat the full gate for checks it covers.
-  After a rebase that only touches docs, push without re-running; if it changes dependencies or tooling
-  (`package.json`, lockfile, build config), re-run `pnpm test` on the rebased tree before pushing.
+- Verification workflow — test what you touched, run the full gate only before a push:
+  - **While working**, verify only the area you changed: `tsc` for the touched project
+    (`pnpm exec tsc --noEmit --runExternalCode -p tsconfig.web.json` / `tsconfig.node.json`), the unit
+    file(s) for the touched logic (`pnpm exec vitest run tests/unit/<file>.test.ts`), `pnpm check:styles`
+    after CSS edits, and the matching e2e spec file (`pnpm exec playwright test tests/e2e/<spec>.spec.ts`
+    after `pnpm build` — run the whole spec file, specs are serial so one test alone with `-g` can fail).
+  - **Widen the scope only when the change can reach other areas** (a shared store/util/component,
+    `styles.css` tokens, IPC/preload, the global keydown handler, build config) — then also run the specs
+    that cover those areas (see `tests/AGENTS.md` for which spec covers what).
+  - **Commit needs no extra test run** — the targeted checks above already covered the change.
+  - **Push runs `pnpm test` once** (lint + typecheck + unit + e2e). After a rebase that only touches docs,
+    push without re-running; if it changes dependencies or tooling (`package.json`, lockfile, build config),
+    re-run `pnpm test` on the rebased tree before pushing.
 - `pnpm build` — production build (`out/`)
 - `pnpm dist:mac` / `pnpm dist:win` — macOS `.dmg` (arm64) / Windows Setup `.exe` (NSIS) → `release/`
 - Electron's binary is fetched by `scripts/fix-electron-path.mjs` (cross-platform). Electron 45
@@ -122,4 +130,5 @@ Always-on rules stay in this root file.
   re-formatting dates inline.
 - Commit titles follow the usual convention (≤50 chars ideal, ≤72 hard cap); the UI enforces
   this softly via a counter, not a block.
-- Run `pnpm lint` and commit with an imperative-mood one-line message.
+- Commit with an imperative-mood one-line message (testing follows the verification workflow above —
+  targeted while working, full `pnpm test` before a push).
