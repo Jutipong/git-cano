@@ -140,7 +140,7 @@ export const useRepoStore = defineStore('repo', () => {
     /** Whether the command palette overlay is open. */
     const commandPaletteOpen = ref(false)
     /** Which tab the tools modal should show when it opens — the command palette's Settings rows set it before flipping `toolsOpen`. */
-    const toolsTab = ref<SettingsTabKey>('appearance')
+    const toolsTab = ref<SettingsTabKey>('general')
 
     const pendingFocusHash = ref<string | null>(null)
     /** Branch soloed in the graph (GitKraken-style focus) — view-only filter, never persisted. */

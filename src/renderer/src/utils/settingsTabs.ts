@@ -6,8 +6,8 @@ export type SettingsTabKey = 'appearance' | 'general' | 'auth' | 'ai' | 'termina
  * Settings section reads exactly like the strip itself.
  */
 export const SETTINGS_TABS: { key: SettingsTabKey; label: string }[] = [
-    { key: 'appearance', label: 'Appearance' },
     { key: 'general', label: 'General' },
+    { key: 'appearance', label: 'Appearance' },
     { key: 'auth', label: 'Remotes' },
     { key: 'ai', label: 'AI' },
     { key: 'terminal', label: 'Terminal' },

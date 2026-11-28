@@ -345,11 +345,11 @@
 
     /**
      * `repoStore.toolsTab` is a one-shot deep-link for the command palette's Settings rows; clearing it on close keeps a plain open (Ctrl+,
-     * / the sidebar gear / the palette's plain Settings row) on the Appearance tab instead of the last palette pick.
+     * / the sidebar gear / the palette's plain Settings row) on the first tab (General) instead of the last palette pick.
      */
     function closeTools() {
         toolsOpen.value = false
-        repoStore.toolsTab = 'appearance'
+        repoStore.toolsTab = 'general'
     }
 
     const autoRefreshTimer = ref<ReturnType<typeof setInterval> | null>(null)

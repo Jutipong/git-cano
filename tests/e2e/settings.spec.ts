@@ -11,8 +11,8 @@ let handle: AppHandle
 let page: Page
 
 const TABS: { key: string; title: string }[] = [
-    { key: 'appearance', title: 'Appearance' },
     { key: 'general', title: 'Refresh' },
+    { key: 'appearance', title: 'Appearance' },
     { key: 'auth', title: 'Active SSH key' },
     { key: 'ai', title: 'AI Provider' },
     { key: 'terminal', title: 'Text' },

@@ -43,7 +43,7 @@
 
     /** Tab strip content comes from the shared list so the command palette's Settings rows stay in step. */
     const TABS = SETTINGS_TABS
-    const tab = ref<SettingsTabKey>(props.initialTab ?? 'appearance')
+    const tab = ref<SettingsTabKey>(props.initialTab ?? 'general')
 
     function onSettingsTabKeydown(event: KeyboardEvent, key: SettingsTabKey) {
         const index = TABS.findIndex(item => item.key === key)
