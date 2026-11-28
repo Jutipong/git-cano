@@ -11,7 +11,7 @@
     import ILucideGlobe2 from '~icons/lucide/globe2'
     import ILucideRotateCw from '~icons/lucide/rotate-cw'
     import ILucideSearch from '~icons/lucide/search'
-    import ILucideSettings from '~icons/lucide/settings'
+    import ILucideSettings2 from '~icons/lucide/settings-2'
     import ILucideTag from '~icons/lucide/tag'
     import ILucideTrash2 from '~icons/lucide/trash2'
     import ILucideZoomIn from '~icons/lucide/zoom-in'
@@ -637,7 +637,7 @@
             </div>
             <CollapseAllButton
                 :all-collapsed="allSectionsCollapsed"
-                duotone
+                toolbar
                 @toggle="toggleAllSections()" />
         </div>
 
@@ -794,7 +794,7 @@
                     title="Add a remote in Settings → Remotes"
                     aria-label="Open Remotes settings"
                     @click="openRemotesSettings">
-                    <i-lucide-settings
+                    <i-lucide-settings-2
                         width="14"
                         height="14" />
                 </button>
@@ -1084,7 +1084,7 @@
                     class="toolbar-icon-button"
                     title="Settings"
                     @click="repoStore.toolsOpen = true">
-                    <i-lucide-settings
+                    <i-lucide-settings-2
                         width="17"
                         height="17" />
                 </button>

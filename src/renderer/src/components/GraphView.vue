@@ -8,7 +8,7 @@
     import ILucideGitBranch from '~icons/lucide/git-branch'
     import ILucideGlobe2 from '~icons/lucide/globe2'
     import ILucideSearch from '~icons/lucide/search'
-    import ILucideSettings from '~icons/lucide/settings'
+    import ILucideSettings2 from '~icons/lucide/settings-2'
     import ILucideTag from '~icons/lucide/tag'
 
     import { useAuthStore } from '../stores/auth'
@@ -992,7 +992,7 @@
                     class="icon-btn graph-settings-btn"
                     title="Commit history settings"
                     @click="showSettings = true">
-                    <i-lucide-settings
+                    <i-lucide-settings-2
                         width="14"
                         height="14" />
                 </button>

@@ -1,11 +1,12 @@
 <script setup lang="ts">
     import IClarityCollapseLine from '~icons/clarity/collapse-line'
-    import ISolarRoundDoubleAltArrowUpLineDuotone from '~icons/solar/round-double-alt-arrow-up-line-duotone'
+    import ILucideChevronsDownUp from '~icons/lucide/chevrons-down-up'
+    import ILucideChevronsUpDown from '~icons/lucide/chevrons-up-down'
 
     defineProps<{
         allCollapsed: boolean
-        /** Sidebar toolbar variant: Solar's duotone circle replaces the bordered shell. */
-        duotone?: boolean
+        /** Sidebar toolbar variant: plain lucide chevrons (collapse / expand) replace the bordered shell. */
+        toolbar?: boolean
     }>()
     defineEmits<{
         (e: 'toggle'): void
@@ -19,10 +20,14 @@
         :title="allCollapsed ? 'Expand all folders' : 'Collapse all folders'"
         :aria-label="allCollapsed ? 'Expand all folders' : 'Collapse all folders'"
         @click.stop="$emit('toggle')">
-        <i-solar-round-double-alt-arrow-up-line-duotone
-            v-if="duotone"
-            width="22"
-            height="22" />
+        <i-lucide-chevrons-up-down
+            v-if="toolbar && allCollapsed"
+            width="14"
+            height="14" />
+        <i-lucide-chevrons-down-up
+            v-else-if="toolbar"
+            width="14"
+            height="14" />
         <i-clarity-collapse-line
             v-else
             width="13"

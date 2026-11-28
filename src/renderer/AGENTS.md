@@ -33,10 +33,15 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   Brand icon `assets/cano.svg` sits at the top of the toolbar (`.sidebar-brand-icon`);
   the same asset drives the splash (`.splash-logo-image`) and no-repo empty state
   (`.app-empty-logo`) in `App.vue`. `Welcome.vue` was deleted — do not reintroduce it.
-  Each expanded section card can be resized by dragging the gap below it
-  (`.sidebar-section-resizer`, double-click resets to auto); the height is pinned per repo
-  path in `ui.sidebarSectionHeights` (persisted), cards without a pinned height keep the
-  automatic flex layout, and a collapsed card ignores its pinned height until reopened.
+  The sections are a **flat list**, not cards: they sit straight on the sidebar surface,
+  separated by a 1px `--line-soft` divider, with a 30px transparent header and the count as
+  plain right-aligned text (no pill). Rows keep their pill shape, 30px height and
+  hover/selected/drop-target states — the flat look applies to the section chrome only.
+  Each expanded section can be resized by dragging the divider below it
+  (`.sidebar-section-resizer`, a 6px strip over the bottom of the section above that shows a
+  2px teal line on hover; double-click resets to auto); the height is pinned per repo
+  path in `ui.sidebarSectionHeights` (persisted), sections without a pinned height keep the
+  automatic flex layout, and a collapsed section ignores its pinned height until reopened.
 - **Mini sidebar** (`ui.sidebarMini`, persisted, fixed `Ctrl+B`): a 64px `.sidebar-rail`
   (LOCAL / REMOTE / TAGS / STASHES icons + Settings) takes the sidebar's layout slot.
   The real `Sidebar` component stays mounted in `.sidebar-host` and opens **over the rail's own

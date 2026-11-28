@@ -129,12 +129,6 @@
     background: color-mix(in srgb, var(--orange) 60%, transparent);
 }
 
-/* Counts sit on surface-3, where the secondary text token is below AA on the light themes. */
-:root[data-theme='light'] .sidebar-section h3 span.section-count,
-:root[data-theme='light-retro'] .sidebar-section h3 span.section-count {
-    color: var(--text);
-}
-
 :root[data-theme='dark'] mark {
     background: #0f3f6e;
 }
@@ -494,7 +488,9 @@
     background: var(--surface-1);
 }
 
+/* inset the sunken list field so it never paints over the pane's raised bevel (sections are flat, no card margin) */
 :root[data-theme='win9x-opencode'] .sidebar > .sidebar-section > .section-body {
+    margin: 0 8px;
     scrollbar-color: var(--line) #ffffff;
 }
 
@@ -930,7 +926,9 @@
     background: var(--surface-1);
 }
 
+/* inset the sunken list field so it never paints over the pane's raised bevel (sections are flat, no card margin) */
 :root[data-theme='win9x-dark'] .sidebar > .sidebar-section > .section-body {
+    margin: 0 8px;
     scrollbar-color: var(--line) #101218;
 }
 
@@ -2630,18 +2628,20 @@ body {
 }
 
 /* --- Sidebar proportions: sections size to content; expanded lists take the rest.
-       Header sits OUTSIDE the scroll area: the card is a flex column and only
+       Flat list: sections sit straight on the sidebar surface (no card), separated by a hairline.
+       Header sits OUTSIDE the scroll area: the section is a flex column and only
        .section-body scrolls, so the scrollbar/rows never reach the header --- */
 .sidebar > .sidebar-section {
     display: flex;
     flex-direction: column;
     flex: 0 0 auto;
     min-height: 0;
-    margin: 0 8px 8px;
     overflow: hidden;
-    background: var(--surface-1);
-    border: 1px solid var(--line-soft);
-    border-radius: var(--radius-card);
+}
+/* divider between sections — a resizer (expanded section above) sits right on top of it */
+.sidebar > .sidebar-section + .sidebar-section,
+.sidebar > .sidebar-section-resizer + .sidebar-section {
+    border-top: 1px solid var(--line-soft);
 }
 /* expanded list sections absorb the leftover space instead of leaving a void;
    min-height keeps the header + a few rows visible when several lists are open */
@@ -2663,18 +2663,38 @@ body {
 /* section header is fixed — only the list under it scrolls */
 .sidebar > .sidebar-section > .section-header {
     flex: 0 0 auto;
-    min-height: 36px;
+    min-height: 30px;
     padding: 0;
     align-items: center;
-    background: var(--surface-2);
-    border-bottom: 1px solid var(--line-soft);
+    background: transparent;
+    border-bottom: 0;
 }
-/* toggle fills the whole header so clicking anywhere on the title collapses/expands */
+/* toggle fills the whole header so clicking anywhere on the title collapses/expands;
+   the 15px inset lines the chevron up with the row icons below */
 .sidebar > .sidebar-section > .section-header > .section-toggle {
     flex: 1;
+    align-self: stretch;
     width: 100%;
-    padding: 7px 10px 7px 15px;
+    padding: 0 10px 0 15px;
     text-align: left;
+}
+/* the count rides the right edge as plain text, no pill */
+.sidebar > .sidebar-section > .section-header h3 {
+    flex: 1;
+    min-width: 0;
+}
+.sidebar > .sidebar-section > .section-header h3 span.section-count {
+    min-width: 0;
+    margin-left: auto;
+    padding: 0;
+    color: var(--text-muted);
+    background: transparent;
+    border: 0;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+}
+.sidebar > .sidebar-section > .section-header:hover h3 {
+    color: var(--text-secondary);
 }
 .sidebar > .sidebar-section > .section-header > .section-refresh-btn {
     flex: none;
@@ -2699,38 +2719,37 @@ body {
 .sidebar > .sidebar-section > .section-body {
     flex: 1 1 auto;
     min-height: 0;
-    padding-top: 3px;
+    padding-bottom: 6px;
     overflow-y: auto;
     overflow-x: hidden;
     scrollbar-width: thin;
     scrollbar-color: var(--surface-3) transparent;
 }
 /* base styles give remote/stash sections a container padding-top (leaves a gap
-   above the sticky header where scrolled rows stay visible) and a border-top
-   (duplicates the card border) — cards carry their own spacing/border instead */
+   above the sticky header where scrolled rows stay visible) — the divider rule above
+   owns the separation, so keep only its border */
 .sidebar > .sidebar-section.remote-section,
 .sidebar > .sidebar-section.stash-section {
     padding-top: 0;
-    border-top: 0;
 }
-/* the old footer divider — cards now provide the separation above it */
+/* the old footer divider — the free space above the footer separates it from the last section */
 .sidebar-bottom {
     border-top: 0;
 }
 
-/* draggable divider between sidebar cards — it rides the 8px gap the cards already leave, so the layout does not shift.
-   The card above the handle takes the new height; cards without one keep sharing the leftover space (Sidebar.vue). */
+/* draggable handle on the divider between sections — it overlaps the bottom 6px of the section above, so the layout
+   does not shift. The section above the handle takes the new height; sections without one keep sharing the leftover
+   space (Sidebar.vue). Hover draws a teal line right on the divider instead of filling the strip. */
 .sidebar-section-resizer {
     z-index: 2;
-    flex: 0 0 8px;
-    margin: -8px 8px 0;
+    flex: 0 0 6px;
+    margin: -6px 0 0;
     background: transparent;
     cursor: row-resize;
 }
 .sidebar-section-resizer:hover,
 .sidebar-section-resizer:active {
-    border-radius: var(--radius-xs);
-    background: color-mix(in srgb, var(--teal) 35%, transparent);
+    box-shadow: inset 0 -2px 0 var(--teal);
 }
 
 /* sidebar toolbar — floats above the LOCAL BRANCHES card, outside it;
@@ -2743,8 +2762,8 @@ body {
     margin: 0 18px 18px;
     gap: 10px;
 }
-/* Both toolbar buttons use Solar duotone icons that carry their own circle: size them to the search
-   pill, hide the shell so the icon's ring is the affordance, and light the 28px hit area on hover. */
+/* The collapse-all button shows bare lucide chevrons: size it to the search pill, hide the bordered
+   shell, and light the 28px hit area on hover. */
 .sidebar > .sidebar-toolbar > .collapse-all-btn {
     width: var(--control-h-md);
     height: var(--control-h-md);
