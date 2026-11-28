@@ -137,6 +137,10 @@
     const terminalPanels = ref<Record<string, { focusActive: () => void; renameActive: () => void } | null>>({})
     /** Graph handle — Ctrl+F opens the collapsed commit search and takes the caret. */
     const graphView = ref<{ focusSearch: () => void } | null>(null)
+    type FullscreenOverlay = { toggleFullscreen: () => void }
+    const diffView = ref<FullscreenOverlay | null>(null)
+    const conflictView = ref<FullscreenOverlay | null>(null)
+    const previewModal = ref<FullscreenOverlay | null>(null)
     /** Path of the repo whose terminal is on screen (the active tab). */
     const activeRepoPath = computed(() => repo?.value?.path ?? null)
     /** True while this repo's panel is the one on screen (active tab, not toggled away). */
@@ -459,8 +463,9 @@
         /**
          * App-level shortcuts: open repo, clone, settings, palette, terminal toggle, new terminal tab (Ctrl+T), Ctrl+Tab / Ctrl+Shift+Tab /
          * Alt+←→ while the terminal panel is focused (next / previous tab, wrapping), Ctrl+W while it is focused (closes the shell's tab),
-         * Alt+Enter while it is focused (toggles full height), Alt+R while it is focused (renames the active tab), Alt+F4 while it is
-         * focused (closes the panel through the header ✕'s confirm) and commit-search focus. Returns true when it handled the combo (and preventDefault()s it).
+         * Alt+Enter while it is focused (toggles full height; elsewhere it toggles fullscreen on the diff / preview / conflict overlay on
+         * top), Alt+R while it is focused (renames the active tab), Alt+F4 while it is focused (closes the panel through the header ✕'s
+         * confirm) and commit-search focus. Returns true when it handled the combo (and preventDefault()s it).
          *
          * This runs twice on purpose. xterm stops propagation of character keys, so a focused shell would otherwise swallow Ctrl+P / Ctrl+,
          * / Ctrl+O entirely — the capture-phase listener below grabs them first and stops the event there, which also keeps the
@@ -548,6 +553,14 @@
                 event.preventDefault()
                 const path = activeRepoPath.value
                 if (path) toggleTerminalExpand(path)
+                return true
+            }
+            // Outside the terminal, Alt+Enter is the fullscreen toggle of the overlay on top (preview > diff / conflict).
+            // History/Blame cover the diff without a binding, so the key stays inert there instead of toggling the card underneath.
+            const overlay = topFullscreenOverlay()
+            if (combos.includes('Alt+Enter') && overlay) {
+                event.preventDefault()
+                overlay.toggleFullscreen()
                 return true
             }
             // Alt+R is the keyboard twin of double-clicking the active tab: inline rename, Enter/Esc hand the
@@ -874,6 +887,15 @@
     }
 
     /** True while the keyboard focus sits inside a terminal panel (hidden panels can't hold focus). */
+    /** The Alt+Enter-capable overlay painted on top, in DOM order (the preview mounts after the diff), or null. */
+    function topFullscreenOverlay(): FullscreenOverlay | null {
+        if (previewFile.value) return previewModal.value
+        if (historyFile.value || blameFile.value) return null
+        if (selectedFile.value) return diffView.value
+        if (selectedConflict.value) return conflictView.value
+        return null
+    }
+
     function isTerminalPanelFocused(): boolean {
         const active = document.activeElement
         return active instanceof Element && !!active.closest('.terminal-panel')
@@ -1513,6 +1535,7 @@
         </div>
         <ConflictView
             v-if="selectedConflict && repo"
+            ref="conflictView"
             class="diff-overlay"
             :style="{ right: `${panelWidths.right + 14}px` }"
             :file="selectedConflict"
@@ -1520,6 +1543,7 @@
             @close="selectedConflict = null" />
         <DiffView
             v-if="selectedFile && repo"
+            ref="diffView"
             class="diff-overlay"
             :style="{ right: `${panelWidths.right + 14}px` }"
             :file="selectedFile"
@@ -1560,6 +1584,7 @@
             @close="blameFile = null" />
         <FilePreviewModal
             v-if="previewFile"
+            ref="previewModal"
             class="diff-overlay"
             :style="{ right: `${panelWidths.right + 14}px` }"
             :file="previewFile"

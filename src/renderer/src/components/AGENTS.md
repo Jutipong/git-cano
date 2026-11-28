@@ -549,6 +549,18 @@ Panel/modal component patterns. Loaded automatically when working under
   `toggleTerminalExpand`, which hands focus back to the shell like the header button. The header
   buttons carry the combo in their tooltips (`Full height (Alt+Enter)` / `Exit full height
   (Alt+Enter)`) — e2e locators match those titles, so update both together.
+- **Outside the panel, Alt+Enter is the overlays' fullscreen toggle**: DiffView, FilePreviewModal and
+  ConflictView each `defineExpose({ toggleFullscreen })`, and `handleAppShortcut` (after the terminal
+  check, so a focused shell still wins) calls the one on top via `topFullscreenOverlay()` in `App.vue`
+  — preview over diff over conflict. History/Blame have no binding and cover the diff, so the key is
+  inert while either is open rather than toggling the card underneath. Their fullscreen buttons carry
+  `(Alt+Enter)` in the title.
+- **Overlays stack by DOM order, also over a fullscreen one**: every overlay is a `.diff-overlay`
+  sibling in `.app` (Conflict, Diff, History, Blame, Preview, in that order). A fullscreen overlay
+  sits at `--z-fullscreen`, so `.diff-overlay.fullscreen ~ .diff-overlay` lifts any later overlay
+  to the same layer — at equal z-index the later sibling paints on top. Without it a Preview opened
+  from a fullscreen diff rendered underneath it and could not be closed. Keep new overlays as
+  `.diff-overlay` siblings in that order rather than giving one its own z-index.
 - **Alt+F4 closes the panel only while it has focus** (Windows): the captured `handleAppShortcut`
   path with the same `isTerminalPanelFocused()` guard as Ctrl+W routes the OS close-window gesture
   to `confirmCloseTerminal()` — the header ✕'s exact confirm, which ends every shell of the repo.

@@ -278,7 +278,8 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   Repository (Open repo, Clone repo, Close tab / terminal), Terminal (Toggle
   terminal, New terminal tab, Next/Previous terminal tab, Rename terminal tab, Terminal full
   height, Close terminal panel),
-  General (Search commits, Open settings, Command palette, Show shortcuts).
+  General (Search commits, Fullscreen diff / preview / conflict, Toggle mini sidebar, Open settings,
+  Command palette, Show shortcuts).
   `ShortcutsModal.vue` shows **only the current platform's** combos (a macOS /
   Windows pill sits next to the title and `formatComboMac()` turns `Ctrl` into
   `⌘`), splits every combo into one `<kbd>` per key (`Ctrl+Shift+Tab` → three
@@ -338,8 +339,10 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   Alt+Enter — a single tab is a silent no-op; outside the panel the Alt combos are not handled at
   all, so text fields keep Option+Arrow word motion),
   Terminal full height `Alt+Enter` (fixed, capture-phase; toggles the overlay only while the
-  keyboard is inside a terminal panel — with focus anywhere else the key falls through untouched;
-  the header buttons' tooltips carry the combo),
+  keyboard is inside a terminal panel; the header buttons' tooltips carry the combo),
+  Fullscreen diff / preview / conflict `Alt+Enter` (same fixed combo outside the terminal panel:
+  toggles the top DiffView / FilePreviewModal / ConflictView — with none open, or History/Blame on
+  top, the key falls through untouched),
   Rename terminal tab `Alt+R` (fixed, capture-phase; the keyboard twin of double-clicking the
   active tab — only while the keyboard is inside a terminal panel, otherwise untouched; Enter/Esc
   in the rename box hand the keyboard back to the shell, blur commits without moving focus),

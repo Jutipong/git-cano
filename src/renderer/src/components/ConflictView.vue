@@ -53,6 +53,8 @@
 
     const loading = ref(false)
     const isFullscreen = ref(false)
+    // App.vue's Alt+Enter (the terminal panel's full-height gesture) toggles this when the conflict view is the overlay on top.
+    defineExpose({ toggleFullscreen: () => (isFullscreen.value = !isFullscreen.value) })
     /** Working-tree content (contains the conflict markers). */
     const worktree = ref('')
     const versions = ref<ConflictVersions | null>(null)
@@ -659,7 +661,7 @@
                 <div class="segmented diff-header-actions">
                     <button
                         class="icon-btn"
-                        :title="isFullscreen ? 'Exit fullscreen' : 'Fullscreen'"
+                        :title="isFullscreen ? 'Exit fullscreen (Alt+Enter)' : 'Fullscreen (Alt+Enter)'"
                         @click="isFullscreen = !isFullscreen">
                         <i-lucide-minimize
                             v-if="isFullscreen"

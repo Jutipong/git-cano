@@ -53,6 +53,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     { id: 'terminalFullHeight', label: 'Terminal full height', group: 'terminal', mac: ['Alt+Enter'], win: ['Alt+Enter'] },
     { id: 'terminalClosePanel', label: 'Close terminal panel', group: 'terminal', mac: [], win: ['Alt+F4'] },
     { id: 'searchCommits', label: 'Search commits', group: 'general', mac: ['⌘F'], win: ['Ctrl+F'] },
+    { id: 'overlayFullscreen', label: 'Fullscreen diff / preview / conflict', group: 'general', mac: ['Alt+Enter'], win: ['Alt+Enter'] },
     { id: 'sidebarMini', label: 'Toggle mini sidebar', group: 'general', mac: ['Ctrl+B'], win: ['Ctrl+B'] },
     { id: 'settings', label: 'Open settings', group: 'general', mac: ['Ctrl+,'], win: ['Ctrl+,'] },
     { id: 'commandPalette', label: 'Command palette', group: 'general', mac: ['Ctrl+P', 'Shift+Shift'], win: ['Ctrl+P', 'Shift+Shift'] },
@@ -131,7 +132,7 @@ const RESERVED_COMBOS = new Set([
     'Ctrl+Shift+Tab',
     'Alt+ArrowLeft',
     'Alt+ArrowRight',
-    // Terminal full height while the panel has focus (captured before xterm).
+    // Terminal full height while the panel has focus (captured before xterm); elsewhere the diff / preview / conflict fullscreen.
     'Alt+Enter',
 ])
 

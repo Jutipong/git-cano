@@ -2154,6 +2154,12 @@ body {
     border-radius: 0;
 }
 
+/* An overlay opened over a fullscreen one (Preview / History / Blame over the diff) joins its layer;
+   at an equal z-index the later sibling in `.app` paints on top, so it is never buried underneath. */
+.diff-overlay.fullscreen ~ .diff-overlay {
+    z-index: var(--z-fullscreen);
+}
+
 .icon-btn.active {
     color: var(--teal);
     background: color-mix(in srgb, var(--teal) 12%, transparent);

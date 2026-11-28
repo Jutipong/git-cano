@@ -164,6 +164,7 @@ Git never runs in the renderer: every call flows `component → window.api → m
 | Previous terminal tab         | `Ctrl+Shift+Tab`     | `Ctrl+Shift+Tab`     |
 | Terminal full height          | `Alt+Enter`          | `Alt+Enter`          |
 | Close terminal panel          | —                    | `Alt+F4`             |
+| Fullscreen diff / preview     | `Alt+Enter`          | `Alt+Enter`          |
 | Mini sidebar                  | `Ctrl+B`             | `Ctrl+B`             |
 | Search commits / find in diff | `⌘F`                 | `Ctrl+F`             |
 | Command palette               | `Ctrl+P` / `Shift×2` | `Ctrl+P` / `Shift×2` |

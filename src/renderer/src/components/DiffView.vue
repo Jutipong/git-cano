@@ -158,6 +158,8 @@
     })
     const loading = ref(false)
     const isFullscreen = ref(false)
+    // App.vue's Alt+Enter (the terminal panel's full-height gesture) toggles this when the diff is the overlay on top.
+    defineExpose({ toggleFullscreen: () => (isFullscreen.value = !isFullscreen.value) })
     const meta = ref<{ binary: boolean; image: boolean } | null>(null)
     const images = ref<{ oldUrl: string | null; newUrl: string | null } | null>(null)
 
@@ -1580,7 +1582,7 @@
                 <div class="segmented diff-header-actions">
                     <button
                         class="icon-btn"
-                        :title="isFullscreen ? 'Exit fullscreen' : 'Fullscreen'"
+                        :title="isFullscreen ? 'Exit fullscreen (Alt+Enter)' : 'Fullscreen (Alt+Enter)'"
                         @click="isFullscreen = !isFullscreen">
                         <i-lucide-minimize
                             v-if="isFullscreen"
