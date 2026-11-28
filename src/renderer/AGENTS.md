@@ -60,7 +60,11 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   The button stays visible inside the mini panel and flips its chevron/label to expand. It fades and
   drifts 10px left while the mini panel is closed (`mini:not(.peek-open)`) with a 200ms soft ease
   (`--duration-slow`, a touch longer than the panel's 150ms clip-path) plus a 0.85 scale, so it
-  settles in after the panel reveals instead of popping in over the graph. The rail deliberately has no expand
+  settles in after the panel reveals instead of popping in over the graph. That drift belongs to the
+  hover peek only: for the frame mini mode flips, `App.vue` sets `.mode-switch` on the host, which drops
+  the button's opacity/transform transition so it appears or vanishes with the panel (no bounce in, no
+  ghost fading over the graph). It renders one `chevron-left`, rotated 180° in mini, so a switch reads
+  as the arrow turning. The rail deliberately has no expand
   button of its own; the gutter button (plus `Ctrl+B` / the palette) owns that direction.
 - **Workspaces reorder**: `workspace.ts` owns `reorder(from, to)` (bounds-guarded splice).
   `WorkspaceButton.vue` rows are `draggable`; reorder happens live on `dragover`

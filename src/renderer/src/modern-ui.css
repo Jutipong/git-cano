@@ -2821,6 +2821,16 @@ body {
     transform: translateX(-10px) scale(0.85);
     pointer-events: none;
 }
+/* The mode switch itself is instant like the panel: no drift or bounce, only the arrow turning. */
+.sidebar-host.mode-switch > .sidebar-mini-btn {
+    transition: background var(--duration-fast) ease;
+}
+.sidebar-mini-btn > svg {
+    transition: transform var(--duration-slow) cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.sidebar-host.mini > .sidebar-mini-btn > svg {
+    transform: rotate(180deg);
+}
 .sidebar > .sidebar-toolbar > .sidebar-brand-icon {
     flex: none;
     width: 28px;

@@ -7,7 +7,6 @@
     import ILucideArrowDownToLine from '~icons/lucide/arrow-down-to-line'
     import ILucideArrowUp from '~icons/lucide/arrow-up'
     import ILucideChevronLeft from '~icons/lucide/chevron-left'
-    import ILucideChevronRight from '~icons/lucide/chevron-right'
     import ILucideUndo2 from '~icons/lucide/undo-2'
 
     import canoIcon from './assets/cano.png'
@@ -263,11 +262,19 @@
     }
     onMounted(() => document.addEventListener('pointerdown', onSidebarOutsidePointer))
     onBeforeUnmount(() => document.removeEventListener('pointerdown', onSidebarOutsidePointer))
+    /**
+     * True for the frame in which mini mode flips. The panel itself swaps instantly, so the toggle button must too —
+     * its slide/fade is meant for the hover peek, and replaying it on a mode switch made it bounce in (or ghost out over
+     * the graph) on its own.
+     */
+    const sidebarModeSwitching = ref(false)
     // Any path that leaves mini (toolbar, palette, Ctrl+B) must also drop a pinned peek.
     watch(
         () => ui.sidebarMini,
         mini => {
             if (!mini) closeSidebarPeek()
+            sidebarModeSwitching.value = true
+            requestAnimationFrame(() => requestAnimationFrame(() => (sidebarModeSwitching.value = false)))
         }
     )
 
@@ -1228,7 +1235,7 @@
                 <div
                     ref="sidebarHost"
                     class="sidebar-host"
-                    :class="{ mini: ui.sidebarMini, 'peek-open': sidebarPeekOpen }"
+                    :class="{ mini: ui.sidebarMini, 'peek-open': sidebarPeekOpen, 'mode-switch': sidebarModeSwitching }"
                     @mouseenter="onSidebarHostEnter"
                     @mouseleave="onSidebarHostLeave"
                     @keydown.escape="onSidebarHostEscape">
@@ -1257,12 +1264,8 @@
                         :title="ui.sidebarMini ? 'Expand sidebar (Ctrl+B)' : 'Mini sidebar (Ctrl+B)'"
                         :aria-label="ui.sidebarMini ? 'Expand sidebar' : 'Collapse sidebar to mini'"
                         @click="toggleSidebarMini()">
-                        <i-lucide-chevron-right
-                            v-if="ui.sidebarMini"
-                            width="16"
-                            height="16" />
+                        <!-- one chevron, turned by CSS in mini mode, so the switch reads as the arrow flipping -->
                         <i-lucide-chevron-left
-                            v-else
                             width="16"
                             height="16" />
                     </button>
