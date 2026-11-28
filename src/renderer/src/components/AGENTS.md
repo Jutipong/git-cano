@@ -83,7 +83,10 @@ Panel/modal component patterns. Loaded automatically when working under
   file row is clicked (right pane stays interactive for switching files). It is rendered as a
   direct child of `.app` — **not** inside `.app-body` — because `.app-body` has
   `overflow: hidden` and would clip anything extending above it. Has fullscreen toggle and
-  close (✕). In split and compare mode each pane keeps its own horizontal scrollbar, synced both ways
+  close (✕). **DiffView and `FilePreviewModal` share one fullscreen flag** (`uiTransient.overlayFullscreen`):
+  a preview opened from a fullscreen diff opens fullscreen, toggling either toggles both, so the two
+  never sit in different modes. `App.vue` resets it once both are closed, so the next diff opens
+  windowed — keep that reset. In split and compare mode each pane keeps its own horizontal scrollbar, synced both ways
   via `onPaneScrollX` — do not hide one side again.
 - **DiffView header is two rows**: `.diff-header` (row 1, the class the other overlays share) says
   which file — dimmed folder + bold name (`.diff-path`, the folder truncates first; `.diff-header strong`

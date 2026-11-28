@@ -2,11 +2,13 @@
     import { isLoadableMarkdownImageSrc } from '@shared/markdownImages'
     import DOMPurify from 'dompurify'
     import { marked } from 'marked'
+    import { storeToRefs } from 'pinia'
     import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
     import ILucideMaximize from '~icons/lucide/maximize'
     import ILucideMinimize from '~icons/lucide/minimize'
 
     import { useUiStore } from '../stores/ui'
+    import { useUiTransientStore } from '../stores/uiTransient'
     import { useModalA11y } from '../utils/modalA11y'
     import CloseXIcon from './CloseXIcon.vue'
 
@@ -28,7 +30,8 @@
         onClose: () => emit('close'),
     })
 
-    const isFullscreen = ref(false)
+    // Shared with DiffView (uiTransient): the preview opens in whatever mode the diff is in, and toggling here toggles both.
+    const { overlayFullscreen: isFullscreen } = storeToRefs(useUiTransientStore())
     // App.vue's Alt+Enter (the terminal panel's full-height gesture) toggles this — the preview sits above DiffView, so it wins.
     defineExpose({ toggleFullscreen: () => (isFullscreen.value = !isFullscreen.value) })
     const loading = ref(true)

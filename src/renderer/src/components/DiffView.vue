@@ -1,5 +1,6 @@
 <script setup lang="ts">
     import { errorMessage } from '@shared/errors'
+    import { storeToRefs } from 'pinia'
     import { nextTick, computed, inject, onBeforeUnmount, onMounted, ref, shallowRef, watch, type FunctionalComponent } from 'vue'
     import Rider from '~icons/devicon/rider'
     import VisualStudioCode from '~icons/devicon/vscode'
@@ -164,7 +165,8 @@
         return map
     })
     const loading = ref(false)
-    const isFullscreen = ref(false)
+    // Shared with FilePreviewModal (uiTransient), so a preview opened from a fullscreen diff opens fullscreen too.
+    const { overlayFullscreen: isFullscreen } = storeToRefs(useUiTransientStore())
     // App.vue's Alt+Enter (the terminal panel's full-height gesture) toggles this when the diff is the overlay on top.
     defineExpose({ toggleFullscreen: () => (isFullscreen.value = !isFullscreen.value) })
     const meta = ref<{ binary: boolean; image: boolean } | null>(null)

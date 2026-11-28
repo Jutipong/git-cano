@@ -51,20 +51,21 @@ test('Alt+Enter toggles fullscreen on the overlay on top', async () => {
     await page.keyboard.press('Alt+Enter')
     await expect(diff).not.toHaveClass(/fullscreen/)
 
-    // The preview mounts above the diff, so it takes the key and the diff keeps its own state.
+    // The preview mounts above the diff and takes the key; the two share one fullscreen mode, so both follow.
     await page.locator('.diff-preview-btn').click()
     const preview = page.locator('.preview-view')
     await expect(preview).toBeVisible()
     await page.keyboard.press('Alt+Enter')
     await expect(preview).toHaveClass(/fullscreen/)
-    await expect(diff).not.toHaveClass(/fullscreen/)
+    await expect(diff).toHaveClass(/fullscreen/)
     await page.keyboard.press('Alt+Enter')
     await expect(preview).not.toHaveClass(/fullscreen/)
+    await expect(diff).not.toHaveClass(/fullscreen/)
     await page.locator('.preview-view .diff-close-btn').click()
     await expect(preview).toHaveCount(0)
 })
 
-test('a preview opened over a fullscreen diff stays on top', async () => {
+test('a preview opened over a fullscreen diff opens fullscreen and stays on top', async () => {
     const diff = page.locator('.diff-view')
     await page.keyboard.press('Alt+Enter')
     await expect(diff).toHaveClass(/fullscreen/)
@@ -72,9 +73,11 @@ test('a preview opened over a fullscreen diff stays on top', async () => {
     await page.locator('.diff-preview-btn').click()
     const preview = page.locator('.preview-view')
     await expect(preview).toBeVisible()
+    await expect(preview).toHaveClass(/fullscreen/)
     // A plain click fails when the fullscreen diff covers the preview — that is the regression.
     await page.locator('.preview-view .diff-close-btn').click({ timeout: 5000 })
     await expect(preview).toHaveCount(0)
+    await expect(diff).toHaveClass(/fullscreen/)
 
     await page.keyboard.press('Alt+Enter')
     await expect(diff).not.toHaveClass(/fullscreen/)

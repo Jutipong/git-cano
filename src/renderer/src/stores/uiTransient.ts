@@ -60,6 +60,8 @@ export const useUiTransientStore = defineStore('uiTransient', () => {
     const errorDialog = ref<string | null>(null)
     const busy = ref<string | null>(null)
     const stashListTick = ref(0)
+    /** Fullscreen shared by DiffView and FilePreviewModal, so a preview opened over a fullscreen diff opens fullscreen too. */
+    const overlayFullscreen = ref(false)
     let busyCount = 0
 
     function bumpStashList() {
@@ -152,6 +154,7 @@ export const useUiTransientStore = defineStore('uiTransient', () => {
         errorDialog,
         busy,
         stashListTick,
+        overlayFullscreen,
         bumpStashList,
         notify,
         dismissToast,

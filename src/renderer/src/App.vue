@@ -141,6 +141,13 @@
     const diffView = ref<FullscreenOverlay | null>(null)
     const conflictView = ref<FullscreenOverlay | null>(null)
     const previewModal = ref<FullscreenOverlay | null>(null)
+    // Diff and preview share one fullscreen flag; once both are closed it resets, so the next diff opens windowed as before.
+    watch(
+        () => !!(selectedFile.value || previewFile.value),
+        open => {
+            if (!open) uiTransient.overlayFullscreen = false
+        }
+    )
     /** Path of the repo whose terminal is on screen (the active tab). */
     const activeRepoPath = computed(() => repo?.value?.path ?? null)
     /** True while this repo's panel is the one on screen (active tab, not toggled away). */
