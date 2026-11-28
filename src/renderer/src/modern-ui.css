@@ -4689,59 +4689,6 @@ body {
     color: var(--text-muted);
 }
 
-.switch-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-top: 4px;
-    font-size: 12px;
-}
-
-.switch-target {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    font-weight: 650;
-    color: var(--teal);
-}
-
-.busy-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: var(--z-busy);
-    display: grid;
-    place-items: center;
-    background: color-mix(in srgb, var(--canvas) 50%, transparent);
-    cursor: wait;
-}
-
-.busy-card {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 11px 22px;
-    border-radius: var(--radius-pill);
-    color: var(--text-secondary);
-    background: color-mix(in srgb, var(--teal) 4%, var(--surface-2));
-    border: 1px solid var(--line);
-    box-shadow: 0 8px 24px var(--shadow);
-    font-size: var(--font-lg);
-}
-
-.busy-card span.think-spinner {
-    gap: 10px;
-    font-size: var(--font-lg);
-}
-
-.busy-card span.think-spinner .think-spinner-frames {
-    font-size: var(--font-xl);
-    min-width: 14px;
-}
-
-.btn.success:disabled {
-    opacity: 0.4;
-}
-
 /* create-branch / create-tag body: stacked groups spaced by gap, live name hint under the field */
 .confirm-dialog-body.prompt-body {
     display: flex;
@@ -4841,6 +4788,59 @@ body {
 
 .prompt-segmented .segmented-btn:disabled {
     cursor: default;
+}
+
+.switch-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 4px;
+    font-size: 12px;
+}
+
+.switch-target {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-weight: 650;
+    color: var(--teal);
+}
+
+.busy-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-busy);
+    display: grid;
+    place-items: center;
+    background: color-mix(in srgb, var(--canvas) 50%, transparent);
+    cursor: wait;
+}
+
+.busy-card {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 11px 22px;
+    border-radius: var(--radius-pill);
+    color: var(--text-secondary);
+    background: color-mix(in srgb, var(--teal) 4%, var(--surface-2));
+    border: 1px solid var(--line);
+    box-shadow: 0 8px 24px var(--shadow);
+    font-size: var(--font-lg);
+}
+
+.busy-card span.think-spinner {
+    gap: 10px;
+    font-size: var(--font-lg);
+}
+
+.busy-card span.think-spinner .think-spinner-frames {
+    font-size: var(--font-xl);
+    min-width: 14px;
+}
+
+.btn.success:disabled {
+    opacity: 0.4;
 }
 
 /* ===== Context menus — one shared look (.ctx-*) =====
@@ -5844,7 +5844,36 @@ body {
     align-items: center;
     gap: 7px;
     min-width: 0;
+    /* lines the row up under the title text, past the 17px icon + 9px gap */
+    padding-left: 26px;
+    color: var(--text-muted);
+    font-size: var(--font-sm);
+}
+
+.prompt-from-label {
+    flex: none;
+}
+
+.prompt-from-dot {
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--blue);
+}
+
+.prompt-from .rebase-base {
+    flex: none;
+    max-width: 45%;
     overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.prompt-from-detail {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text-secondary);
     text-overflow: ellipsis;
     white-space: nowrap;
 }
@@ -6084,40 +6113,11 @@ body {
     list-style: none;
 }
 
-    /* lines the row up under the title text, past the 17px icon + 9px gap */
-    padding-left: 26px;
-    color: var(--text-muted);
-    font-size: var(--font-sm);
-}
-
-.prompt-from-label {
-    flex: none;
-}
-
-.prompt-from-dot {
-    flex: none;
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--blue);
-}
-
-.prompt-from .rebase-base {
-    flex: none;
-    max-width: 45%;
 .merge-conflict-list li {
     display: flex;
     align-items: center;
     gap: var(--space-3);
     min-height: 26px;
-.prompt-from-detail {
-    min-width: 0;
-    overflow: hidden;
-    color: var(--text-secondary);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
     padding: 0 var(--space-3);
     color: var(--text);
     font-size: var(--font-base);
