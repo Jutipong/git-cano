@@ -451,6 +451,36 @@ test('the whole tab pill is clickable, so switching needs no aim at the label', 
     await expect(panel.locator('.terminal-tab-rename')).toHaveCount(0)
 })
 
+test('a tab dropped on the shell area splits the panel, and the pane chips swap places', async () => {
+    const panel = page.locator('.terminal-panel:visible')
+    const tabs = panel.locator('.terminal-tab')
+    const panes = panel.locator('.terminal-pane:visible')
+    await expect(tabs).toHaveCount(2)
+    await tabs.first().click()
+    await expect(panes).toHaveCount(1)
+
+    await tabs.nth(1).dragTo(panel.locator('.terminal-views'))
+    await expect(panes).toHaveCount(2)
+    await expect(panel.locator('.terminal-tab.in-view')).toHaveCount(2)
+
+    // Panes stay in tab order in the DOM, so read their on-screen order from x instead of nth().
+    const [first, second] = await panel.locator('.terminal-tab-label').allTextContents()
+    const paneOf = (name: string) =>
+        panel.locator('.terminal-pane', { has: page.locator('.terminal-pane-label', { hasText: name }) })
+    const xOf = async (name: string) => (await paneOf(name).boundingBox())?.x ?? -1
+    expect(await xOf(first)).toBeLessThan(await xOf(second))
+
+    await paneOf(first).locator('.terminal-pane-label').dragTo(paneOf(second))
+    await expect.poll(async () => (await xOf(second)) < (await xOf(first))).toBe(true)
+
+    // Taking a pane off the grid leaves its shell running as a plain tab.
+    await paneOf(second).hover()
+    await paneOf(second).locator('.terminal-pane-unsplit').click()
+    await expect(panes).toHaveCount(1)
+    await expect(tabs).toHaveCount(2)
+    await runInTerminal('echo after-unsplit-ok', 'after-unsplit-ok')
+})
+
 test('closing the repo tab asks first, then kills its shells, and the other repo keeps working', async () => {
     // main repo (first tab) currently owns a shell; ops repo owns one too.
     const firstTab = page.locator('.repo-tab').first()

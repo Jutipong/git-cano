@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+    addPane,
     canAddTerminal,
+    clampPaneRatio,
+    MAX_TERMINAL_PANES,
     moveTerminalTab,
     nextTerminalNumber,
     nextTerminalTabId,
+    paneGridArea,
     prevTerminalTabId,
+    removePane,
+    replacePane,
+    swapPanes,
     terminalTabLabel,
     type TerminalTab,
 } from '../../src/renderer/src/utils/terminalTabs'
@@ -104,5 +111,85 @@ describe('moveTerminalTab', () => {
         const next = moveTerminalTab(tabs, 0, 3)
         expect(tabs).toEqual(['t1', 't2', 't3', 't4'])
         expect(next).not.toBe(tabs)
+    })
+})
+
+describe('addPane', () => {
+    it('appends a shell that is not on screen yet', () => {
+        expect(addPane(['t1'], 't2')).toEqual(['t1', 't2'])
+    })
+
+    it('ignores a shell already shown and a full grid', () => {
+        const panes = ['t1', 't2']
+        expect(addPane(panes, 't2')).toBe(panes)
+        const full = ['t1', 't2', 't3', 't4']
+        expect(full).toHaveLength(MAX_TERMINAL_PANES)
+        expect(addPane(full, 't5')).toBe(full)
+    })
+})
+
+describe('removePane', () => {
+    it('takes a shell off the grid', () => {
+        expect(removePane(['t1', 't2', 't3'], 't2')).toEqual(['t1', 't3'])
+    })
+
+    it('keeps the last pane and ignores unknown ids', () => {
+        const single = ['t1']
+        expect(removePane(single, 't1')).toBe(single)
+        const panes = ['t1', 't2']
+        expect(removePane(panes, 'gone')).toBe(panes)
+    })
+})
+
+describe('replacePane', () => {
+    it("swaps the new shell into the old one's slot", () => {
+        expect(replacePane(['t1', 't2', 't3'], 't2', 't9')).toEqual(['t1', 't9', 't3'])
+    })
+
+    it('leaves the grid alone when the shell is already shown', () => {
+        const panes = ['t1', 't2']
+        expect(replacePane(panes, 't1', 't2')).toBe(panes)
+    })
+
+    it('falls back to a single pane when there is no slot to take', () => {
+        expect(replacePane([], null, 't1')).toEqual(['t1'])
+        expect(replacePane(['t1', 't2'], 'gone', 't3')).toEqual(['t3'])
+    })
+})
+
+describe('paneGridArea', () => {
+    it('fills the single pane, splits two left | right and four as 2x2', () => {
+        expect(paneGridArea(0, 1)).toBe('1 / 1 / 2 / 2')
+        expect([0, 1].map(i => paneGridArea(i, 2))).toEqual(['1 / 1 / 2 / 2', '1 / 3 / 2 / 4'])
+        expect([0, 1, 2, 3].map(i => paneGridArea(i, 4))).toEqual([
+            '1 / 1 / 2 / 2',
+            '1 / 3 / 2 / 4',
+            '3 / 1 / 4 / 2',
+            '3 / 3 / 4 / 4',
+        ])
+    })
+
+    it('stretches the third of three panes across the bottom row', () => {
+        expect(paneGridArea(2, 3)).toBe('3 / 1 / 4 / 4')
+    })
+})
+
+describe('swapPanes', () => {
+    it('swaps two panes in place', () => {
+        expect(swapPanes(['t1', 't2', 't3'], 't1', 't3')).toEqual(['t3', 't2', 't1'])
+    })
+
+    it('ignores the same pane and ids that are not on screen', () => {
+        const panes = ['t1', 't2']
+        expect(swapPanes(panes, 't1', 't1')).toBe(panes)
+        expect(swapPanes(panes, 't1', 'gone')).toBe(panes)
+    })
+})
+
+describe('clampPaneRatio', () => {
+    it('keeps every pane at least a fifth of the grid', () => {
+        expect(clampPaneRatio(0.05)).toBe(0.2)
+        expect(clampPaneRatio(0.5)).toBe(0.5)
+        expect(clampPaneRatio(0.95)).toBe(0.8)
     })
 })

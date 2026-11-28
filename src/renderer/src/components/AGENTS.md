@@ -339,6 +339,20 @@ Panel/modal component patterns. Loaded automatically when working under
   `dragover` swap used by the repo tabs, so the id (and its live shell) has to travel with the tab.
   The strip scrolls horizontally once the pills outgrow it (hidden scrollbar, the `.tab-scroll`
   treatment) and the active pill follows via `scrollIntoView` in the panel's activeId watcher.
+- **Split panes**: dragging a tab pill onto `.terminal-views` adds it to the on-screen grid
+  (`RepoTerminals.paneIds`, up to `MAX_TERMINAL_PANES` = 4): 2 panes sit left | right, 3 put the third
+  across the bottom row, 4 make a 2×2 (`paneGridArea` in `utils/terminalTabs.ts`). A dashed
+  `.terminal-drop-hint` says whether the drop adds a pane (teal) or can't (already shown / grid full).
+  Every `TerminalView` is still rendered by `v-for="tab in tabs"` in tab order, wrapped in a
+  `.terminal-pane` that only gets a `grid-area` — never reorder or re-key the views to lay out the grid.
+  Clicking (or Ctrl+Tab-ing to) a tab already on screen focuses that pane; one that is off screen swaps
+  into the active pane's slot (`replacePane` inside `setActiveTerminal`), so the pane count only changes
+  through a drop, the pane bar's "Remove from split" (the shell keeps running) or closing a shell. The
+  active pane follows the keyboard (`@focusin` → `setActiveTerminal`), so Ctrl+W / ✕ close the pane
+  being typed into; it carries a thin teal ring and a teal name chip. Dragging a pane's name chip onto
+  another pane swaps the two (`swapPanes`), applied on drop so the shells resize once. The column and
+  row splitters (`.terminal-pane-splitter`, `role="separator"`, 10px / Shift 40px arrows, Home/End,
+  double-click = 50%) keep their ratios per repo in memory (`colRatio` / `rowRatio`, 0.2–0.8).
 - **The whole pill is the tab's click target, not its label** (as with the repo tabs): the label is a
   plain span, `@click`/`@dblclick`/`:title` sit on `.terminal-tab`, and `onTabClick`/`onTabDblClick`
   bail while that tab is being renamed — an unguarded `activate()` would pull the caret out of the

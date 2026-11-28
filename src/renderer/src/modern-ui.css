@@ -6288,13 +6288,14 @@ body {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    height: calc(8px + var(--control-h-sm) + 6px);
-    flex: 0 0 calc(8px + var(--control-h-sm) + 6px);
-    /* 10px matches the xterm's own inset, so the first tab lines up with the terminal text. The 8px
-       top is matched by the terminal's own 8px inset underneath, so the pills sit centred in the
-       panel's opening band instead of hugging its top border. Height = 8px top + the sm + 6px strip. */
-    padding: 8px 10px 0;
+    height: calc(16px + var(--control-h-sm) + 6px + 1px);
+    flex: 0 0 calc(16px + var(--control-h-sm) + 6px + 1px);
+    /* 10px matches the xterm's own inset, so the first tab lines up with the terminal text. 8px above
+       and below the pills plus a hairline set the tab strip apart from the shell output, which
+       otherwise ran straight into the pills. Height = 8px + the sm + 6px strip + 8px + 1px border. */
+    padding: 8px 10px;
     color: var(--text-muted);
+    border-bottom: 1px solid var(--line-soft);
 }
 
 /* The header row is the tab strip on the left and the panel actions on the right — the old
@@ -6545,11 +6546,159 @@ body {
     cursor: default;
 }
 
-/* one TerminalView per shell — siblings stay mounted (scrollback survives), only the active paints */
+/* one TerminalView per shell — siblings stay mounted (scrollback survives), only the panes on screen paint */
 .terminal-views {
+    position: relative;
     display: flex;
     flex: 1;
     min-height: 0;
+}
+
+/* Up to four shells side by side: TerminalPanel sets the grid tracks (pane · 6px splitter · pane) inline. */
+.terminal-views.split {
+    display: grid;
+}
+
+.terminal-pane {
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+}
+
+.terminal-views.split .terminal-pane {
+    box-shadow: inset 0 0 0 1px transparent;
+}
+
+/* Which pane Ctrl+W and the tab strip act on — only meaningful once there is more than one. */
+.terminal-views.split .terminal-pane.active-pane {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--teal) 55%, transparent);
+}
+
+.terminal-pane-bar {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: var(--space-1) var(--space-2) 0;
+}
+
+.terminal-pane-label {
+    min-width: 0;
+    padding: 1px var(--space-2);
+    overflow: hidden;
+    color: var(--text-muted);
+    background: var(--surface-hover);
+    border-radius: var(--radius-pill);
+    font-family: var(--font-ui);
+    font-size: var(--font-xs);
+    letter-spacing: 0.04em;
+    text-overflow: ellipsis;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.terminal-pane.active-pane .terminal-pane-label {
+    color: var(--teal);
+}
+
+/* The chip is the pane's drag handle: drop it on another pane to swap the two. */
+.terminal-views.split .terminal-pane-label {
+    cursor: grab;
+}
+
+.terminal-pane.pane-dragging {
+    opacity: 0.55;
+}
+
+.terminal-views.split .terminal-pane.pane-drop-target {
+    background: color-mix(in srgb, var(--teal) 8%, transparent);
+    box-shadow: inset 0 0 0 2px var(--teal);
+}
+
+/* Hidden until the pane is hovered, and not clickable while hidden — same rule as the tab ✕. */
+.terminal-pane-unsplit {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: var(--space-1);
+    height: 20px;
+    min-height: 20px;
+    padding: 0 var(--space-2);
+    color: var(--text-muted);
+    background: transparent;
+    border: 1px solid var(--line-soft);
+    border-radius: var(--radius-pill);
+    font-family: var(--font-ui);
+    font-size: var(--font-xs);
+    pointer-events: none;
+    opacity: 0;
+    transition:
+        opacity 0.15s ease,
+        color 0.15s ease;
+}
+
+.terminal-pane:hover .terminal-pane-unsplit {
+    pointer-events: auto;
+    opacity: 1;
+}
+
+.terminal-pane-unsplit:hover {
+    color: var(--text);
+    background: var(--surface-hover);
+}
+
+.terminal-pane-splitter {
+    position: relative;
+    z-index: 2;
+    background: var(--line-soft);
+}
+
+.terminal-pane-splitter.col {
+    cursor: col-resize;
+}
+
+/* Under the column splitter where the two cross, so a 2×2's vertical line stays continuous. */
+.terminal-pane-splitter.row {
+    z-index: 1;
+    cursor: row-resize;
+}
+
+.terminal-pane-splitter:hover,
+.terminal-pane-splitter:active,
+.terminal-pane-splitter:focus-visible {
+    background: color-mix(in srgb, var(--teal) 60%, transparent);
+    outline: none;
+}
+
+.terminal-tab.in-view:not(.active) {
+    color: var(--text);
+}
+
+/* Drop target while a tab is dragged over the shells: teal when the drop adds a pane, muted when it can't. */
+.terminal-drop-hint {
+    position: absolute;
+    inset: var(--space-3);
+    z-index: 5;
+    display: grid;
+    place-items: center;
+    color: var(--teal);
+    background: color-mix(in srgb, var(--teal) 10%, transparent);
+    border: 2px dashed var(--teal);
+    border-radius: var(--radius-card);
+    font-family: var(--font-ui);
+    font-size: var(--font-md);
+    font-weight: 600;
+    pointer-events: none;
+}
+
+.terminal-views.drop-blocked .terminal-drop-hint {
+    color: var(--text-muted);
+    background: color-mix(in srgb, var(--text-muted) 10%, transparent);
+    border-color: var(--text-muted);
 }
 
 .terminal-view {

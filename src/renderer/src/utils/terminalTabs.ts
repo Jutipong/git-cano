@@ -70,3 +70,61 @@ export function moveTerminalTab<T>(tabs: T[], from: number, to: number): T[] {
     next.splice(to, 0, moved)
     return next
 }
+
+/** How many shells the panel shows side by side — a 2×2 grid. Tabs past this stay on the strip. */
+export const MAX_TERMINAL_PANES = 4
+
+/** Adds a shell to the on-screen grid (a tab dropped on the views). No-op when it is already shown or the grid is full. */
+export function addPane(paneIds: string[], id: string): string[] {
+    if (paneIds.includes(id) || paneIds.length >= MAX_TERMINAL_PANES) return paneIds
+    return [...paneIds, id]
+}
+
+/** Takes a shell off the grid. The last pane always stays — the panel never shows an empty grid. */
+export function removePane(paneIds: string[], id: string): string[] {
+    if (paneIds.length < 2 || !paneIds.includes(id)) return paneIds
+    return paneIds.filter(paneId => paneId !== id)
+}
+
+/**
+ * Swaps `newId` into `oldId`'s slot (clicking a tab that is not on screen replaces the active pane). With no slot to take — `oldId`
+ * gone, or an empty grid — the new shell becomes the only pane.
+ */
+export function replacePane(paneIds: string[], oldId: string | null, newId: string): string[] {
+    if (paneIds.includes(newId)) return paneIds
+    const slot = oldId ? paneIds.indexOf(oldId) : -1
+    if (slot < 0) return [newId]
+    const next = [...paneIds]
+    next[slot] = newId
+    return next
+}
+
+/**
+ * CSS `grid-area` of pane `index` in a grid of `count`. Tracks 1 and 3 hold panes, track 2 is the 6px splitter: two panes sit left |
+ * right, four make a 2×2, and with three the last one spans the whole bottom row.
+ */
+export function paneGridArea(index: number, count: number): string {
+    if (count < 2 || index === 0) return '1 / 1 / 2 / 2'
+    if (index === 1) return '1 / 3 / 2 / 4'
+    if (index === 2) return count === 3 ? '3 / 1 / 4 / 4' : '3 / 1 / 4 / 2'
+    return '3 / 3 / 4 / 4'
+}
+
+/** Splitter ratio bounds — neither pane may shrink below a fifth of the grid. */
+export const MIN_PANE_RATIO = 0.2
+export const MAX_PANE_RATIO = 0.8
+
+export function clampPaneRatio(value: number): number {
+    return Math.min(MAX_PANE_RATIO, Math.max(MIN_PANE_RATIO, value))
+}
+
+/** Swaps two panes' slots (dragging one pane's name chip onto another). Unknown ids leave the grid alone. */
+export function swapPanes(paneIds: string[], a: string, b: string): string[] {
+    const from = paneIds.indexOf(a)
+    const to = paneIds.indexOf(b)
+    if (from < 0 || to < 0 || from === to) return paneIds
+    const next = [...paneIds]
+    next[from] = b
+    next[to] = a
+    return next
+}

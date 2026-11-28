@@ -19,7 +19,8 @@ app-level UI rules live in `src/renderer/AGENTS.md`.
 - `uiTransient.ts` — the single owner of ALL toast/error feedback (see
   `src/renderer/AGENTS.md`).
 - `terminal.ts` — the terminal panel's shells, keyed by repo path (memory-only, never persisted):
-  tab list + label/rename/reorder, which tab shows, hidden/expanded state, panel height, and the
+  tab list + label/rename/reorder, which tabs show (`paneIds`, the split grid — max 4, always at least
+  one pane while tabs exist, the active tab always among them) with the splitter ratios, hidden/expanded state, panel height, and the
   close / kill-all actions that ask the main process to kill PTYs. Hiding is not resizing:
   `hideTerminals(path)` keeps `expanded` and only flips `hidden`, so every hide gesture (the header
   chevron, Ctrl+`/ the palette) brings the overlay back as it was — the minimize button is the only
