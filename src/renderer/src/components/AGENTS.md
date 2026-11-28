@@ -78,9 +78,10 @@ Panel/modal component patterns. Loaded automatically when working under
   stays the bare file name), the source as a teal `.diff-source-chip`, `+N −M` (`diffStats`, hidden
   for loading/binary/image/full-file) — and holds the file-level actions (editor buttons, Preview,
   fullscreen, ✕). `.diff-toolbar` (row 2, DiffView only, wraps when narrow) holds how/where: labeled
-  `.segmented-btn.labeled` view modes `Inline | Split | Compare`,
-  `Headers | Wrap | Hide whitespace | Blame | Full file`, the change counter, then find-in-diff pushed
-  right. Button titles are e2e locators — keep them.
+  `.segmented-btn.labeled` view modes `Inline | Split | Compare`, the icon-only display options
+  `Headers | Wrap | Hide whitespace | Blame | Full file` (plain 24px `.segmented-btn`, the name lives in
+  the title only), then find-in-diff pushed right with the change counter after it. Button titles are e2e
+  locators — keep them.
 - **Headers toggle** (`ui.diffShowHeaders`, persisted, **off by default**): hides the `diff --git` /
   `snapshot` file header and the `@@` hunk rows (`isHeaderRow`). DiffView keeps the IPC payload in
   `loadedLines` and derives the on-screen `lines` from it, so plans, tokenizer contexts, search and

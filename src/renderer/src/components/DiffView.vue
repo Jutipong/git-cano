@@ -1642,83 +1642,50 @@
                 role="group"
                 aria-label="Display options">
                 <button
-                    class="segmented-btn labeled diff-headers-toggle"
+                    class="segmented-btn diff-headers-toggle"
                     :class="{ active: ui.diffShowHeaders }"
                     :title="ui.diffShowHeaders ? 'Hide diff and hunk headers' : 'Show diff and hunk headers'"
                     @click="ui.diffShowHeaders = !ui.diffShowHeaders">
                     <i-lucide-heading
                         width="14"
                         height="14" />
-                    Headers
                 </button>
                 <button
-                    class="segmented-btn labeled diff-wrap-toggle"
+                    class="segmented-btn diff-wrap-toggle"
                     :class="{ active: ui.diffWrap }"
                     :title="ui.diffWrap ? 'Stop wrapping long lines' : 'Wrap long lines'"
                     @click="ui.diffWrap = !ui.diffWrap">
                     <i-lucide-wrap-text
                         width="14"
                         height="14" />
-                    Wrap
                 </button>
                 <button
-                    class="segmented-btn labeled diff-whitespace-toggle"
+                    class="segmented-btn diff-whitespace-toggle"
                     :class="{ active: ui.diffIgnoreWhitespace }"
                     :title="ui.diffIgnoreWhitespace ? 'Show whitespace changes' : 'Hide whitespace changes (hunk staging is off meanwhile)'"
                     @click="ui.diffIgnoreWhitespace = !ui.diffIgnoreWhitespace">
                     <i-lucide-space
                         width="14"
                         height="14" />
-                    Hide whitespace
                 </button>
                 <button
-                    class="segmented-btn labeled"
+                    class="segmented-btn"
                     :class="{ active: ui.blameLens }"
                     title="Blame lens — hover a line number for authorship"
                     @click="ui.blameLens = !ui.blameLens">
                     <i-lucide-history
                         width="14"
                         height="14" />
-                    Blame
                 </button>
                 <button
-                    class="segmented-btn labeled entire-file"
+                    class="segmented-btn entire-file"
                     :class="{ active: ui.showEntireFile }"
                     :title="ui.showEntireFile ? 'Show diff only' : 'Show entire file'"
                     @click="ui.showEntireFile = !ui.showEntireFile">
                     <i-lucide-unfold-vertical
                         width="14"
                         height="14" />
-                    Full file
                 </button>
-            </div>
-            <div
-                class="diff-nav"
-                title="Navigate between changes">
-                <button
-                    class="icon-btn"
-                    :disabled="!changeCount"
-                    title="Previous change"
-                    @click="goToChange(-1)">
-                    <i-lucide-arrow-up
-                        width="15"
-                        height="15" />
-                </button>
-                <span
-                    class="chip diff-nav-counter"
-                    :class="{ empty: !changeCount }"
-                    >{{ changeCount ? currentChange + 1 : 0 }}/{{ changeCount }}</span
-                >
-                <button
-                    class="icon-btn"
-                    :disabled="!changeCount"
-                    title="Next change"
-                    @click="goToChange(1)">
-                    <i-lucide-arrow-down
-                        width="15"
-                        height="15" />
-                </button>
-                <span class="diff-nav-label">changes</span>
             </div>
             <div class="diff-search">
                 <div class="diff-search-field">
@@ -1768,6 +1735,34 @@
                             height="15" />
                     </button>
                 </div>
+            </div>
+            <div
+                class="diff-nav"
+                title="Navigate between changes">
+                <button
+                    class="icon-btn"
+                    :disabled="!changeCount"
+                    title="Previous change"
+                    @click="goToChange(-1)">
+                    <i-lucide-arrow-up
+                        width="15"
+                        height="15" />
+                </button>
+                <span
+                    class="chip diff-nav-counter"
+                    :class="{ empty: !changeCount }"
+                    >{{ changeCount ? currentChange + 1 : 0 }}/{{ changeCount }}</span
+                >
+                <button
+                    class="icon-btn"
+                    :disabled="!changeCount"
+                    title="Next change"
+                    @click="goToChange(1)">
+                    <i-lucide-arrow-down
+                        width="15"
+                        height="15" />
+                </button>
+                <span class="diff-nav-label">changes</span>
             </div>
         </div>
 
