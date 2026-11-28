@@ -451,6 +451,44 @@ test('the whole tab pill is clickable, so switching needs no aim at the label', 
     await expect(panel.locator('.terminal-tab-rename')).toHaveCount(0)
 })
 
+test('Alt+R in the focused terminal renames the active tab and hands the keyboard back', async () => {
+    const panel = page.locator('.terminal-panel:visible')
+    const shell = page.locator('.terminal-view:visible .xterm-helper-textarea')
+    const activeLabel = panel.locator('.terminal-tab.active .terminal-tab-label')
+    const renameInput = panel.locator('.terminal-tab-rename')
+    const before = (await activeLabel.textContent())?.trim() ?? ''
+
+    // Esc cancels: the label stays and the shell takes the keyboard back.
+    await shell.focus()
+    await page.keyboard.press('Alt+R')
+    await expect(renameInput).toBeFocused()
+    await expect(renameInput).toHaveValue(before)
+    await page.keyboard.press('Escape')
+    await expect(renameInput).toHaveCount(0)
+    await expect(activeLabel).toHaveText(before)
+    await expect(shell).toBeFocused()
+
+    // Enter commits the new name, again back in the shell.
+    await page.keyboard.press('Alt+R')
+    await expect(renameInput).toBeFocused()
+    await renameInput.fill('alt-r')
+    await page.keyboard.press('Enter')
+    await expect(renameInput).toHaveCount(0)
+    await expect(activeLabel).toHaveText('alt-r')
+    await expect(shell).toBeFocused()
+
+    // Restore the name so later tests see the labels they expect.
+    await page.keyboard.press('Alt+R')
+    await renameInput.fill(before)
+    await page.keyboard.press('Enter')
+    await expect(activeLabel).toHaveText(before)
+
+    // Scoped to the panel: with focus elsewhere the combo stays out of the app.
+    await page.locator('.commit-search-toggle').focus()
+    await page.keyboard.press('Alt+R')
+    await expect(renameInput).toHaveCount(0)
+})
+
 test('a tab dropped on the shell area splits the panel, and the pane chips swap places', async () => {
     const panel = page.locator('.terminal-panel:visible')
     const tabs = panel.locator('.terminal-tab')

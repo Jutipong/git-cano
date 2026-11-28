@@ -173,6 +173,25 @@
         renameValue.value = ''
     }
 
+    // Enter / Esc hand the keyboard back to the shell — otherwise the input unmounts and focus drops to <body>.
+    // Blur keeps plain commitRename: the user clicked somewhere else on purpose.
+    function onRenameEnter() {
+        commitRename()
+        focusActive()
+    }
+
+    function onRenameEscape() {
+        cancelRename()
+        focusActive()
+    }
+
+    /** Alt+R (App.vue) — the keyboard twin of double-clicking the active tab. */
+    function renameActive() {
+        const id = activeId.value
+        if (!id || renamingId.value === id) return
+        startRename(id)
+    }
+
     /** Drag tabs like the repo tabs — the id (and its live shell) travels with the tab. */
     const draggingId = ref<string | null>(null)
 
@@ -336,7 +355,7 @@
         terminalStore.setPaneRatio(props.repoPath, axis, next)
     }
 
-    defineExpose({ focusActive })
+    defineExpose({ focusActive, renameActive })
 </script>
 
 <template>
@@ -357,8 +376,9 @@
                         active: tab.id === activeId,
                         dragging: tab.id === draggingId,
                         'in-view': isSplit && paneIds.includes(tab.id),
+                        renaming: renamingId === tab.id,
                     }"
-                    :title="`${tabLabel(tab.id)} — double-click to rename`"
+                    :title="`${tabLabel(tab.id)} — double-click or Alt+R to rename`"
                     role="tab"
                     :aria-selected="tab.id === activeId"
                     :tabindex="tab.id === activeId ? 0 : -1"
@@ -376,12 +396,11 @@
                         class="terminal-tab-rename"
                         type="text"
                         maxlength="40"
-                        @keydown.enter.prevent="commitRename"
-                        @keydown.esc.prevent="cancelRename"
+                        @keydown.enter.prevent="onRenameEnter"
+                        @keydown.esc.prevent="onRenameEscape"
                         @blur="commitRename" />
-                    <span
-                        v-else
-                        class="terminal-tab-label">
+                    <!-- Stays rendered under the rename field so the pill keeps its width while renaming. -->
+                    <span class="terminal-tab-label">
                         {{ tabLabel(tab.id) }}
                     </span>
                     <button

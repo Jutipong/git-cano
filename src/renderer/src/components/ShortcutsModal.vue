@@ -137,7 +137,7 @@
                 </div>
                 <div class="shortcuts-notes">
                     <p v-if="platform === 'mac'">⌘ works system-wide alongside Ctrl on macOS.</p>
-                    <p>Tab cycling and full height work while the terminal panel has focus.</p>
+                    <p>Tab cycling, rename and full height work while the terminal panel has focus.</p>
                 </div>
             </div>
         </div>

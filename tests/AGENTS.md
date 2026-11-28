@@ -46,7 +46,8 @@ Testing rules for the two layers. Overall architecture lives in the root `AGENTS
       that tab's shells, hidden without one) and kill-all lifecycles,`Ctrl+`` toggle
       (a visible panel takes the keyboard back from another pane, and hides only from inside itself),
       `Ctrl+W` while the panel is focused (terminal tab, confirm + cancel refocus) vs outside it (repo
-      tab), `Alt+Enter` full-height toggle while focused vs outside, `Alt+F4` panel close while focused
+      tab), `Alt+Enter` full-height toggle while focused vs outside, `Alt+R` rename of the active tab while
+      focused (Esc/Enter return the keyboard to the shell, outside-panel no-op), `Alt+F4` panel close while focused
       (confirm + cancel, and the outside-panel guard), double-Shift opening the palette
       from the focused shell (and the tap reset when another key intervenes), the `:focus-within` focus
       edge, the palette entries, Settings → Terminal). Scope panel

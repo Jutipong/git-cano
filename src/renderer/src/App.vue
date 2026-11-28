@@ -134,7 +134,7 @@
      */
     const terminalPaths = computed(() => Object.keys(terminalStore.terminals))
     /** Panel handles keyed by repo path — a v-for template ref needs the keyed function-ref form. */
-    const terminalPanels = ref<Record<string, { focusActive: () => void } | null>>({})
+    const terminalPanels = ref<Record<string, { focusActive: () => void; renameActive: () => void } | null>>({})
     /** Graph handle — Ctrl+F opens the collapsed commit search and takes the caret. */
     const graphView = ref<{ focusSearch: () => void } | null>(null)
     /** Path of the repo whose terminal is on screen (the active tab). */
@@ -451,8 +451,8 @@
         /**
          * App-level shortcuts: open repo, clone, settings, palette, terminal toggle, new terminal tab (Ctrl+T), Ctrl+Tab / Ctrl+Shift+Tab /
          * Alt+←→ while the terminal panel is focused (next / previous tab, wrapping), Ctrl+W while it is focused (closes the shell's tab),
-         * Alt+Enter while it is focused (toggles full height), Alt+F4 while it is focused (closes the panel through the header ✕'s confirm)
-         * and commit-search focus. Returns true when it handled the combo (and preventDefault()s it).
+         * Alt+Enter while it is focused (toggles full height), Alt+R while it is focused (renames the active tab), Alt+F4 while it is
+         * focused (closes the panel through the header ✕'s confirm) and commit-search focus. Returns true when it handled the combo (and preventDefault()s it).
          *
          * This runs twice on purpose. xterm stops propagation of character keys, so a focused shell would otherwise swallow Ctrl+P / Ctrl+,
          * / Ctrl+O entirely — the capture-phase listener below grabs them first and stops the event there, which also keeps the
@@ -542,6 +542,14 @@
                 if (path) toggleTerminalExpand(path)
                 return true
             }
+            // Alt+R is the keyboard twin of double-clicking the active tab: inline rename, Enter/Esc hand the
+            // keyboard back to the shell. Scoped to the focused panel; everywhere else the key is untouched.
+            if (combos.includes('Alt+R') && isTerminalPanelFocused()) {
+                event.preventDefault()
+                const path = activeRepoPath.value
+                if (path) terminalPanels.value[path]?.renameActive()
+                return true
+            }
             // Alt+F4 with the keyboard in the panel is the keyboard twin of the header's ✕: the confirm
             // takes every shell of this repo down instead of the window. xterm would otherwise map F4 to
             // ESC[1;3S and swallow it — the capture twin reaches it first. Outside the panel the combo is
@@ -565,7 +573,7 @@
          * The same shortcuts one phase earlier, so they also reach the app while a shell has focus. Stopping propagation keeps the
          * bubble-phase handler from handling them a second time and stops the shell from seeing a key the user bound to the app.
          *
-         * Alt is routed too because Alt+Enter (terminal full height) and Alt+F4 (close panel) are Alt-only — only exact app combos act
+         * Alt is routed too because Alt+Enter (terminal full height), Alt+R (rename tab) and Alt+F4 (close panel) are Alt-only — only exact app combos act
          * inside, so every other Alt key still reaches the shell untouched.
          */
         const onKeyDownCapture = (event: KeyboardEvent) => {
@@ -1340,7 +1348,7 @@
                                     :disabled="!isTerminalVisible(path)">
                                     <TerminalPanel
                                         v-show="isTerminalVisible(path)"
-                                        :ref="el => (terminalPanels[path] = el as { focusActive: () => void } | null)"
+                                        :ref="el => (terminalPanels[path] = el as { focusActive: () => void; renameActive: () => void } | null)"
                                         :repo-path="path"
                                         :expanded="isExpandedTerminal(path)"
                                         :visible="isTerminalVisible(path)"

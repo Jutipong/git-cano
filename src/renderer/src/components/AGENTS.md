@@ -334,8 +334,13 @@ Panel/modal component patterns. Loaded automatically when working under
   "clean up"; drop it only if the ConPTY choice ever changes.
 - Tab label = the user's rename, else `<shell> <number>` where the number is bound to the tab when
   it is created (`nextTerminalNumber`) and never reassigned — reordering or closing a neighbour
-  must not rename a live shell. Rename is a double-click on the label (inline input, Enter/blur
-  commits, Esc cancels, blank restores the derived label). Reorder is drag-to-reorder with the live
+  must not rename a live shell. Rename is a double-click on the label, or `Alt+R` for the active tab
+  while the panel has focus (`renameActive()`, exposed to `App.vue`) — inline input, Enter/blur
+  commits, Esc cancels, blank restores the derived label; Enter/Esc hand the keyboard back to the
+  shell (`focusActive()`), blur leaves focus where the user clicked. The rename field covers the
+  whole pill (absolute, explicit size — `inset` alone does not stretch an input) while the label stays
+  rendered underneath with `visibility: hidden`, so the pill keeps its width and the text does not move;
+  the win9x themes give it their sunken field bevel. Do not go back to a smaller pill beside the ✕. Reorder is drag-to-reorder with the live
   `dragover` swap used by the repo tabs, so the id (and its live shell) has to travel with the tab.
   The strip scrolls horizontally once the pills outgrow it (hidden scrollbar, the `.tab-scroll`
   treatment) and the active pill follows via `scrollIntoView` in the panel's activeId watcher.

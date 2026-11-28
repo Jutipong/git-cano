@@ -378,7 +378,7 @@
     :is(
         input:not([type='checkbox']):not([type='radio']):not([type='color']):not(.diff-search-input):not(.palette-input):not(
                 .section-search-input
-            ):not(.terminal-tab-rename),
+            ),
         textarea,
         select,
         .diff-body,
@@ -814,7 +814,7 @@
     :is(
         input:not([type='checkbox']):not([type='radio']):not([type='color']):not(.diff-search-input):not(.palette-input):not(
                 .section-search-input
-            ):not(.terminal-tab-rename),
+            ),
         textarea,
         select,
         .diff-body,
@@ -6431,6 +6431,8 @@ body {
 }
 
 .terminal-tab {
+    /* Anchors the inline rename field, which covers the whole pill. */
+    position: relative;
     display: inline-flex;
     flex: 0 1 auto;
     /* Short labels ("cmd 1") still get a comfortable pill; longer ones grow and truncate. The whole pill is
@@ -6840,20 +6842,47 @@ body {
     height: 0;
 }
 
-/* Inline rename of a terminal tab (double-click its label) — fills the slot the label occupied, so the pill keeps
-   its 120px-minimum width instead of jumping the moment rename starts. */
+/* Inline rename of a terminal tab (double-click / Alt+R) — the field covers the whole pill, border included, instead
+   of nesting a smaller pill beside the ✕. The hidden label underneath keeps the pill's width, and the text starts
+   where the label's did (1px border + 11px padding), so nothing moves the moment rename starts. An absolutely
+   positioned input does not stretch from `inset` alone (it keeps its intrinsic width), hence the explicit size. */
 .terminal-tab-rename {
-    flex: 1 1 0;
-    width: 0;
+    position: absolute;
+    z-index: 1;
+    top: -1px;
+    left: -1px;
+    width: calc(100% + 2px);
+    height: calc(100% + 2px);
     min-width: 0;
-    padding: 3px 5px 3px 9px;
+    margin: 0;
+    padding: 0 10px 0 11px;
     color: var(--text);
     background: var(--surface-0);
     border: 1px solid var(--teal);
     border-radius: var(--radius-pill);
+    /* Inset ring doubles the teal edge without spilling out of the strip (it clips vertically). */
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--teal) 30%, transparent);
+    caret-color: var(--teal);
     font-family: var(--font-ui);
     font-size: var(--font-base);
-    line-height: 1.2;
+    font-weight: inherit;
+}
+
+.terminal-tab-rename::selection {
+    color: var(--text);
+    background: color-mix(in srgb, var(--teal) 32%, transparent);
+}
+
+.terminal-tab.renaming .terminal-tab-label {
+    visibility: hidden;
+}
+
+/* win9x tabs have no border (the bevel is a box-shadow), so the field — a sunken bevel there — sits flush instead. */
+:root:is([data-theme='win9x-opencode'], [data-theme='win9x-dark']) .terminal-tab-rename {
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
 }
 
 .terminal-error {

@@ -49,6 +49,7 @@ export const SHORTCUTS: ShortcutDef[] = [
         mac: ['Ctrl+Shift+Tab', 'Alt+←'],
         win: ['Ctrl+Shift+Tab', 'Alt+←'],
     },
+    { id: 'terminalRenameTab', label: 'Rename terminal tab', group: 'terminal', mac: ['Alt+R'], win: ['Alt+R'] },
     { id: 'terminalFullHeight', label: 'Terminal full height', group: 'terminal', mac: ['Alt+Enter'], win: ['Alt+Enter'] },
     { id: 'terminalClosePanel', label: 'Close terminal panel', group: 'terminal', mac: [], win: ['Alt+F4'] },
     { id: 'searchCommits', label: 'Search commits', group: 'general', mac: ['⌘F'], win: ['Ctrl+F'] },
