@@ -21,6 +21,12 @@ describe('extractRepoFolderName', () => {
         expect(extractRepoFolderName('ssh://git@github.com/user/repo.git')).toBe('repo')
     })
 
+    it('handles local Windows paths with backslashes', () => {
+        expect(extractRepoFolderName('C:\\Users\\me\\repos\\remote.git')).toBe('remote')
+        expect(extractRepoFolderName('D:\\code\\project\\')).toBe('project')
+        expect(extractRepoFolderName('\\\\server\\share\\repo.git')).toBe('repo')
+    })
+
     it('returns empty for blank input', () => {
         expect(extractRepoFolderName('')).toBe('')
         expect(extractRepoFolderName('   ')).toBe('')

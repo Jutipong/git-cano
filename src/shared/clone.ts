@@ -15,7 +15,8 @@ export function extractRepoFolderName(url: string): string {
     if (cut >= 0) text = text.slice(0, cut)
     text = text.replace(/[/\\]+$/, '')
     if (!text) return ''
-    let segment = text.slice(text.lastIndexOf('/') + 1)
+    // Local Windows paths separate with backslashes; splitting on '/' alone left `C:\…\repo` for the scp-like colon cut below.
+    let segment = text.slice(Math.max(text.lastIndexOf('/'), text.lastIndexOf('\\')) + 1)
     // scp-like without a slash after the colon, e.g. `git@github.com:repo.git`
     const colon = segment.lastIndexOf(':')
     if (colon >= 0) segment = segment.slice(colon + 1)
