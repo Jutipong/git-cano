@@ -157,6 +157,22 @@ test('shortcuts dialog stacks over settings and closes only itself', async () =>
     await expect(page.locator('.tools-modal')).toHaveCount(0)
 })
 
+test('shortcuts sheet lists every group and deep-links to Settings → Shortcuts', async () => {
+    await page.locator('.graph-scroll').focus()
+    await page.keyboard.press('?')
+
+    const sheet = page.locator('.shortcuts-modal')
+    await expect(sheet).toBeVisible()
+    await expect(sheet.locator('.shortcuts-group-title')).toHaveText(['Sync', 'Terminal', 'Repository', 'Views', 'General'])
+    await expect(sheet.locator('.shortcuts-row', { hasText: 'Fullscreen diff / preview / conflict' })).toBeVisible()
+
+    await sheet.getByRole('button', { name: 'Edit in Settings' }).click()
+    await expect(sheet).toHaveCount(0)
+    await expect(page.locator('#settings-panel')).toHaveAttribute('aria-labelledby', 'settings-tab-shortcuts')
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.tools-modal')).toHaveCount(0)
+})
+
 test('command palette is modal, backs out of drill-in and restores focus', async () => {
     const trigger = page.locator('.tab-sync-actions button[title^="Push"]')
     await trigger.focus()

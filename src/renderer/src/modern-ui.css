@@ -9718,7 +9718,8 @@ body {
     border-color: var(--orange);
 }
 
-/* Keyboard shortcuts help modal — current-platform cheat sheet in grouped cards */
+/* Keyboard shortcuts help modal — current-platform cheat sheet: one card per group, each with a round
+   icon chip in its own accent (--group-color, set inline per card), a count and an optional scope note. */
 
 .shortcuts-modal {
     width: min(840px, 94vw);
@@ -9726,7 +9727,7 @@ body {
 }
 
 .shortcuts-modal-body {
-    padding: var(--space-6) var(--space-6) var(--space-5);
+    padding: var(--space-5) var(--space-6);
     overflow: auto;
 }
 
@@ -9745,40 +9746,77 @@ body {
 }
 
 .shortcuts-group {
-    padding: var(--space-4) var(--space-5) var(--space-3);
-    background: color-mix(in srgb, var(--surface-0) 55%, transparent);
+    --group-color: var(--teal);
+    padding: var(--space-1) var(--space-1) var(--space-2);
+    background: var(--surface-0);
     border: 1px solid var(--line-soft);
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-card);
+}
+
+.shortcuts-group-head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    height: 38px;
+    padding: 0 var(--space-3);
+}
+
+.shortcuts-group-chip {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    color: var(--group-color);
+    background: color-mix(in srgb, var(--group-color) 14%, transparent);
+    border-radius: var(--radius-pill);
 }
 
 .shortcuts-group-title {
-    margin: 0 0 var(--space-2);
-    padding-bottom: var(--space-2);
+    flex: 1;
+    margin: 0;
+    color: var(--text);
+    font-size: var(--font-md);
+    font-weight: 600;
+}
+
+.shortcuts-group-count {
     color: var(--text-muted);
-    border-bottom: 1px solid var(--line-soft);
     font-size: var(--font-sm);
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    opacity: 0.9;
+}
+
+.shortcuts-group-hint {
+    margin: 0 var(--space-3) var(--space-1);
+    padding: var(--space-2) var(--space-3);
+    color: var(--text-secondary);
+    background: color-mix(in srgb, var(--group-color) 8%, transparent);
+    border-radius: var(--radius-md);
+    font-size: var(--font-sm);
+    line-height: 1.4;
 }
 
 .shortcuts-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
-    gap: var(--space-1) var(--space-4);
-    min-height: 27px;
-    padding: 3px 0;
+    gap: var(--space-1) var(--space-3);
+    min-height: 32px;
+    padding: 3px var(--space-3);
 }
 
 .shortcuts-label {
     min-width: 0;
-    color: var(--text-secondary);
+    color: var(--text);
     font-size: var(--font-md);
-    font-weight: 500;
-    letter-spacing: 0.01em;
+}
+
+.shortcuts-custom-dot {
+    flex-shrink: 0;
+    width: 6px;
+    height: 6px;
+    background: var(--orange);
+    border-radius: var(--radius-pill);
 }
 
 .shortcuts-keys {
@@ -9797,15 +9835,11 @@ body {
     gap: var(--space-1);
 }
 
-.shortcut-plus,
-.shortcut-or {
-    color: var(--text-muted);
-    font-size: var(--font-xs);
-    line-height: 1;
-}
-
 .shortcut-or {
     margin: 0 2px;
+    color: var(--text-muted);
+    font-size: var(--font-sm);
+    line-height: 1;
 }
 
 .shortcuts-keys kbd {
@@ -9813,7 +9847,7 @@ body {
     align-items: center;
     justify-content: center;
     min-width: 22px;
-    height: 23px;
+    height: 22px;
     padding: 0 var(--space-2);
     color: var(--text);
     background: linear-gradient(
@@ -9856,20 +9890,20 @@ body {
     white-space: nowrap;
 }
 
-.shortcuts-notes {
+.shortcuts-footer {
     display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-    margin-top: var(--space-5);
-    padding-top: var(--space-4);
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-5) var(--space-6);
     border-top: 1px solid var(--line-soft);
 }
 
-.shortcuts-notes p {
-    margin: 0;
+.shortcuts-legend {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
     color: var(--text-muted);
     font-size: var(--font-base);
-    line-height: 1.4;
 }
 
 .shortcuts-platform {

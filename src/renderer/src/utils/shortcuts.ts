@@ -4,7 +4,7 @@ export const isMac = /mac/i.test(navigator.platform)
 /** Windows-only features (e.g. the git status accelerators) gate their UI on this. */
 export const isWindows = /win/i.test(navigator.platform)
 
-export type ShortcutGroupId = 'sync' | 'repo' | 'terminal' | 'general'
+export type ShortcutGroupId = 'sync' | 'repo' | 'terminal' | 'views' | 'general'
 
 export interface ShortcutGroup {
     id: ShortcutGroupId
@@ -15,6 +15,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     { id: 'sync', title: 'Sync' },
     { id: 'repo', title: 'Repository' },
     { id: 'terminal', title: 'Terminal' },
+    { id: 'views', title: 'Views' },
     { id: 'general', title: 'General' },
 ]
 
@@ -34,27 +35,22 @@ export const SHORTCUTS: ShortcutDef[] = [
     { id: 'cloneRepo', label: 'Clone repo', group: 'repo', mac: ['Ctrl+N'], win: ['Ctrl+N'] },
     { id: 'closeTab', label: 'Close tab / terminal', group: 'repo', mac: ['Ctrl+W'], win: ['Ctrl+W'] },
     { id: 'terminal', label: 'Toggle / focus terminal', group: 'terminal', mac: ['Ctrl+`'], win: ['Ctrl+`'] },
-    { id: 'terminalNewTab', label: 'New terminal tab', group: 'terminal', mac: ['Ctrl+T'], win: ['Ctrl+T'] },
-    {
-        id: 'terminalTabNext',
-        label: 'Next terminal tab',
-        group: 'terminal',
-        mac: ['Ctrl+Tab', 'Alt+→'],
-        win: ['Ctrl+Tab', 'Alt+→'],
-    },
+    // Labels inside the Terminal card drop the word "terminal" — the card title already says it.
+    { id: 'terminalNewTab', label: 'New tab', group: 'terminal', mac: ['Ctrl+T'], win: ['Ctrl+T'] },
+    { id: 'terminalTabNext', label: 'Next tab', group: 'terminal', mac: ['Ctrl+Tab', 'Alt+→'], win: ['Ctrl+Tab', 'Alt+→'] },
     {
         id: 'terminalTabPrev',
-        label: 'Previous terminal tab',
+        label: 'Previous tab',
         group: 'terminal',
         mac: ['Ctrl+Shift+Tab', 'Alt+←'],
         win: ['Ctrl+Shift+Tab', 'Alt+←'],
     },
-    { id: 'terminalRenameTab', label: 'Rename terminal tab', group: 'terminal', mac: ['Alt+R'], win: ['Alt+R'] },
-    { id: 'terminalFullHeight', label: 'Terminal full height', group: 'terminal', mac: ['Alt+Enter'], win: ['Alt+Enter'] },
-    { id: 'terminalClosePanel', label: 'Close terminal panel', group: 'terminal', mac: [], win: ['Alt+F4'] },
+    { id: 'terminalRenameTab', label: 'Rename tab', group: 'terminal', mac: ['Alt+R'], win: ['Alt+R'] },
+    { id: 'terminalFullHeight', label: 'Full height', group: 'terminal', mac: ['Alt+Enter'], win: ['Alt+Enter'] },
+    { id: 'terminalClosePanel', label: 'Close panel', group: 'terminal', mac: [], win: ['Alt+F4'] },
+    { id: 'overlayFullscreen', label: 'Fullscreen diff / preview / conflict', group: 'views', mac: ['Alt+Enter'], win: ['Alt+Enter'] },
+    { id: 'sidebarMini', label: 'Toggle mini sidebar', group: 'views', mac: ['Ctrl+B'], win: ['Ctrl+B'] },
     { id: 'searchCommits', label: 'Search commits', group: 'general', mac: ['⌘F'], win: ['Ctrl+F'] },
-    { id: 'overlayFullscreen', label: 'Fullscreen diff / preview / conflict', group: 'general', mac: ['Alt+Enter'], win: ['Alt+Enter'] },
-    { id: 'sidebarMini', label: 'Toggle mini sidebar', group: 'general', mac: ['Ctrl+B'], win: ['Ctrl+B'] },
     { id: 'settings', label: 'Open settings', group: 'general', mac: ['Ctrl+,'], win: ['Ctrl+,'] },
     { id: 'commandPalette', label: 'Command palette', group: 'general', mac: ['Ctrl+P', 'Shift+Shift'], win: ['Ctrl+P', 'Shift+Shift'] },
     { id: 'shortcuts', label: 'Show shortcuts', group: 'general', mac: ['?'], win: ['?'] },

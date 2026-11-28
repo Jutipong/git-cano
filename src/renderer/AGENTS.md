@@ -276,18 +276,21 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
 - `SHORTCUTS` (`src/renderer/src/utils/shortcuts.ts`) is the help table in
   `ShortcutsModal.vue`, grouped by `SHORTCUT_GROUPS`: Sync (Fetch, Pull, Push),
   Repository (Open repo, Clone repo, Close tab / terminal), Terminal (Toggle
-  terminal, New terminal tab, Next/Previous terminal tab, Rename terminal tab, Terminal full
-  height, Close terminal panel),
-  General (Search commits, Fullscreen diff / preview / conflict, Toggle mini sidebar, Open settings,
-  Command palette, Show shortcuts).
+  terminal, New tab, Next/Previous tab, Rename tab, Full height, Close panel — labels inside
+  the Terminal card drop the word "terminal"), Views (Fullscreen diff / preview / conflict,
+  Toggle mini sidebar), General (Search commits, Open settings, Command palette, Show shortcuts).
   `ShortcutsModal.vue` shows **only the current platform's** combos (a macOS /
   Windows pill sits next to the title and `formatComboMac()` turns `Ctrl` into
   `⌘`), splits every combo into one `<kbd>` per key (`Ctrl+Shift+Tab` → three
-  caps, alternatives separated by "or"), and lays the groups out as two card
-  columns — Sync + Terminal left, Repository + General right (single column
-  under 720px). A footer note explains that tab cycling / full height only work
-  while the terminal panel has focus. Every entry there must have a real
-  handler. The global `keydown` handler in `App.vue` owns the app-level combos;
+  caps, no `+` between them, alternatives separated by "or"), and lays the groups out as
+  two card columns — Sync + Terminal left, Repository + Views + General right (single
+  column under 720px). Each card (design B) has a round icon chip in its group accent
+  (`GROUP_LOOK`: green / blue / teal / purple / orange via the inline `--group-color`), the
+  row count, and an optional scope note (Terminal: focus-only keys; Views: fullscreen acts on
+  the top overlay). A customized row carries an orange dot, explained by a footer legend that
+  only shows while something is customized; the footer's `Edit in Settings` deep-links to
+  Settings → Shortcuts through the one-shot `toolsTab`, and `Done` closes. Every entry there
+  must have a real handler. The global `keydown` handler in `App.vue` owns the app-level combos;
   `DiffView.vue` owns find-in-diff (`Ctrl/⌘+F` while a diff is open, `Enter` in
   its search box for next match). When adding a shortcut, add the entry to
   `SHORTCUTS` (with `group` + `mac`/`win` keys) and wire the handler.
