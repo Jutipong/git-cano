@@ -112,7 +112,10 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   Folder rows share the file rows' pill (`margin: 1px 6px`, 26px) so chevrons and badges line up,
   and `.dir-count` is plain text. `CollapseAllButton.vue` is one variant everywhere (sidebar
   toolbar + group headers): bare lucide `chevrons-down-up`, swapped for `chevrons-up-down` in
-  green once every folder is collapsed.
+  green once every folder is collapsed. The commit box follows suit: the MESSAGE header is a 30px
+  muted uppercase row with the title counter as plain right-aligned text (`59 / 72`, orange past 50,
+  red past 72), and the box's top hairline is the resize handle (`.cb-resize-handle`, absolute 7px
+  strip, 2px teal line on hover — no grip pill).
 - **Solo + Focus dim**: soloing a branch (`repoStore.soloBranch`, view-only, never persisted)
   filters the graph via `logSolo`, and `refresh()` also loads `soloFiles` (`listSoloFiles` —
   union of files touched by the solo commits at the same depth, one spawn). `FilePanel.vue`

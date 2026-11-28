@@ -1369,8 +1369,9 @@
                     </span>
                     <span
                         v-if="message"
-                        :class="['subject-count', subjectCountClass]">
-                        Title {{ firstLine.length }} / 72
+                        :class="['subject-count', subjectCountClass]"
+                        title="Title length (first line)">
+                        {{ firstLine.length }} / 72
                     </span>
                 </div>
                 <div

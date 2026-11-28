@@ -4012,9 +4012,35 @@ body {
 }
 
 .commit-box {
-    gap: 10px;
+    position: relative;
+    gap: 8px;
     padding: 12px;
     background: color-mix(in srgb, var(--surface-0) 62%, transparent);
+}
+
+/* The box's top hairline is the resize handle, like the sidebar dividers: a 7px strip riding the border
+   (out of the flex flow, so it takes no room) that draws a 2px teal line over it on hover — no grip pill. */
+.cb-resize-handle {
+    position: absolute;
+    top: -4px;
+    right: 0;
+    left: 0;
+    z-index: 2;
+    height: 7px;
+    margin: 0;
+}
+
+.cb-resize-handle::after {
+    content: none;
+}
+
+.cb-resize-handle:hover {
+    background: linear-gradient(transparent 2px, var(--teal) 2px, var(--teal) 4px, transparent 4px);
+}
+
+/* commit mode has no MESSAGE header: the author/hash chips open the box at its padding */
+.cb-resize-handle:first-child + .readonly-meta-row {
+    margin-top: 0;
 }
 
 .cb-ai-group {
@@ -4152,8 +4178,7 @@ body {
     display: flex;
     align-items: center;
     min-width: 0;
-    margin-top: 4px;
-    padding: 0 2px;
+    padding: 0 3px;
 }
 
 .counter-model {
@@ -4267,32 +4292,39 @@ body {
     color: color-mix(in srgb, var(--text-muted) 75%, transparent);
 }
 
+/* MESSAGE header speaks the sidebar's flat-list language: a 30px row, muted uppercase label on the
+   15px inset, the title-length counter as plain right-aligned text. It opens the box, so it eats the
+   box's top padding — unless the merge/rebase actions sit above it (then the handle is not first). */
 .cb-toolbar {
-    min-height: 20px;
-    padding: 0 2px;
+    min-height: 30px;
+    padding: 0 0 0 3px;
+}
+
+/* the negative bottom margin cancels the box's 8px gap, so the label sits centred between the top
+   hairline and the textarea */
+.cb-resize-handle:first-child + .cb-toolbar {
+    margin-top: -12px;
+    margin-bottom: -8px;
 }
 
 .commit-box-label {
     gap: 6px !important;
-    color: var(--text-secondary) !important;
-    font-size: 11px !important;
+    color: var(--text-muted) !important;
+    font-size: 10px !important;
     font-weight: 700 !important;
-    letter-spacing: 0.06em !important;
+    letter-spacing: 0.75px !important;
     text-transform: uppercase;
-}
-
-.commit-box-label svg {
-    color: var(--teal);
 }
 
 .cb-toolbar .subject-count {
     margin-left: auto;
-    padding: 1px 8px;
-    background: var(--surface-2);
-    border: 1px solid var(--line-soft);
-    border-radius: var(--radius-pill);
+    padding: 0;
+    background: transparent;
+    border: 0;
     font-size: 10px !important;
-    letter-spacing: 0.02em !important;
+    font-weight: 500;
+    letter-spacing: 0 !important;
+    font-variant-numeric: tabular-nums;
 }
 
 .btn {
