@@ -637,7 +637,6 @@
             </div>
             <CollapseAllButton
                 :all-collapsed="allSectionsCollapsed"
-                toolbar
                 @toggle="toggleAllSections()" />
         </div>
 

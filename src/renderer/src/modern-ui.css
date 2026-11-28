@@ -2762,8 +2762,7 @@ body {
     margin: 0 18px 18px;
     gap: 10px;
 }
-/* The collapse-all button shows bare lucide chevrons: size it to the search pill, hide the bordered
-   shell, and light the 28px hit area on hover. */
+/* The collapse-all button grows to the search pill's 28px here and lights that hit area on hover. */
 .sidebar > .sidebar-toolbar > .collapse-all-btn {
     width: var(--control-h-md);
     height: var(--control-h-md);
@@ -2903,18 +2902,44 @@ body {
     letter-spacing: 0.75px;
 }
 
+/* Changes panel group headers speak the sidebar's flat-list language: a 30px header with a muted
+   uppercase title, the count as plain right-aligned text, then the group's text actions, and a
+   hairline divider between groups (rows come between headers, so `~` skips the first one). */
 .group-header {
-    padding: 14px 12px 6px;
+    min-height: 30px;
+    padding: 0 8px 0 15px;
+}
+
+.file-groups > .group-header ~ .group-header {
+    margin-top: 6px;
+    border-top: 1px solid var(--line-soft);
+}
+
+.group-header h4 {
+    flex: 1;
+    min-width: 0;
+    color: var(--text-muted);
 }
 
 .group-header h4 span {
     display: inline-flex;
     align-items: center;
+    margin-left: auto;
+    padding-right: 4px;
     color: var(--text-muted);
     font-size: 10px;
     font-weight: 500;
     line-height: 1;
     letter-spacing: 0;
+    font-variant-numeric: tabular-nums;
+}
+
+.group-header:hover h4 {
+    color: var(--text-secondary);
+}
+
+.group-header .group-header-actions {
+    margin-left: 4px;
 }
 
 .branch-row,
@@ -2934,6 +2959,27 @@ body {
 .file-row {
     margin: 1px 6px;
     padding-left: 9px;
+}
+
+/* folder rows share the file rows' pill so chevrons and badges line up (the indent stays inline) */
+.dir-row {
+    min-height: 26px;
+    margin: 1px 6px;
+    border-left: none;
+    border-radius: var(--radius-pill);
+}
+
+/* folder file count reads as plain text, like the section counts */
+.dir-count {
+    min-width: 0;
+    padding: 0;
+    background: transparent;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+}
+
+.group-empty {
+    padding: 4px 15px 8px;
 }
 
 /* sidebar active branch: green dot instead of icon, no green bg; .file-row.selected keeps teal */
@@ -3731,29 +3777,33 @@ body {
     background: transparent;
 }
 
+/* collapse/expand-all folders: bare lucide chevrons, no shell — same look in the sidebar toolbar
+   and the Changes group headers; green while everything is collapsed (press to expand). */
 .collapse-all-btn {
     display: inline-grid;
     place-items: center;
     flex: none;
-    width: 20px;
-    height: 20px;
-    margin-right: 6px;
+    width: 22px;
+    height: 22px;
     padding: 0;
-    color: var(--text-secondary);
-    background: color-mix(in srgb, var(--text-secondary) 6%, transparent);
-    border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
-    border-radius: 50%;
+    color: var(--text-muted);
+    background: transparent;
+    border: 0;
+    border-radius: var(--radius-pill);
     cursor: pointer;
     transition:
         color 0.15s ease,
-        background 0.15s ease,
-        border-color 0.15s ease;
+        background 0.15s ease;
 }
 
 .collapse-all-btn:hover {
     color: var(--text);
     background: var(--surface-hover);
-    border-color: color-mix(in srgb, currentColor 50%, transparent);
+}
+
+/* in a group header the icon sits on the 15px title inset */
+.group-header .collapse-all-btn {
+    margin: 0 2px 0 -4px;
 }
 
 /* คลิกที่ label กลุ่ม (Staged files / Unstaged) เพื่อ collapse/expand all ได้ด้วย */
@@ -3767,21 +3817,13 @@ body {
     color: var(--text);
 }
 
-/* ยุบครบทุกโฟลเดอร์แล้ว — เชฟรอนกลับทิศชี้ลง + เขียวเพื่อบอกว่ากดเพื่อขยายกลับได้ */
 .collapse-all-btn.all-collapsed {
     color: var(--green);
-    background: color-mix(in srgb, var(--green) 10%, transparent);
-    border-color: color-mix(in srgb, var(--green) 45%, transparent);
-}
-
-.collapse-all-btn.all-collapsed svg {
-    transform: rotate(180deg);
 }
 
 .collapse-all-btn.all-collapsed:hover {
     color: var(--green);
-    background: color-mix(in srgb, var(--green) 18%, transparent);
-    border-color: color-mix(in srgb, var(--green) 60%, transparent);
+    background: var(--surface-hover);
 }
 
 .file-controls-divider {

@@ -106,6 +106,13 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   tints the header + file list green with a green title/border so it reads as a different
   mode from working-dir Changes — per-theme tuning keeps the title ≥ 4.5:1 contrast
   (dark 26%, dark-modern/terminal 20%, light 14% with a darker `#053a1a` title green).
+  Group headers (Staged / Unstaged / Changed files) follow the sidebar's flat-list language:
+  30px, muted uppercase title on a 15px inset, count as plain right-aligned text before the text
+  actions, and a hairline divider between groups (`.file-groups > .group-header ~ .group-header`).
+  Folder rows share the file rows' pill (`margin: 1px 6px`, 26px) so chevrons and badges line up,
+  and `.dir-count` is plain text. `CollapseAllButton.vue` is one variant everywhere (sidebar
+  toolbar + group headers): bare lucide `chevrons-down-up`, swapped for `chevrons-up-down` in
+  green once every folder is collapsed.
 - **Solo + Focus dim**: soloing a branch (`repoStore.soloBranch`, view-only, never persisted)
   filters the graph via `logSolo`, and `refresh()` also loads `soloFiles` (`listSoloFiles` —
   union of files touched by the solo commits at the same depth, one spawn). `FilePanel.vue`
