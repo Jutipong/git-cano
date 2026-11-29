@@ -7754,138 +7754,174 @@ body {
     color: var(--text);
 }
 
-/* Edge zones (design C "Edge zones", picked from a mockup): a dragged tab takes the half of the pane the pointer
-   points at. The live shells never resize mid-drag — only this overlay, faint guides for the other three edges and
-   the pane dim change. */
+/* Edge-zone drop preview ("Result ghost", picked from a mockup): the pointed pane previews only the NEW half —
+   a real 6px gutter with a teal rule and the incoming shell's chip/meta/tag on a translucent teal wash. The
+   existing half stays completely empty (no veil, no skeleton), so the live terminal keeps showing while the
+   pointer moves; other panes dim and a move's source pane says so. */
 .terminal-views.drop-targeting .terminal-pane {
-    opacity: 0.5;
+    opacity: 0.45;
 }
 
 .terminal-views.drop-targeting .terminal-pane.drop-target-pane {
     opacity: 1;
 }
 
-/* The three zones the drag is NOT over: shallow dashed boxes, so the pane's four edges read as four targets. */
-.terminal-drop-guides {
+.terminal-drop-ghost {
     position: absolute;
-    inset: var(--space-2);
-    z-index: 3;
-    pointer-events: none;
-}
-
-.terminal-drop-guides i {
-    position: absolute;
-    border: 1px dashed color-mix(in srgb, var(--teal) 30%, transparent);
-    border-radius: var(--radius-sm);
-}
-
-.terminal-drop-guides i.left {
-    inset: 0 70% 0 0;
-}
-
-.terminal-drop-guides i.right {
-    inset: 0 0 0 70%;
-}
-
-.terminal-drop-guides i.top {
-    inset: 0 0 70% 0;
-}
-
-.terminal-drop-guides i.bottom {
-    inset: 70% 0 0 0;
-}
-
-/* The half the shell will take: stripes, dashed teal edge and the tab name. */
-.terminal-drop-zone {
-    position: absolute;
-    inset: var(--space-2);
+    inset: 0;
     z-index: 4;
     display: grid;
-    place-content: center;
-    justify-items: center;
-    gap: var(--space-1);
-    padding: var(--space-2);
-    color: var(--teal);
-    background: repeating-linear-gradient(
-        135deg,
-        color-mix(in srgb, var(--teal) 22%, transparent) 0 8px,
-        color-mix(in srgb, var(--teal) 6%, transparent) 8px 16px
-    );
-    border: 2px dashed var(--teal);
-    border-radius: var(--radius-md);
-    font-family: var(--font-ui);
-    font-size: var(--font-md);
-    font-weight: 600;
-    text-align: center;
+    overflow: hidden;
+    border-radius: inherit;
     pointer-events: none;
 }
 
-.terminal-drop-zone.left {
-    right: 50%;
+.terminal-drop-ghost.col {
+    grid-template-columns: 1fr 6px 1fr;
+    grid-template-areas: 'old gutter new';
 }
 
-.terminal-drop-zone.right {
-    left: 50%;
+.terminal-drop-ghost.col.new-first {
+    grid-template-areas: 'new gutter old';
 }
 
-.terminal-drop-zone.top {
-    bottom: 50%;
+.terminal-drop-ghost.row {
+    grid-template-rows: 1fr 6px 1fr;
+    grid-template-areas: 'old' 'gutter' 'new';
 }
 
-.terminal-drop-zone.bottom {
-    top: 50%;
+.terminal-drop-ghost.row.new-first {
+    grid-template-areas: 'new' 'gutter' 'old';
 }
 
-.terminal-drop-zone small {
-    font-size: var(--font-sm);
-    font-weight: 400;
-    opacity: 0.85;
-}
-
-/* The drop target card: muted (.blocked) when the dragged tab is already on screen or the split is full. */
-.terminal-drop-hint {
-    display: grid;
-    place-content: center;
-    justify-items: center;
-    gap: var(--space-1);
+.terminal-drop-ghost-new {
+    position: relative;
+    grid-area: new;
     min-width: 0;
     min-height: 0;
+    margin: var(--space-1);
     padding: var(--space-2);
-    color: var(--teal);
-    background: repeating-linear-gradient(
-        135deg,
-        color-mix(in srgb, var(--teal) 22%, transparent) 0 8px,
-        color-mix(in srgb, var(--teal) 6%, transparent) 8px 16px
-    );
-    border: 2px dashed var(--teal);
-    border-radius: var(--radius-md);
-    font-family: var(--font-ui);
-    font-size: var(--font-md);
-    font-weight: 600;
-    text-align: center;
+    overflow: hidden;
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--teal) 8%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--teal) 55%, transparent);
 }
 
-/* Already on screen / grid full: a muted card over the faded shells, opaque underneath so the shell text
-   behind it doesn't show through the stripes. */
-.terminal-drop-hint.blocked {
-    position: absolute;
-    inset: 30% 15%;
-    z-index: 5;
+.terminal-drop-ghost .terminal-pane-label {
+    max-width: 100%;
+}
+
+/* A dark pill keeps the dragged shell readable over the terminal text the tint lets through. */
+.terminal-views .terminal-drop-ghost-new .terminal-pane-label {
+    color: var(--teal);
+    background: color-mix(in srgb, var(--surface-2) 88%, transparent);
+    border-color: color-mix(in srgb, var(--teal) 55%, transparent);
+}
+
+.terminal-drop-ghost-meta {
+    display: inline-block;
+    max-width: 100%;
+    margin-top: var(--space-2);
+    padding: 2px var(--space-2);
+    overflow: hidden;
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--canvas) 80%, transparent);
     color: var(--text-muted);
-    background:
-        repeating-linear-gradient(
-            135deg,
-            color-mix(in srgb, var(--text-muted) 16%, transparent) 0 8px,
-            transparent 8px 16px
-        ),
-        var(--canvas);
-    border-color: var(--text-muted);
-    border-radius: var(--radius-card);
+    font-family: var(--font-ui);
+    font-size: var(--font-xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.terminal-drop-ghost-tag {
+    position: absolute;
+    right: var(--space-2);
+    bottom: var(--space-1);
+    padding: 2px var(--space-1);
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--canvas) 80%, transparent);
+    color: var(--teal);
+    font-family: var(--font-ui);
+    font-size: var(--font-xs);
+    font-weight: 600;
+    letter-spacing: 0.08em;
+}
+
+.terminal-drop-ghost-gutter {
+    position: relative;
+    grid-area: gutter;
+    background: var(--canvas);
+}
+
+.terminal-drop-ghost.col .terminal-drop-ghost-gutter::before {
+    content: '';
+    position: absolute;
+    top: var(--space-1);
+    bottom: var(--space-1);
+    left: 2px;
+    width: 2px;
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--teal) 70%, transparent);
+}
+
+.terminal-drop-ghost.row .terminal-drop-ghost-gutter::before {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: var(--space-1);
+    right: var(--space-1);
+    height: 2px;
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--teal) 70%, transparent);
+}
+
+/* A move's origin: the pane being taken away from its slot. */
+.terminal-drop-source-tag {
+    position: absolute;
+    right: var(--space-2);
+    bottom: var(--space-2);
+    z-index: 5;
+    padding: 2px var(--space-2);
+    border: 1px dashed color-mix(in srgb, var(--text-muted) 55%, transparent);
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--canvas) 75%, transparent);
+    color: var(--text-muted);
+    font-family: var(--font-ui);
+    font-size: var(--font-xs);
+    font-weight: 600;
+    letter-spacing: 0.08em;
     pointer-events: none;
 }
 
-.terminal-views.drop-blocked .terminal-pane {
-    opacity: 0.5;
+/* Blocked drop: the target pane gets a dashed frame and one short pill, never a card over the shells. */
+.terminal-drop-blocked-frame {
+    position: absolute;
+    inset: var(--space-1);
+    z-index: 3;
+    border: 1.5px dashed color-mix(in srgb, var(--text-muted) 55%, transparent);
+    border-radius: var(--radius-sm);
+    pointer-events: none;
+}
+
+.terminal-drop-blocked-pill {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    z-index: 5;
+    max-width: calc(100% - 24px);
+    padding: 5px var(--space-3);
+    overflow: hidden;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-pill);
+    background: var(--surface-2);
+    color: var(--text-muted);
+    font-family: var(--font-ui);
+    font-size: var(--font-sm);
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
 }
 
 .terminal-view {

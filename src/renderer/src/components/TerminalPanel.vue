@@ -272,7 +272,7 @@
             return { ok: true, text: `Move here · ${paneIds.value.length}/${MAX_TERMINAL_PANES}` }
         }
         if (paneIds.value.length >= MAX_TERMINAL_PANES) {
-            return { ok: false, text: `Up to ${MAX_TERMINAL_PANES} terminals side by side — remove one first` }
+            return { ok: false, text: `Full ${MAX_TERMINAL_PANES}/${MAX_TERMINAL_PANES} — remove a pane first` }
         }
         return { ok: true, text: `Drop to split · ${paneIds.value.length + 1}/${MAX_TERMINAL_PANES}` }
     }
@@ -284,11 +284,25 @@
         return id && paneIds.value.includes(id) ? paneIds.value.length : paneIds.value.length + 1
     })
 
-    /** Label on the striped half — whichever shell is being dragged. */
+    /** Label on the ghost's new half — whichever shell is being dragged. */
     const dropLabel = computed(() => {
         const id = draggingId.value ?? draggingPaneId.value
         return id ? tabLabel(id) : ''
     })
+
+    /** Shells being dragged that are already on screen: a move (MOVED) instead of a new pane (NEW). */
+    const movingPaneId = computed(() => {
+        const id = draggingId.value ?? draggingPaneId.value
+        return id && paneIds.value.includes(id) ? id : null
+    })
+
+    /** The pane to preview: any chip edge target, or a tab target the drop is allowed on. */
+    const ghostTarget = computed(() => {
+        if (!dropTarget.value) return null
+        return draggingPaneId.value || dropHint.value?.ok ? dropTarget.value : null
+    })
+
+    const EDGE_LABELS: Record<PaneEdge, string> = { left: 'left', right: 'right', top: 'top', bottom: 'bottom' }
 
     /** The visible pane under the pointer, else the nearest one (the pointer can sit on a 6px splitter or in an outer gap). */
     function paneAt(clientX: number, clientY: number): HTMLElement | null {
@@ -365,10 +379,7 @@
         updateDropTarget(event)
         const check = checkDrop(dropTarget.value)
         dropHint.value = check
-        if (!check?.ok) {
-            dropTarget.value = null
-            return
-        }
+        if (!check?.ok) return
         event.preventDefault()
         if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
     }
@@ -525,11 +536,6 @@
         terminalStore.setSplitRatio(props.repoPath, handle.path, next)
     }
 
-    /** The three zones the drag is NOT over, drawn as faint guides inside the pointed pane. */
-    function otherEdges(edge: PaneEdge): PaneEdge[] {
-        return (['left', 'right', 'top', 'bottom'] as PaneEdge[]).filter(candidate => candidate !== edge)
-    }
-
     defineExpose({ focusActive, renameActive })
 </script>
 
@@ -664,7 +670,7 @@
         <div
             ref="viewsEl"
             class="terminal-views"
-            :class="{ split: isSplit, 'drop-targeting': !!dropTarget, 'drop-blocked': dropHint && !dropHint.ok }"
+            :class="{ split: isSplit, 'drop-targeting': !!dropTarget }"
             @dragover="onViewsDragOver"
             @dragleave="onViewsDragLeave"
             @drop="onViewsDrop">
@@ -712,24 +718,34 @@
                     :terminal-id="tab.id"
                     :visible="visible && paneIds.includes(tab.id)"
                     @exit="emit('exit', tab.id)" />
-                <!-- Edge zones: the dragged tab will take this half of this pane. Faint guides mark the other three edges. -->
-                <template v-if="dropTarget?.id === tab.id">
-                    <span
-                        class="terminal-drop-guides"
-                        aria-hidden="true">
-                        <i
-                            v-for="edge in otherEdges(dropTarget.edge)"
-                            :key="edge"
-                            :class="edge" />
-                    </span>
-                    <div
-                        class="terminal-drop-zone"
-                        :class="dropTarget.edge"
-                        aria-hidden="true">
-                        <strong>{{ dropLabel }}</strong>
-                        <small>{{ dropCount }}/{{ MAX_TERMINAL_PANES }}</small>
+                <!-- Result ghost: only the new half is drawn, so the pointed pane's live content stays visible. -->
+                <div
+                    v-if="ghostTarget?.id === tab.id"
+                    class="terminal-drop-ghost"
+                    :class="[
+                        ghostTarget.edge === 'left' || ghostTarget.edge === 'right' ? 'col' : 'row',
+                        { 'new-first': ghostTarget.edge === 'left' || ghostTarget.edge === 'top' },
+                    ]"
+                    aria-hidden="true">
+                    <div class="terminal-drop-ghost-gutter"></div>
+                    <div class="terminal-drop-ghost-new">
+                        <span class="terminal-pane-label">{{ dropLabel }}</span>
+                        <span class="terminal-drop-ghost-meta">
+                            {{ dropCount }}/{{ MAX_TERMINAL_PANES }} · {{ EDGE_LABELS[ghostTarget.edge] }}
+                        </span>
+                        <span class="terminal-drop-ghost-tag">{{ movingPaneId ? 'MOVED' : 'NEW' }}</span>
                     </div>
-                </template>
+                </div>
+                <span
+                    v-if="dropHint && !dropHint.ok && dropTarget?.id === tab.id"
+                    class="terminal-drop-blocked-frame"
+                    aria-hidden="true" />
+                <span
+                    v-if="movingPaneId === tab.id && (dropTarget || paneDropTarget)"
+                    class="terminal-drop-source-tag"
+                    aria-hidden="true">
+                    MOVING
+                </span>
             </div>
             <div
                 v-for="handle in handles"
@@ -748,11 +764,12 @@
                 @mousedown="startPaneResize(handle, $event)"
                 @dblclick="terminalStore.setSplitRatio(repoPath, handle.path, 0.5)"
                 @keydown="onPaneSplitterKeydown(handle, $event)" />
-            <div
+            <span
                 v-if="dropHint && !dropHint.ok"
-                class="terminal-drop-hint blocked">
+                class="terminal-drop-blocked-pill"
+                aria-hidden="true">
                 {{ dropHint.text }}
-            </div>
+            </span>
         </div>
     </section>
 </template>

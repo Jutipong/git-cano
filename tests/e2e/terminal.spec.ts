@@ -498,6 +498,37 @@ test('edge drops split or move a pane, and a pane chip moves to an edge or swaps
     await tabs.first().click()
     await expect(panes).toHaveCount(1)
 
+    // A drag previews the new half inside the pointed pane (a result ghost, never stripes over the shell):
+    // the live content stays visible, the new half carries the dragged tab and a NEW tag.
+    await page.evaluate(() => {
+        const panel = [...document.querySelectorAll<HTMLElement>('.terminal-panel')].find(el => el.offsetParent !== null)!
+        const tab = panel.querySelectorAll<HTMLElement>('.terminal-tab')[1]!
+        tab.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: new DataTransfer() }))
+        const views = panel.querySelector<HTMLElement>('.terminal-views')!
+        const box = views.getBoundingClientRect()
+        views.dispatchEvent(
+            new DragEvent('dragover', {
+                bubbles: true,
+                cancelable: true,
+                clientX: box.left + box.width * 0.85,
+                clientY: box.top + box.height / 2,
+                dataTransfer: new DataTransfer(),
+            })
+        )
+    })
+    await expect(panel.locator('.terminal-drop-ghost.col')).toHaveCount(1)
+    await expect(panel.locator('.terminal-drop-ghost-new .terminal-pane-label')).toHaveText(
+        ((await tabs.nth(1).locator('.terminal-tab-label').textContent()) ?? '').trim()
+    )
+    await expect(panel.locator('.terminal-drop-ghost-tag')).toHaveText('NEW')
+    await page.evaluate(() => {
+        const panel = [...document.querySelectorAll<HTMLElement>('.terminal-panel')].find(el => el.offsetParent !== null)!
+        panel.querySelectorAll<HTMLElement>('.terminal-tab')[1]!.dispatchEvent(
+            new DragEvent('dragend', { bubbles: true, dataTransfer: new DataTransfer() })
+        )
+    })
+    await expect(panel.locator('.terminal-drop-ghost')).toHaveCount(0)
+
     // Edge zones: dropping on the right half of the shell splits it left | right.
     const viewsBox = (await views.boundingBox())!
     await tabs.nth(1).dragTo(views, { targetPosition: { x: viewsBox.width * 0.85, y: viewsBox.height / 2 } })

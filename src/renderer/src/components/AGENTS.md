@@ -518,12 +518,18 @@ Panel/modal component patterns. Loaded automatically when working under
   `MAX_TERMINAL_PANES` = 4 leaves), so nesting is free: three columns, a column split in two, whatever
   the drops create. `paneEdgeAt(fx, fy)` picks the nearest edge (right wins an exact centre tie),
   `splitPaneAtEdge` halves the target leaf, `removePaneFromLayout` collapses the freed space into the
-  sibling. While a tab is dragged, `.terminal-drop-zone` covers the half it will take (striped, dashed
-  teal, tab name + n/4), `.terminal-drop-guides` marks the other three edges, other panes dim
-  (`.drop-targeting`); the real shells never resize mid-drag, and the store only changes on drop. A
-  tab dragged onto its own pane, or a fifth pane, shows the muted `.terminal-drop-hint.blocked` card.
+  sibling. While a tab or a pane chip is dragged, the pointed pane shows a **result ghost** (design C
+  from a mockup): `.terminal-drop-ghost` draws only the **new half** — a real 6px
+  `.terminal-drop-ghost-gutter` with a 2px teal rule, and a translucent teal card
+  (`.terminal-drop-ghost-new`) with the dragged shell's chip, `n/4 · side` and a `NEW`/`MOVED` tag.
+  The old half stays completely empty (no veil, no skeleton), so the live terminal keeps showing while
+  the pointer moves — never hide the content the user is deciding on. Other panes dim
+  (`.drop-targeting`); a move's origin carries `.terminal-drop-source-tag` "MOVING". The real shells never
+  resize mid-drag, and the store only changes on drop. A blocked drop (a tab dragged onto its own pane,
+  or a fifth pane) skips the ghost: the target pane gets a dashed `.terminal-drop-blocked-frame` and a
+  single `.terminal-drop-blocked-pill` over the views — no big card over the shells.
   Dragging a pane's own name chip works the same way (`updateDropTarget` handles both gestures): near
-  another pane's edge it moves the shell there (same overlay, `movePaneToEdge`); the middle 40% of
+  another pane's edge it moves the shell there (same ghost, `movePaneToEdge`); the middle 40% of
   another pane highlights it (`.pane-drop-target`) and swaps the two (`swapLayoutPanes`).
   Every `TerminalView` is still rendered by `v-for="tab in tabs"` in tab order, wrapped in a
   `.terminal-pane` that only gets an absolute box from `layoutRects` (percentages + half the 6px gutter
