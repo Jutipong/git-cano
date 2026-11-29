@@ -40,7 +40,7 @@
     --conflict-theirs-bg: #2b2014;
     --conflict-base-bg: #1a1a22;
     --shadow: rgba(0, 0, 0, 0.45);
-    /* Liquid Glass overlays (menus, popovers, toasts, palette, modal backdrop) — used only by dark-scoped rules in modern-ui.css. */
+    /* Liquid Glass overlays (menus, popovers, toasts, modal backdrop tint) — used only by dark-scoped rules in modern-ui.css. */
     --glass-bg: rgba(31, 31, 41, 0.72);
     --glass-border: rgba(255, 255, 255, 0.12);
     --glass-highlight: rgba(255, 255, 255, 0.1);

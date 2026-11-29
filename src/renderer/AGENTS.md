@@ -193,13 +193,19 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   navy-black (`--canvas` `#0f0f14` → `--surface-*`, a product decision — don't swap them for
   macOS graphite), with macOS text, white hairlines (`--line-soft`), Apple dark system accents
   and a flat canvas (no glow).
-  Only top-level floating overlays (context/popup menus, popovers, toasts, the command palette)
-  get `--glass-bg` + `backdrop-filter`; modal backdrops blur, the dialogs stay opaque. Never
-  blur a nested element (submenus, dropdowns inside tab-bar capsules or panels): a
-  backdrop-filter parent is its children's backdrop root, so a nested blur samples nothing and
-  turns see-through — those stay opaque with the `--glass-highlight` top edge. The palette
-  overlay stays unblurred for the same reason. Glass tokens live in the dark block of `styles.css`;
+  Only top-level floating overlays (context/popup menus, popovers, toasts) get `--glass-bg` +
+  `backdrop-filter`. Never blur a nested element (submenus, dropdowns inside tab-bar capsules or
+  panels): a backdrop-filter parent is its children's backdrop root, so a nested blur samples
+  nothing and turns see-through — those stay opaque with the `--glass-highlight` top edge.
+  Glass tokens live in the dark block of `styles.css`;
   the window's pre-paint `backgroundColor` (`main/index.ts`) mirrors dark `--canvas`.
+- **Dialog backdrops are one shared look in every theme**: `.modal-overlay`, `.confirm-dialog-overlay`,
+  `.error-dialog-overlay` and `.palette-overlay` all dim the app and `backdrop-filter: blur(8px)` it
+  (one theme-agnostic rule in `modern-ui.css`; dark tints with `--glass-backdrop`, other themes dim with
+  `--canvas` at 50%). The dialog on top — the command palette included — stays opaque, since it sits
+  inside that backdrop root. A new modal reuses one of those four classes rather than its own backdrop.
+  The `.busy-overlay` stays a plain dim (it flashes on every git action), and the `.diff-overlay`
+  cards (Diff / Conflict / History / Blame / Preview) float without a backdrop.
 - **Windows-only settings hide on macOS/Linux**: General → Performance status accelerators render
   only when `isWindows` (`utils/shortcuts.ts`), and main forces them off outside win32
   (`setStatusAccelerators()` in `main/git.ts`). Settings → Terminal hides its shell section the same
