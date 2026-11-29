@@ -10,7 +10,8 @@
     import { useTerminalStore } from '../stores/terminal'
     import { useUiStore, TERMINAL_FONT_SIZE_OPTIONS } from '../stores/ui'
     import { isWindows } from '../utils/shortcuts'
-    import { MAX_PANE_RATIO, MAX_TERMINAL_PANES, MIN_PANE_RATIO, paneGridArea, visiblePanes } from '../utils/terminalTabs'
+    import { useTabSlider } from '../utils/tabSlider'
+    import { MAX_PANE_RATIO, MAX_TERMINAL_PANES, MIN_PANE_RATIO, paneBottomCorners, paneGridArea, visiblePanes } from '../utils/terminalTabs'
     import BranchChip from './BranchChip.vue'
     import CloseXIcon from './CloseXIcon.vue'
     import TerminalView from './TerminalView.vue'
@@ -56,6 +57,15 @@
     const currentBranch = computed(() => repoStore.tabs.find(tab => tab.path === props.repoPath)?.status.branch ?? '')
     /** Same session color the repo tab and the sidebar's current-branch dot use. */
     const branchColor = computed(() => ui.repoTabColors[props.repoPath] ?? null)
+
+    // Sliding active-tab ring, like the repo tabs, in this repo's tab color.
+    const tabStrip = ref<HTMLElement | null>(null)
+    const { sliderVisible, sliderClass, sliderStyle } = useTabSlider(
+        tabStrip,
+        '.terminal-tab',
+        () => `${activeId.value}\n${tabs.value.map(tab => tab.id).join('\n')}`,
+        () => branchColor.value ?? 'var(--teal)'
+    )
 
     /** Header A− / A+ step through TERMINAL_FONT_SIZE_OPTIONS; disable whichever end is exhausted. */
     const fontStep = computed(() => {
@@ -301,6 +311,11 @@
         return paneGridArea(paneIds.value.indexOf(id), paneIds.value.length)
     }
 
+    function paneCorners(id: string): { left: boolean; right: boolean } {
+        if (!isSplit.value || !paneIds.value.includes(id)) return { left: false, right: false }
+        return paneBottomCorners(paneIds.value.indexOf(id), paneIds.value.length)
+    }
+
     const PANE_SPLITTER_PX = 6
 
     /** Integer fr shares (scaled ×1000) — float shares can sum just under 1fr, which leaves part of the grid unused. */
@@ -367,9 +382,16 @@
         aria-label="Terminal">
         <header class="terminal-header">
             <span
+                ref="tabStrip"
                 class="terminal-tabs"
                 role="tablist"
                 aria-label="Terminal tabs">
+                <span
+                    v-show="sliderVisible"
+                    class="tab-slider"
+                    :class="sliderClass"
+                    :style="sliderStyle"
+                    aria-hidden="true" />
                 <span
                     v-for="tab in tabs"
                     :key="tab.id"
@@ -499,6 +521,8 @@
                     'active-pane': tab.id === activeId,
                     'pane-dragging': tab.id === draggingPaneId,
                     'pane-drop-target': tab.id === paneDropTarget,
+                    'corner-bottom-left': paneCorners(tab.id).left,
+                    'corner-bottom-right': paneCorners(tab.id).right,
                 }"
                 :style="{ gridArea: paneArea(tab.id) }"
                 @focusin="onPaneFocus(tab.id)"

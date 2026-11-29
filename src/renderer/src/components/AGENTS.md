@@ -489,7 +489,8 @@ Panel/modal component patterns. Loaded automatically when working under
   lone tab is shown, it starts a new split with that tab), the pane bar's "Remove from split" (the shell
   keeps running) or closing a shell. The active pane follows the keyboard (`@focusin` →
   `setActiveTerminal`), so Ctrl+W / ✕ close the pane being typed into; it carries a thin teal ring and a
-  green name chip (`--green` text on a 14% tint). Dragging a pane's name chip onto
+  green name chip (`--green` text on a 20% tint with a 45% green edge; every chip is 20px tall, 11px
+  semibold uppercase, matching the "Remove from split" button beside it). Dragging a pane's name chip onto
   another pane swaps the two (`swapPanes`), applied on drop so the shells resize once. The column and
   row splitters (`.terminal-pane-splitter`, `role="separator"`, 10px / Shift 40px arrows, Home/End,
   double-click = 50%) keep their ratios per repo in memory (`colRatio` / `rowRatio`, 0.2–0.8).
@@ -537,9 +538,10 @@ Panel/modal component patterns. Loaded automatically when working under
   groups), 24px (`--control-h-sm`) buttons with 15px icons inside them, a 12px UI-font tab label and a 120px tab minimum; the
   header's 10px side padding matches the xterm inset — keep those in step with the diff header
   instead of inventing a second compact scale. Only the tab's **colors and states** follow the repo
-  tabs: `.terminal-tab` hover/active reuse `.repo-tab`'s values and ride the same selectors in the
-  dark (raised thumb) and win9x (bevel) overrides, and the label inherits the tab's color — size and
-  the hover-revealed ✕ stay the terminal's own.
+  tabs: `.terminal-tab` hover/active ride the same selectors — in dark, dark-modern and light the active
+  tab is marked by the shared sliding `.tab-slider` ring (`useTabSlider`, `utils/tabSlider.ts`) in the
+  repo's tab color, with no fill and no bold on the tab itself; win9x/light-retro keep their bevel — and
+  the label inherits the tab's color. Size and the hover-revealed ✕ stay the terminal's own.
 - **Links open in the OS browser**: `@xterm/addon-web-links` handles plain-text URLs and the
   `linkHandler` terminal option covers OSC 8 hyperlinks; both call `openLink` (http(s) only) which
   routes through `app:openExternal`. Activation requires Ctrl/Cmd+click

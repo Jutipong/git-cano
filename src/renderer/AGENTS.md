@@ -8,16 +8,25 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
 
 ## UI model (app level)
 
-- **Tab bar** (top): capsule-shaped repository tabs (`TabBar.vue`). The left pill holds only the
-  workspace switcher. The `Open in` trigger (`OpenInButton.vue`, icon-only lucide
-  `square-arrow-out-up-right`, teal hover) and the open-repo trigger (`OpenRepoMenu.vue`, green
-  lucide `plus`; its labelled empty-state variant keeps `folder-plus`) sit in `.tab-group-actions`
+- **Tab bar** (top, `TabBar.vue`): the left pill holds only the workspace switcher (`WorkspaceButton
+  show-avatar` — a round teal initial chip before the name; the empty-state copy stays text-only).
+  In dark, dark-modern and light the tab strip has no capsule: the active tab is marked by
+  `.tab-slider`, a single 1.5px ring behind the tabs that glides to the active tab (`useTabSlider` in
+  `utils/tabSlider.ts`, shared with the terminal tabs: measured from the tab's offset box and
+  re-measured by a `ResizeObserver` on every tab), drawn in that repo's tab color, teal when none is
+  set. Tabs have no fill at rest and the active one is not bold (a width change on every switch made
+  the strip jump); inactive ones hover as a faint pill. light-retro and both Win9x themes
+  hide the slider and keep the capsule with their bevelled active tab. The `Open in` trigger (`OpenInButton.vue`, icon-only lucide
+  `square-arrow-out-up-right`, teal tint) and the open-repo trigger (`OpenRepoMenu.vue`, green
+  lucide `plus`; its labelled empty-state variant keeps `folder-plus`) are round 28px chips in `.tab-group-actions`
   at the right end of the tab strip, **outside** `.tab-scroll`, so many open repos scroll under a
   20px right-edge fade instead of pushing or covering them (the track carries matching end padding
   so the last tab scrolls clear of the fade). The open-repo trigger opens the `OpenRepoModal.vue`
   choice dialog (Open from local / Clone from URL, catppuccin `folder-open` / `folder-git`,
   shortcut kbds, Cancel/✕/Esc) instead of a popup menu.
-  Push/Pull/Fetch swap
+  The right pill shows the current branch (`BranchChip compact`) → upstream, then four icon-only round
+  32px `.sync-chip`s (Push green, Pull blue, Fetch orange, Stashes purple; the name lives in `title` +
+  `aria-label`, ahead/behind ride a corner `.sync-badge`). Push/Pull/Fetch swap
   their icon for a compact `ThinkSpinner` (fixed 15px slot and 15px glyph, inherits
   the button color) while `syncStore.busy` is set. A tab whose repo owns live shells carries
   `TerminalCountIcon` (per-repo count) next to its name, even while that repo's panel is hidden —

@@ -9,6 +9,7 @@ import {
     moveTerminalTab,
     nextTerminalNumber,
     nextTerminalTabId,
+    paneBottomCorners,
     paneGridArea,
     prevTerminalTabId,
     removePane,
@@ -183,6 +184,34 @@ describe('paneGridArea', () => {
 
     it('stretches the third of three panes across the bottom row', () => {
         expect(paneGridArea(2, 3)).toBe('3 / 1 / 4 / 4')
+    })
+})
+
+describe('paneBottomCorners', () => {
+    const corners = (count: number) => Array.from({ length: count }, (_, i) => paneBottomCorners(i, count))
+
+    it('gives each side-by-side pane its own bottom corner', () => {
+        expect(corners(2)).toEqual([
+            { left: true, right: false },
+            { left: false, right: true },
+        ])
+    })
+
+    it('gives both bottom corners to the full-width third pane and none to the top row', () => {
+        expect(corners(3)).toEqual([
+            { left: false, right: false },
+            { left: false, right: false },
+            { left: true, right: true },
+        ])
+    })
+
+    it('rounds only the bottom row of a 2x2 grid', () => {
+        expect(corners(4)).toEqual([
+            { left: false, right: false },
+            { left: false, right: false },
+            { left: true, right: false },
+            { left: false, right: true },
+        ])
     })
 })
 

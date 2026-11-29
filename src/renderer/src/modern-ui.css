@@ -60,7 +60,7 @@
         inset 0 1px 0 var(--glass-highlight),
         0 3px 14px var(--shadow);
 }
-:root[data-theme='dark'] :is(.tab-group, .tab-actions, .tab-sync-actions) {
+:root[data-theme='dark'] :is(.tab-actions, .tab-sync-actions) {
     box-shadow: inset 0 1px 0 var(--glass-highlight);
 }
 /* active repo tab reads as a raised segmented-control thumb instead of an accent tint */
@@ -332,7 +332,8 @@
         .segmented-btn,
         .diff-nav,
         .segmented,
-        .clone-dest-field
+        .clone-dest-field,
+        .sync-chip
     ) {
     border: 0;
     border-radius: 0;
@@ -347,6 +348,7 @@
     :is(
         .btn:active:not(:disabled),
         .toolbar-action:active:not(:disabled),
+        .sync-chip:active:not(:disabled),
         .toolbar-icon-button:active:not(:disabled),
         .icon-btn:active:not(:disabled),
         .clone-dest-field:active,
@@ -566,7 +568,8 @@
         .terminal-tab,
         .segmented-btn,
         .diff-nav,
-        .segmented
+        .segmented,
+        .sync-chip
     ) {
     background: var(--surface-1);
     color: #000000;
@@ -595,7 +598,7 @@
         .repo-tab:hover,
         .terminal-tab:hover,
         .segmented-btn:hover,
-        .tab-sync-actions .toolbar-action:hover:not(:disabled)
+        .sync-chip:hover:not(:disabled)
     ) {
     background: var(--surface-hover);
     color: #000000;
@@ -765,7 +768,8 @@
         .segmented-btn,
         .diff-nav,
         .segmented,
-        .clone-dest-field
+        .clone-dest-field,
+        .sync-chip
     ) {
     border: 0;
     border-radius: 0;
@@ -780,6 +784,7 @@
     :is(
         .btn:active:not(:disabled),
         .toolbar-action:active:not(:disabled),
+        .sync-chip:active:not(:disabled),
         .toolbar-icon-button:active:not(:disabled),
         .icon-btn:active:not(:disabled),
         .clone-dest-field:active,
@@ -993,7 +998,8 @@
         .terminal-tab,
         .segmented-btn,
         .diff-nav,
-        .segmented
+        .segmented,
+        .sync-chip
     ) {
     background: var(--surface-1);
     color: #e8eaf2;
@@ -1022,7 +1028,7 @@
         .repo-tab:hover,
         .terminal-tab:hover,
         .segmented-btn:hover,
-        .tab-sync-actions .toolbar-action:hover:not(:disabled)
+        .sync-chip:hover:not(:disabled)
     ) {
     background: var(--surface-hover);
     color: #e8eaf2;
@@ -1324,34 +1330,40 @@ body {
     padding-left: 2px;
 }
 
-.tab-group-actions > .tab-actions-sep {
-    display: block;
-    margin-right: 2px;
-}
-
+/* Round tinted chips, like the sync chips on the right */
 .tab-group-actions .tab-new,
 .tab-group-actions .open-in-btn {
-    flex: 0 0 var(--control-h-lg);
+    flex: 0 0 var(--control-h-md);
     justify-content: center;
-    width: var(--control-h-lg);
-    height: var(--control-h-lg);
+    width: var(--control-h-md);
+    height: var(--control-h-md);
     margin-left: 0;
     padding: 0;
-    background: transparent;
     border-color: transparent;
 }
 
+.tab-group-actions .tab-new {
+    color: var(--green);
+    background: color-mix(in srgb, var(--green) 13%, transparent);
+}
+
+.tab-group-actions .open-in-btn {
+    color: var(--teal);
+    background: color-mix(in srgb, var(--teal) 13%, transparent);
+}
+
 .tab-group-actions .tab-new:hover {
-    background: color-mix(in srgb, var(--green) 15%, transparent);
+    background: color-mix(in srgb, var(--green) 24%, transparent);
 }
 
 .tab-group-actions .open-in-btn:hover {
-    background: color-mix(in srgb, var(--teal) 18%, transparent);
+    color: var(--teal);
+    background: color-mix(in srgb, var(--teal) 24%, transparent);
 }
 
 .tab-actions > .workspace-wrap {
     display: flex;
-    flex: 1 1 auto;
+    flex: 0 1 auto;
     min-width: 0;
     /* let the popup anchor to the pill (.tab-actions) instead of this button
        so its width can stretch to the whole group */
@@ -1363,102 +1375,137 @@ body {
     min-width: 0;
 }
 
-.tab-actions .workspace-btn {
-    width: 100%;
-    justify-content: center;
+/* Workspace trigger: round initial chip + name, left-aligned in the pill.
+   The child selector outranks the shared `.tab-actions .workspace-btn` pill rule further down. */
+.tab-actions > .workspace-wrap > .workspace-btn {
+    justify-content: flex-start;
+    gap: var(--space-3);
     min-width: 0;
+    max-width: 100%;
+    padding: 0 10px 0 2px;
 }
 
+.workspace-avatar {
+    display: grid;
+    flex: 0 0 auto;
+    place-items: center;
+    width: var(--control-h-md);
+    height: var(--control-h-md);
+    color: var(--teal);
+    background: color-mix(in srgb, var(--teal) 18%, transparent);
+    border-radius: 50%;
+    font-size: var(--font-md);
+    font-weight: 700;
+}
+
+/* Sync pill: current branch → upstream on the left, four round icon chips on the right */
 .tab-sync-actions {
     grid-column: 5;
     display: flex;
     align-items: center;
-    gap: 2px;
+    justify-content: space-between;
+    gap: var(--space-3);
     min-height: 34px;
     width: 100%;
     min-width: 0;
-    padding: 2px 4px;
+    padding: 2px 4px 2px var(--space-5);
     background: var(--surface-2);
     border: 1px solid var(--line-soft);
     border-radius: var(--radius-pill);
 }
 
-.tab-sync-actions > .tab-actions-sep {
-    display: block;
-}
-
-.tab-sync-actions .toolbar-action {
-    /* equal quarters — badges on Push/Pull grow inside their own cell without shifting the rest */
-    flex: 1 1 0;
+.tab-sync-branch {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
     min-width: 0;
+    overflow: hidden;
+}
+
+.tab-sync-upstream {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text-muted);
+    font-size: var(--font-sm);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.tab-sync-buttons {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+.sync-chip {
+    position: relative;
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: var(--control-h-lg);
     height: var(--control-h-lg);
-    min-height: var(--control-h-lg);
-    padding: 0 6px;
-    gap: 4px;
-    background: transparent;
-    border-color: transparent;
-    font-weight: 600;
+    padding: 0;
+    color: var(--sync-tone);
+    background: color-mix(in srgb, var(--sync-tone) 14%, transparent);
+    border: none;
+    border-radius: 50%;
+    cursor: pointer;
+    transition: background var(--duration-fast) ease;
 }
 
-/* icon + badge keep their size — only the label text yields (ellipsis) */
-.tab-sync-actions .toolbar-action > svg {
-    flex: 0 0 auto;
+.sync-chip.primary-action {
+    --sync-tone: var(--green);
 }
 
-/* busy spinner occupies the same slot as the 15px icon so the button doesn't jitter */
-.tab-sync-actions .toolbar-action > .think-spinner.compact {
-    flex: 0 0 auto;
+.sync-chip.action-pull {
+    --sync-tone: var(--blue);
+}
+
+.sync-chip.action-fetch {
+    --sync-tone: var(--orange);
+}
+
+.sync-chip.action-stash {
+    --sync-tone: var(--purple);
+}
+
+.sync-chip:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--sync-tone) 26%, transparent);
+}
+
+.sync-chip:disabled {
+    cursor: default;
+    opacity: 0.45;
+}
+
+/* busy spinner occupies the same slot as the 15px icon so the chip doesn't jitter */
+.sync-chip > .think-spinner.compact {
     width: 15px;
     justify-content: center;
     font-size: 15px;
 }
 
-.tab-sync-actions .toolbar-action > span:not(.sync-count) {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-/* Push/Pull carry icons + count badges — give them a wider share than Fetch/Stashes
-   and never let the label shrink below its full text (`Pu…` at the narrowest panel) */
-.tab-sync-actions .primary-action,
-.tab-sync-actions .action-pull {
-    flex: 1.6 1 0;
-    min-width: max-content;
-}
-
-.tab-sync-actions .action-fetch,
-.tab-sync-actions .action-stash {
-    flex: 1 1 0;
-}
-
-.tab-sync-actions .toolbar-action:disabled {
-    cursor: default;
-    opacity: 0.45;
-}
-
-.tab-sync-actions .action-fetch:hover:not(:disabled) {
-    color: var(--orange);
-    background: color-mix(in srgb, var(--orange) 15%, transparent);
-    border-color: transparent;
-}
-
-.tab-sync-actions .action-pull:hover:not(:disabled) {
-    color: var(--blue);
-    background: color-mix(in srgb, var(--blue) 15%, transparent);
-    border-color: transparent;
-}
-
-.tab-sync-actions .primary-action:hover:not(:disabled) {
-    color: var(--green);
-    background: color-mix(in srgb, var(--green) 15%, transparent);
-    border-color: transparent;
-}
-
-.tab-sync-actions .action-stash:hover:not(:disabled) {
-    color: var(--purple);
-    background: color-mix(in srgb, var(--purple) 15%, transparent);
-    border-color: transparent;
+/* ahead / behind count on the chip's corner, like the terminal count badge on a repo tab */
+.sync-badge {
+    position: absolute;
+    top: -3px;
+    right: -4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 4px;
+    color: var(--canvas);
+    background: var(--sync-tone);
+    border-radius: var(--radius-pill);
+    box-shadow: 0 0 0 2px var(--surface-2);
+    font-size: var(--font-xs);
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    line-height: 1;
 }
 
 .repo-tab {
@@ -1527,6 +1574,68 @@ body {
 .repo-tab .terminal-count-icon {
     flex: 0 0 auto;
     margin-right: 4px;
+}
+
+/* ===== Repo + terminal tabs: plain tabs + sliding repo-color ring (dark, dark-modern, light) =====
+   No capsule around the repo strip and no fills at rest. The active tab is marked by `.tab-slider`, one
+   ring behind the tabs that `useTabSlider` (utils/tabSlider.ts) moves onto the active tab, drawn in the
+   repo's tab color (teal when none is set). The square-cornered themes (light-retro, both Win9x) hide it
+   and keep their capsule and bevelled active tab. */
+.tab-scroll,
+.terminal-tabs {
+    /* containing block for .tab-slider, so it scrolls with the tabs */
+    position: relative;
+}
+
+.tab-slider {
+    display: none;
+}
+
+:root:not([data-theme='light-retro'], [data-theme^='win9x']) .tab-group {
+    padding: 0;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+}
+
+:root:not([data-theme='light-retro'], [data-theme^='win9x']) .tab-group .tab-track {
+    gap: var(--space-2);
+}
+
+:root:not([data-theme='light-retro'], [data-theme^='win9x']) .tab-slider {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: block;
+    width: var(--slider-w);
+    height: var(--slider-h);
+    background: color-mix(in srgb, var(--slider-tone) 6%, transparent);
+    border: 1.5px solid var(--slider-tone);
+    border-radius: var(--radius-pill);
+    transform: translate(var(--slider-x), var(--slider-y));
+    pointer-events: none;
+}
+
+:root:not([data-theme='light-retro'], [data-theme^='win9x']) .tab-slider.animate {
+    transition:
+        transform 0.25s cubic-bezier(0.3, 0.7, 0.2, 1),
+        width 0.25s cubic-bezier(0.3, 0.7, 0.2, 1),
+        background-color var(--duration-fast) ease,
+        border-color var(--duration-fast) ease;
+}
+
+:root:not([data-theme='light-retro'], [data-theme^='win9x']) :is(.tab-group .repo-tab, .terminal-tab):hover:not(.active) {
+    background: color-mix(in srgb, var(--surface-hover) 60%, transparent);
+}
+
+/* The slider carries the active ring, so the tab itself stays clear (overrides the dark raised thumb).
+   It also keeps the regular weight: a bolder active tab changes width on every switch, which shoves the
+   tabs after it (TransitionGroup animates that as a move) and leaves the ring chasing a moving target. */
+:root:not([data-theme='light-retro'], [data-theme^='win9x']) :is(.tab-group .repo-tab, .terminal-tab).active {
+    font-weight: inherit;
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
 }
 
 .repo-tab-menu {
@@ -4306,24 +4415,6 @@ body {
     flex: 0 0 14px;
 }
 
-
-.sync-count {
-    display: inline-flex;
-    flex: 0 0 auto;
-    align-items: center;
-    justify-content: center;
-    min-width: 17px;
-    height: 14px;
-    padding: 0 4px;
-    color: inherit;
-    background: color-mix(in srgb, currentColor 15%, transparent);
-    border-radius: var(--radius-pill);
-    font-size: 9.5px;
-    font-weight: 650;
-    font-variant-numeric: tabular-nums;
-    line-height: 1;
-    white-space: nowrap;
-}
 
 .group-header-actions {
     display: inline-flex;
@@ -7485,6 +7576,16 @@ body {
     box-shadow: inset 0 0 0 1px transparent;
 }
 
+/* A pane in one of the card's rounded bottom corners curves with it (the card's radius minus its 1px
+   border), so the active ring and the drop highlight follow the corner instead of cutting it square. */
+.terminal-views.split .terminal-pane.corner-bottom-left {
+    border-bottom-left-radius: calc(var(--radius-card) - 1px);
+}
+
+.terminal-views.split .terminal-pane.corner-bottom-right {
+    border-bottom-right-radius: calc(var(--radius-card) - 1px);
+}
+
 /* Which pane Ctrl+W and the tab strip act on — only meaningful once there is more than one. */
 .terminal-views.split .terminal-pane.active-pane {
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--teal) 55%, transparent);
@@ -7499,16 +7600,21 @@ body {
     padding: var(--space-1) var(--space-2) 0;
 }
 
+/* 20px tall like the "Remove from split" button beside it: legible (11px semibold + an edge) without growing the bar. */
 .terminal-pane-label {
     min-width: 0;
-    padding: 1px var(--space-2);
+    height: 20px;
+    padding: 0 var(--space-3);
     overflow: hidden;
-    color: var(--text-muted);
+    color: var(--text-secondary);
     background: var(--surface-hover);
+    border: 1px solid var(--line-soft);
     border-radius: var(--radius-pill);
     font-family: var(--font-ui);
-    font-size: var(--font-xs);
+    font-size: var(--font-sm);
+    font-weight: 600;
     letter-spacing: 0.04em;
+    line-height: 18px;
     text-overflow: ellipsis;
     text-transform: uppercase;
     white-space: nowrap;
@@ -7517,7 +7623,8 @@ body {
 /* Green chip = the pane being typed into, the same green as an active segmented button. */
 .terminal-pane.active-pane .terminal-pane-label {
     color: var(--green);
-    background: color-mix(in srgb, var(--green) 14%, transparent);
+    background: color-mix(in srgb, var(--green) 20%, transparent);
+    border-color: color-mix(in srgb, var(--green) 45%, transparent);
 }
 
 /* The chip is the pane's drag handle: drop it on another pane to swap the two. */
@@ -7787,6 +7894,12 @@ body {
 }
 
 .terminal-tab.renaming .terminal-tab-label {
+    visibility: hidden;
+}
+
+/* The rename field draws its own teal edge over the pill; the sliding ring behind it would show as a
+   second, slightly offset edge, so it steps aside until the rename ends. */
+.terminal-tabs:has(.terminal-tab.renaming) > .tab-slider {
     visibility: hidden;
 }
 

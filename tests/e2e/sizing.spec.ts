@@ -47,7 +47,8 @@ test('main-screen controls follow the tokens', async () => {
     await page.locator('.commit-search-toggle').click()
     expect(await height(page.locator('.commit-search'))).toBe(28)
     expect(await height(page.locator('.sidebar-bottom-actions .toolbar-icon-button').first())).toBe(28)
-    expect(await height(page.locator('.tab-group-actions .tab-new'))).toBe(32)
+    expect(await height(page.locator('.tab-group-actions .tab-new'))).toBe(28)
+    expect(await height(page.locator('.tab-sync-actions .sync-chip').first())).toBe(32)
 })
 
 test('diff header pills line up on the sm scale', async () => {
@@ -135,17 +136,15 @@ test('the three-column layout fits the minimum window width', async () => {
             appScroll: app.scrollWidth,
             syncRight: syncBox.right,
             syncOverflow: sync.scrollWidth - sync.clientWidth,
-            syncLabels: [...sync.querySelectorAll('.toolbar-action > span:not(.sync-count)')].map(
-                span => span.scrollWidth - span.clientWidth
-            ),
+            // The branch chip may truncate, the four round chips never shrink.
+            chipWidths: [...sync.querySelectorAll('.sync-chip')].map(chip => Math.round(chip.getBoundingClientRect().width)),
             paneRight: paneBox.right,
         }
     })
     expect(metrics.appScroll).toBeLessThanOrEqual(metrics.inner)
     // Stashes sits at the end of the sync pill — the 340px panel change used to clip it.
     expect(metrics.syncOverflow).toBeLessThanOrEqual(1)
-    // Every label (Push/Pull/Fetch/Stashes) must render whole — no "Pu…" at the narrowest panel.
-    expect(metrics.syncLabels.filter(gap => gap > 0)).toEqual([])
+    expect(metrics.chipWidths).toEqual([32, 32, 32, 32])
     expect(metrics.syncRight).toBeLessThanOrEqual(metrics.inner + 1)
     expect(metrics.paneRight).toBeLessThanOrEqual(metrics.inner + 1)
 

@@ -113,6 +113,17 @@ export function paneGridArea(index: number, count: number): string {
     return '3 / 3 / 4 / 4'
 }
 
+/**
+ * Which of the panel card's rounded bottom corners a split pane sits in (read from `paneGridArea`), so its
+ * active ring can curve with the card instead of cutting the corner square. The top corners sit under the header.
+ */
+export function paneBottomCorners(index: number, count: number): { left: boolean; right: boolean } {
+    const [, colStart, rowEnd, colEnd] = paneGridArea(index, count).split(' / ').map(Number)
+    const lastRow = count > 2 ? 4 : 2
+    const onBottomRow = rowEnd === lastRow
+    return { left: onBottomRow && colStart === 1, right: onBottomRow && colEnd === 4 }
+}
+
 /** Splitter ratio bounds — neither pane may shrink below a fifth of the grid. */
 export const MIN_PANE_RATIO = 0.2
 export const MAX_PANE_RATIO = 0.8

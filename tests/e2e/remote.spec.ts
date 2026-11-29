@@ -36,7 +36,7 @@ test('push publishes the local commit to the bare remote', async () => {
         await api.commitWithAmend('feat: local change', false, repo)
     }, fx.remote.main)
 
-    await page.locator('.tab-sync-actions button', { hasText: 'Push' }).click()
+    await page.locator('.tab-sync-actions button[aria-label="Push"]').click()
     await expect.poll(() => git(fx.remote.bare, ['rev-parse', 'main'])).toBe(git(fx.remote.main, ['rev-parse', 'HEAD']))
 })
 
@@ -48,7 +48,7 @@ test('fetch shows the peer commit and pull brings it in', async () => {
     git(fx.remote.peer, ['commit', '-m', 'feat: peer change'])
     git(fx.remote.peer, ['push'])
 
-    await page.locator('.tab-sync-actions button', { hasText: 'Fetch' }).click()
+    await page.locator('.tab-sync-actions button[aria-label="Fetch"]').click()
     await expect
         .poll(() =>
             page.evaluate(() => {
@@ -58,7 +58,7 @@ test('fetch shows the peer commit and pull brings it in', async () => {
         )
         .toBeGreaterThan(0)
 
-    await page.locator('.tab-sync-actions button', { hasText: 'Pull' }).click()
+    await page.locator('.tab-sync-actions button[aria-label="Pull"]').click()
     await expect.poll(() => fs.existsSync(path.join(fx.remote.main, 'peer.txt'))).toBe(true)
     await expect.poll(() => git(fx.remote.main, ['rev-parse', 'HEAD'])).toBe(git(fx.remote.peer, ['rev-parse', 'HEAD']))
 })

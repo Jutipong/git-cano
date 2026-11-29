@@ -16,8 +16,15 @@
 
     import type { NotifyOptions, ToastKind } from '../stores/uiTransient'
 
+    defineProps<{
+        /** Tab bar copy: a round initial chip leads the name (the empty-state copy stays text-only). */
+        showAvatar?: boolean
+    }>()
+
     const repoStore = useRepoStore()
     const ws = useWorkspaceStore()
+
+    const avatarLetter = computed(() => ws.active.trim().charAt(0).toUpperCase() || 'W')
 
     const notify = inject<(m: string, t?: ToastKind, o?: NotifyOptions) => void>('notify', () => {})
 
@@ -208,6 +215,12 @@
             <ThinkSpinner
                 v-if="switching"
                 compact />
+            <span
+                v-else-if="showAvatar"
+                class="workspace-avatar"
+                aria-hidden="true"
+                >{{ avatarLetter }}</span
+            >
             <span class="workspace-btn-name">{{ ws.active }}</span>
             <i-lucide-chevron-down
                 width="12"
