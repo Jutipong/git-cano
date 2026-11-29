@@ -511,8 +511,9 @@ Panel/modal component patterns. Loaded automatically when working under
   treatment) and the active pill follows via `scrollIntoView` in the panel's activeId watcher.
 - **Split panes (edge zones, design C from a mockup)**: dragging a tab pill onto `.terminal-views`
   splits the pane the pointer points at — the new shell takes the half nearest that edge (left / right /
-  top / bottom), the pointed pane keeps the other half, everything else stays put. A shell that is
-  already on screen moves there instead: `movePaneToEdge` takes it out of its old leaf (that sibling
+  top / bottom), the pointed pane keeps the other half, everything else stays put. Only an off-screen
+  shell can land this way: a tab already in the split is blocked (its pane name owns moving it), while
+  `movePaneToEdge` takes a pane-chip move out of its old leaf (that sibling
   takes over) and halves the target, so the pane count never changes. `RepoTerminals.layout`
   is a binary tree of leaves + splits (`PaneLayout` in `utils/terminalTabs.ts`, up to
   `MAX_TERMINAL_PANES` = 4 leaves), so nesting is free: three columns, a column split in two, whatever
@@ -526,7 +527,7 @@ Panel/modal component patterns. Loaded automatically when working under
   the pointer moves — never hide the content the user is deciding on. Other panes dim
   (`.drop-targeting`); a move's origin carries `.terminal-drop-source-tag` "MOVING". The real shells never
   resize mid-drag, and the store only changes on drop. A blocked drop (a tab dragged onto its own pane,
-  or a fifth pane) skips the ghost: the target pane gets a dashed `.terminal-drop-blocked-frame` and a
+  a tab already in the split, or a fifth pane) skips the ghost: the target pane gets a dashed `.terminal-drop-blocked-frame` and a
   single `.terminal-drop-blocked-pill` over the views — no big card over the shells.
   Dragging a pane's own name chip works the same way (`updateDropTarget` handles both gestures): near
   another pane's edge it moves the shell there (same ghost, `movePaneToEdge`); the middle 40% of
@@ -614,14 +615,18 @@ Panel/modal component patterns. Loaded automatically when working under
   Ctrl+Alt (AltGr) and macOS pass through; Cmd+V is the browser's own paste there.
 - **Terminal tab shortcuts are fixed and capture-phase**: `Ctrl+T` opens a shell (`newTerminalTab` in
   `App.vue`, reached through `handleAppShortcut`), like Windows Terminal. `Ctrl+Tab` cycles to the
-  next tab and `Ctrl+Shift+Tab` to the previous one, with `Alt+→` / `Alt+←` as the Windows-Terminal-style twin;
+  next tab and `Ctrl+Shift+Tab` to the previous one;
   all wrap at either end — scoped to a focused panel (the same `isTerminalPanelFocused()` guard as
   Ctrl+W / Alt+Enter) so they never hijack the gesture outside the terminal; the panel's activeId
   watcher hands the keyboard to the new shell. They must stay in the capture handler — xterm
-  swallows the keys — which is also why a shell/TUI never sees them (deliberate exception to the
-  "keep shell combos in the bubble handler" rule). The Alt combos are handled **only** inside the
-  panel: everywhere else the app leaves them untouched so text fields keep Option+Arrow word motion.
-  A missing tab, a single tab and the per-repo cap (Settings → Terminal → Tabs, default 4) are
+  swallows the keys — which is also why a shell/TUI never sees a press that moves (deliberate
+  exception to the "keep shell combos in the bubble handler" rule). `Alt+↑↓←→` move the keyboard
+  between the split's panes through `paneInDirection` (nearest pane in that direction, with a
+  centre-based fallback for a full-height pane; a press with no pane that way reaches the shell),
+  independent of the tab strip's order and handled **only while a split is on screen**: everywhere
+  else the app leaves Alt untouched, so text fields keep Option+Arrow word motion and a single-pane
+  shell keeps its own Alt+Arrow gestures. A missing tab, a single tab and the
+  per-repo cap (Settings → Terminal → Tabs, default 4) are
   silent no-ops (no toast); a hidden panel is shown first. The combos are reserved in
   `isReservedCombo` and documented in `SHORTCUTS`.
 - **Ctrl+W follows the keyboard**: while focus is inside a terminal panel (`isTerminalPanelFocused()`

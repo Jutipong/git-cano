@@ -15,8 +15,11 @@ import {
     paneAbove,
     paneBelow,
     paneEdgeAt,
+    paneInDirection,
     paneLayoutIds,
+    paneLeft,
     paneRectCorners,
+    paneRight,
     prevTerminalTabId,
     removePaneFromLayout,
     setLayoutSplitRatio,
@@ -303,12 +306,29 @@ describe('paneEdgeAt', () => {
     })
 })
 
-describe('paneAbove / paneBelow', () => {
+describe('paneInDirection', () => {
     it('walks the rows of a stacked split', () => {
         const rects = layoutRects(threePaneLayout())
         expect(paneBelow(rects, 'b')).toBe('c')
         expect(paneAbove(rects, 'c')).toBe('b')
         expect(paneAbove(rects, 'b')).toBeNull()
+    })
+
+    it('moves left and right between columns, preferring the top pane on a tie', () => {
+        const rects = layoutRects(threePaneLayout())
+        expect(paneRight(rects, 'a')).toBe('b')
+        expect(paneLeft(rects, 'b')).toBe('a')
+        expect(paneLeft(rects, 'c')).toBe('a')
+        expect(paneLeft(rects, 'a')).toBeNull()
+        expect(paneRight(rects, 'b')).toBeNull()
+    })
+
+    it('falls back to the nearest pane in that half when the active pane spans the whole column', () => {
+        const rects = layoutRects(threePaneLayout())
+        expect(paneBelow(rects, 'a')).toBe('c')
+        expect(paneAbove(rects, 'a')).toBe('b')
+        expect(paneInDirection(rects, 'a', 'right')).toBe('b')
+        expect(paneInDirection(rects, 'c', 'up')).toBe('b')
     })
 
     it('finds the pane underneath in a 2x2 layout', () => {
@@ -323,6 +343,7 @@ describe('paneAbove / paneBelow', () => {
     it('does not move to a pane beside it or when the active tab is unknown', () => {
         const rects = layoutRects(fourPaneLayout())
         expect(paneAbove(rects, 'a')).toBeNull()
+        expect(paneLeft(rects, 'a')).toBeNull()
         expect(paneBelow(rects, 'gone')).toBeNull()
         expect(paneAbove([], null)).toBeNull()
     })

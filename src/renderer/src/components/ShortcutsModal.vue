@@ -41,7 +41,11 @@
     const GROUP_LOOK: Record<ShortcutGroupId, { icon: Component; color: string; hint?: string }> = {
         sync: { icon: ILucideArrowDownUp, color: 'var(--green)' },
         repo: { icon: ILucideFolderGit2, color: 'var(--blue)' },
-        terminal: { icon: ICodiconTerminal, color: 'var(--teal)', hint: 'Everything below New tab works while the panel has focus.' },
+        terminal: {
+            icon: ICodiconTerminal,
+            color: 'var(--teal)',
+            hint: 'Everything below New tab works while the panel has focus. Alt+arrows move between split panes.',
+        },
         views: { icon: ILucideMaximize, color: 'var(--purple)', hint: 'Fullscreen acts on the overlay on top.' },
         general: { icon: ILucideCommand, color: 'var(--orange)' },
     }

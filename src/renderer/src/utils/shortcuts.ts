@@ -37,15 +37,15 @@ export const SHORTCUTS: ShortcutDef[] = [
     { id: 'terminal', label: 'Toggle / focus terminal', group: 'terminal', mac: ['Ctrl+`'], win: ['Ctrl+`'] },
     // Labels inside the Terminal card drop the word "terminal" — the card title already says it.
     { id: 'terminalNewTab', label: 'New tab', group: 'terminal', mac: ['Ctrl+T'], win: ['Ctrl+T'] },
-    { id: 'terminalTabNext', label: 'Next tab', group: 'terminal', mac: ['Ctrl+Tab', 'Alt+→'], win: ['Ctrl+Tab', 'Alt+→'] },
+    { id: 'terminalTabNext', label: 'Next tab', group: 'terminal', mac: ['Ctrl+Tab'], win: ['Ctrl+Tab'] },
+    { id: 'terminalTabPrev', label: 'Previous tab', group: 'terminal', mac: ['Ctrl+Shift+Tab'], win: ['Ctrl+Shift+Tab'] },
     {
-        id: 'terminalTabPrev',
-        label: 'Previous tab',
+        id: 'terminalPaneFocus',
+        label: 'Move focus between panes',
         group: 'terminal',
-        mac: ['Ctrl+Shift+Tab', 'Alt+←'],
-        win: ['Ctrl+Shift+Tab', 'Alt+←'],
+        mac: ['Alt+←', 'Alt+→', 'Alt+↑', 'Alt+↓'],
+        win: ['Alt+←', 'Alt+→', 'Alt+↑', 'Alt+↓'],
     },
-    { id: 'terminalPaneUpDown', label: 'Split pane above / below', group: 'terminal', mac: ['Alt+↑', 'Alt+↓'], win: ['Alt+↑', 'Alt+↓'] },
     { id: 'terminalRenameTab', label: 'Rename tab', group: 'terminal', mac: ['Alt+R'], win: ['Alt+R'] },
     { id: 'terminalFullHeight', label: 'Full height', group: 'terminal', mac: ['Alt+Enter'], win: ['Alt+Enter'] },
     { id: 'terminalClosePanel', label: 'Close panel', group: 'terminal', mac: [], win: ['Alt+F4'] },
@@ -122,14 +122,13 @@ const RESERVED_COMBOS = new Set([
     'Ctrl+W',
     // Mini sidebar (fixed; the shell keeps Ctrl+B while the terminal panel has focus).
     'Ctrl+B',
-    // Terminal tabs: Ctrl+T opens a shell, Ctrl+Tab / Ctrl+Shift+Tab / Alt+←→ cycle while the panel has focus (captured before xterm;
-    // Alt+←→ act only there and stay untouched everywhere else).
+    // Terminal tabs: Ctrl+T opens a shell, Ctrl+Tab / Ctrl+Shift+Tab cycle while the panel has focus (captured before xterm).
     'Ctrl+T',
     'Ctrl+Tab',
     'Ctrl+Shift+Tab',
     'Alt+ArrowLeft',
     'Alt+ArrowRight',
-    // Split pane above / below while the panel has focus (captured before xterm only when a pane is there).
+    // Split panes: Alt+arrows move between the panes while the panel has focus and a split is on screen.
     'Alt+ArrowUp',
     'Alt+ArrowDown',
     // Terminal full height while the panel has focus (captured before xterm); elsewhere the diff / preview / conflict fullscreen.

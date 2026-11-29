@@ -252,7 +252,7 @@
         dropTarget.value = null
     }
 
-    /** Dropping a dragged tab on a shell edge splits that pane — or moves the shell there when it is already on screen. */
+    /** Dropping an off-screen tab on a shell edge splits that pane; a tab already in the split is blocked (its pane name owns moves). */
     const dropHint = ref<{ ok: boolean; text: string } | null>(null)
     /** The pane and edge the pointer points at while a tab is dragged — the striped half shows where that shell will go. */
     const dropTarget = ref<{ id: string; edge: PaneEdge } | null>(null)
@@ -261,16 +261,13 @@
     const paneDropTarget = ref<string | null>(null)
 
     /**
-     * Whether the current tab drag can land: an off-screen shell splits the target (unless the split is full), while a shell already on
-     * screen moves there — landing on its own pane does nothing, so the hint asks for another one.
+     * Whether the current tab drag can land: an off-screen shell splits the target (unless the split is full). A shell that is already
+     * on screen is left to its pane name chip, so its tab pill cannot move it between panes again.
      */
     function checkDrop(target: { id: string; edge: PaneEdge } | null): { ok: boolean; text: string } | null {
         const id = draggingId.value
-        if (!id) return null
-        if (paneIds.value.includes(id)) {
-            if (!target || target.id === id) return { ok: false, text: 'Drop on another pane to move it' }
-            return { ok: true, text: `Move here · ${paneIds.value.length}/${MAX_TERMINAL_PANES}` }
-        }
+        if (!id || !target) return null
+        if (paneIds.value.includes(id)) return { ok: false, text: 'Already in split — drag its pane name to move it' }
         if (paneIds.value.length >= MAX_TERMINAL_PANES) {
             return { ok: false, text: `Full ${MAX_TERMINAL_PANES}/${MAX_TERMINAL_PANES} — remove a pane first` }
         }
@@ -290,11 +287,8 @@
         return id ? tabLabel(id) : ''
     })
 
-    /** Shells being dragged that are already on screen: a move (MOVED) instead of a new pane (NEW). */
-    const movingPaneId = computed(() => {
-        const id = draggingId.value ?? draggingPaneId.value
-        return id && paneIds.value.includes(id) ? id : null
-    })
+    /** The pane-chip drag of a shell already on screen: a move (MOVED) instead of a new pane (NEW). */
+    const movingPaneId = computed(() => (draggingPaneId.value && paneIds.value.includes(draggingPaneId.value) ? draggingPaneId.value : null))
 
     /** The pane to preview: any chip edge target, or a tab target the drop is allowed on. */
     const ghostTarget = computed(() => {

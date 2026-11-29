@@ -50,7 +50,13 @@
     import { promptDialog } from './utils/prompt'
     import { eventToCombos, mainKeysOf } from './utils/shortcuts'
     import { SPLASH_MIN_MS } from './utils/splash'
-    import { layoutRects, nextTerminalTabId, paneAbove, paneBelow, prevTerminalTabId } from './utils/terminalTabs'
+    import {
+        layoutRects,
+        nextTerminalTabId,
+        paneInDirection,
+        prevTerminalTabId,
+        type PaneDirection,
+    } from './utils/terminalTabs'
     import { notifyUndoable } from './utils/undo'
 
     import type { CommitBranchOption } from './components/CommitContextMenu.vue'
@@ -527,21 +533,10 @@
                 cycleTerminalTab(prevTab ? -1 : 1)
                 return true
             }
-            // Alt+← / Alt+→ are the Windows-Terminal-style tab switch, scoped to the focused panel like Ctrl+Tab. Everywhere
-            // else the combo is left completely untouched (no preventDefault), so text fields keep Option+Arrow word motion
-            // and a shell's readline keeps its own Alt+Arrow gestures.
-            const prevTerminal = combos.includes('Alt+ArrowLeft')
-            const nextTerminal = combos.includes('Alt+ArrowRight')
-            if ((prevTerminal || nextTerminal) && isTerminalPanelFocused()) {
-                event.preventDefault()
-                cycleTerminalTab(prevTerminal ? -1 : 1)
-                return true
-            }
-            // Alt+↑ / Alt+↓ move the keyboard to the pane above / below in the split grid. Only a press that actually moves is taken —
-            // with no row in that direction (no split, a side-by-side pair, the grid's edge) the shell keeps its own Alt+Arrow gesture.
-            const paneUp = combos.includes('Alt+ArrowUp')
-            const paneDown = combos.includes('Alt+ArrowDown')
-            if ((paneUp || paneDown) && isTerminalPanelFocused() && moveTerminalPaneVertically(paneUp ? -1 : 1)) {
+            // Alt+arrows move between the panes of the split on screen; with no pane in that direction (or no split at all) the
+            // press is left to the shell, so readline/TUIs keep their own Alt+Arrow gestures. Ctrl+Tab above is the one tab switch.
+            const paneDirection = altPaneDirection(combos)
+            if (paneDirection && isTerminalPanelFocused() && moveTerminalPane(paneDirection)) {
                 event.preventDefault()
                 return true
             }
@@ -893,16 +888,22 @@
         terminalStore.setActiveTerminal(path, next)
     }
 
-    /** Alt+↑ / Alt+↓ — activate the split pane above (or below) the active one. False when there is none, so the key reaches the shell. */
-    function moveTerminalPaneVertically(direction: 1 | -1): boolean {
+    /** Alt+arrow → the pane direction it stands for (the split's keyboard navigation). */
+    function altPaneDirection(combos: string[]): PaneDirection | null {
+        if (combos.includes('Alt+ArrowLeft')) return 'left'
+        if (combos.includes('Alt+ArrowRight')) return 'right'
+        if (combos.includes('Alt+ArrowUp')) return 'up'
+        if (combos.includes('Alt+ArrowDown')) return 'down'
+        return null
+    }
+
+    /** Alt+arrow — activate the nearest split pane in that direction. False when there is none, so the key reaches the shell. */
+    function moveTerminalPane(direction: PaneDirection): boolean {
         const path = activeRepoPath.value
         const state = path ? terminalStore.repoTerminals(path) : undefined
-        const target = state?.layout
-            ? direction === 1
-                ? paneBelow(layoutRects(state.layout), state.activeId)
-                : paneAbove(layoutRects(state.layout), state.activeId)
-            : null
-        if (!path || !target) return false
+        if (!path || !state?.layout) return false
+        const target = paneInDirection(layoutRects(state.layout), state.activeId, direction)
+        if (!target) return false
         terminalStore.setActiveTerminal(path, target)
         return true
     }

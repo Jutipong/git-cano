@@ -122,8 +122,8 @@ export const useTerminalStore = defineStore('terminal', () => {
     }
 
     /**
-     * Handles a tab dropped on a pane edge: an off-screen shell splits the pointed pane (up to MAX_TERMINAL_PANES), while a shell that is
-     * already on screen moves there instead — it leaves its own leaf and halves the target, so the pane count never changes. Dropped
+     * Handles a shell dropped on a pane edge: an off-screen shell splits the pointed pane (up to MAX_TERMINAL_PANES), while a shell that
+     * is already on screen (moved by its pane name) leaves its own leaf and halves the target, so the pane count never changes. Dropped
      * while a tab outside the split is shown alone, it starts a new split with that tab, replacing the remembered one.
      */
     function dropTerminalPane(path: string, id: string, targetId: string, edge: PaneEdge) {

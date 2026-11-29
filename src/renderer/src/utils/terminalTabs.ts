@@ -291,35 +291,80 @@ export function paneEdgeAt(fx: number, fy: number): PaneEdge {
     return best
 }
 
+/** Direction of the pane an Alt+Arrow press points at. */
+export type PaneDirection = 'left' | 'right' | 'up' | 'down'
+
 /**
- * The pane above (`-1`) or below (`1`) `activeId` (Alt+↑ / Alt+↓): the nearest pane whose box sits entirely in that direction and
- * overlaps the active pane horizontally. Null when no row lies that way, so the shell keeps the key.
+ * The nearest pane in `direction` (Alt+arrows). A pane that starts beyond the active pane's edge and overlaps it on the other axis wins
+ * first — nearest gap, then topmost / leftmost on a tie. When the active pane spans the whole column or row (a full-height pane on the left
+ * with two stacked panes beside it), the nearest pane whose centre sits in that half still moves, so Alt+↑ / Alt+↓ keep working. Null when
+ * no pane lies that way, so callers can leave the key to the shell.
  */
-function paneVertically(rects: PaneRect[], activeId: string | null, direction: 1 | -1): string | null {
+export function paneInDirection(rects: PaneRect[], activeId: string | null, direction: PaneDirection): string | null {
     const active = rects.find(rect => rect.id === activeId)
     if (!active) return null
+    const horizontal = direction === 'left' || direction === 'right'
     let best: PaneRect | null = null
     let bestGap = Infinity
     for (const rect of rects) {
         if (rect.id === active.id) continue
-        const gap = direction === 1 ? rect.y - (active.y + active.h) : active.y - (rect.y + rect.h)
+        const gap =
+            direction === 'left'
+                ? active.x - (rect.x + rect.w)
+                : direction === 'right'
+                  ? rect.x - (active.x + active.w)
+                  : direction === 'up'
+                    ? active.y - (rect.y + rect.h)
+                    : rect.y - (active.y + active.h)
         if (gap < -1e-9) continue
-        const overlap = Math.min(rect.x + rect.w, active.x + active.w) - Math.max(rect.x, active.x)
+        const overlap = horizontal
+            ? Math.min(rect.y + rect.h, active.y + active.h) - Math.max(rect.y, active.y)
+            : Math.min(rect.x + rect.w, active.x + active.w) - Math.max(rect.x, active.x)
         if (overlap <= 1e-9) continue
-        if (gap < bestGap - 1e-9 || (Math.abs(gap - bestGap) <= 1e-9 && best && rect.x < best.x)) {
+        const cross = horizontal ? rect.y : rect.x
+        const bestCross = best ? (horizontal ? best.y : best.x) : Infinity
+        if (gap < bestGap - 1e-9 || (Math.abs(gap - bestGap) <= 1e-9 && cross < bestCross)) {
             best = rect
             bestGap = gap
         }
     }
-    return best?.id ?? null
+    if (best) return best.id
+    // Smart fallback: a pane diagonally in that half (the tall left pane of a [left | top / bottom] split).
+    const activeAxis = horizontal ? active.x + active.w / 2 : active.y + active.h / 2
+    const activeCross = horizontal ? active.y + active.h / 2 : active.x + active.w / 2
+    const forward = direction === 'right' || direction === 'down'
+    let fallback: PaneRect | null = null
+    let bestScore = Infinity
+    for (const rect of rects) {
+        if (rect.id === active.id) continue
+        const axis = horizontal ? rect.x + rect.w / 2 : rect.y + rect.h / 2
+        const axisDistance = forward ? axis - activeAxis : activeAxis - axis
+        if (axisDistance <= 1e-9) continue
+        const cross = horizontal ? rect.y + rect.h / 2 : rect.x + rect.w / 2
+        const score = axisDistance + Math.abs(cross - activeCross) * 2
+        const fallbackCross = fallback ? (horizontal ? fallback.y + fallback.h / 2 : fallback.x + fallback.w / 2) : Infinity
+        if (score < bestScore - 1e-9 || (Math.abs(score - bestScore) <= 1e-9 && cross < fallbackCross)) {
+            fallback = rect
+            bestScore = score
+        }
+    }
+    return fallback?.id ?? null
 }
 
 export function paneAbove(rects: PaneRect[], activeId: string | null): string | null {
-    return paneVertically(rects, activeId, -1)
+    return paneInDirection(rects, activeId, 'up')
 }
 
 export function paneBelow(rects: PaneRect[], activeId: string | null): string | null {
-    return paneVertically(rects, activeId, 1)
+    return paneInDirection(rects, activeId, 'down')
+}
+
+export function paneLeft(rects: PaneRect[], activeId: string | null): string | null {
+    return paneInDirection(rects, activeId, 'left')
+}
+
+export function paneRight(rects: PaneRect[], activeId: string | null): string | null {
+    return paneInDirection(rects, activeId, 'right')
 }
 
 /**

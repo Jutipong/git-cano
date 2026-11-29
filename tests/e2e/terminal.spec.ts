@@ -587,14 +587,17 @@ test('edge drops split or move a pane, and a pane chip moves to an edge or swaps
     await expect(activePaneLabel).toHaveText(second)
     await page.keyboard.press('Alt+ArrowDown')
     await expect(activePaneLabel).toHaveText(third)
-    // Dragging an on-screen shell to another pane's edge moves it there (the split keeps three panes).
+    // A tab already in the split cannot be dropped on a pane edge again: its pane name owns moving it.
     const firstBox = (await paneOf(first).boundingBox())!
+    const thirdBefore = (await paneOf(third).boundingBox())!
     await tabs
         .nth(2)
         .dragTo(paneOf(first), { targetPosition: { x: firstBox.width * 0.85, y: firstBox.height / 2 } })
     await expect(panes).toHaveCount(3)
-    await expect.poll(async () => (await xOf(third)) > (await xOf(first))).toBe(true)
     await expect(activePaneLabel).toHaveText(third)
+    const thirdAfter = (await paneOf(third).boundingBox())!
+    expect(Math.round(thirdAfter.x)).toBe(Math.round(thirdBefore.x))
+    expect(Math.round(thirdAfter.y)).toBe(Math.round(thirdBefore.y))
     // The pane chip uses the same edge zones: near an edge it moves the shell there (the centre still swaps).
     const secondBox2 = (await paneOf(second).boundingBox())!
     await paneOf(third)
@@ -953,7 +956,7 @@ test('Ctrl+T opens a shell and adds terminal tabs', async () => {
     await expect(page.locator('.terminal-panel')).toHaveCount(0)
 })
 
-test('Ctrl+Tab and Alt+←/→ cycle the focused terminal tabs and wrap around', async () => {
+test('Ctrl+Tab and Ctrl+Shift+Tab cycle the focused terminal tabs and wrap around', async () => {
     await page.locator('.graph-terminal-btn').click()
     const panel = page.locator('.terminal-panel:visible')
     await page.keyboard.press('Control+t')
@@ -979,9 +982,9 @@ test('Ctrl+Tab and Alt+←/→ cycle the focused terminal tabs and wrap around',
     await expect(panel.locator('.terminal-tab').nth(2)).toHaveClass(/active/)
     await expect(shell).toBeFocused()
 
-    // Alt+←/→ are the Windows-Terminal-style twin, scoped to the focused panel the same way.
+    // Alt+arrows are split-pane navigation only: a single pane never switches tabs (the shell keeps the key).
     await page.keyboard.press('Alt+ArrowRight')
-    await expect(panel.locator('.terminal-tab').nth(0)).toHaveClass(/active/)
+    await expect(panel.locator('.terminal-tab').nth(2)).toHaveClass(/active/)
     await page.keyboard.press('Alt+ArrowLeft')
     await expect(panel.locator('.terminal-tab').nth(2)).toHaveClass(/active/)
     await expect(shell).toBeFocused()
@@ -998,6 +1001,80 @@ test('Ctrl+Tab and Alt+←/→ cycle the focused terminal tabs and wrap around',
 
     await panel.locator('.diff-close-btn').click()
     await page.locator('.confirm-dialog button', { hasText: 'Close 3 terminals' }).click()
+    await expect(page.locator('.terminal-panel')).toHaveCount(0)
+})
+
+test('Alt+arrows move between split panes in every direction, independent of the tab order', async () => {
+    // Four tabs, three of them split as [1 | 3 / 2]: the visual order and the tab order differ, which is what
+    // used to make Alt+arrows hop to another tab instead of the pane beside the active one.
+    await page.locator('.graph-terminal-btn').click()
+    const panel = page.locator('.terminal-panel:visible')
+    await page.keyboard.press('Control+t')
+    await page.keyboard.press('Control+t')
+    await page.keyboard.press('Control+t')
+    await expect(panel.locator('.terminal-tab')).toHaveCount(4)
+
+    const tabs = panel.locator('.terminal-tab')
+    const panes = panel.locator('.terminal-pane:visible')
+    const [one, two, three, four] = (await panel.locator('.terminal-tab-label').allTextContents()).map(label => label.trim()) as [
+        string,
+        string,
+        string,
+        string,
+    ]
+    const paneOf = (name: string) => panel.locator('.terminal-pane', { has: page.locator('.terminal-pane-label', { hasText: name }) })
+    const activePane = panel.locator('.terminal-pane.active-pane .terminal-pane-label')
+    const activeTab = panel.locator('.terminal-tab.active .terminal-tab-label')
+
+    // Start from tab 1 alone, so the split is built around it (tab 4 stays outside it).
+    await tabs.first().click()
+    await expect(panes).toHaveCount(1)
+
+    // Tab 3 halves tab 1 on the right, then tab 2 stacks under tab 3: [1 | 3 / 2], with tab 4 outside the split.
+    const views = panel.locator('.terminal-views')
+    const viewsBox = (await views.boundingBox())!
+    await tabs.nth(2).dragTo(views, { targetPosition: { x: viewsBox.width * 0.85, y: viewsBox.height / 2 } })
+    await expect(panes).toHaveCount(2)
+    const threeBox = (await paneOf(three).boundingBox())!
+    await tabs.nth(1).dragTo(paneOf(three), { targetPosition: { x: threeBox.width / 2, y: threeBox.height * 0.85 } })
+    await expect(panes).toHaveCount(3)
+    await expect(activePane).toHaveText(two)
+
+    // Left from the bottom-right pane reaches the tall left pane instead of cycling to another tab.
+    await page.keyboard.press('Alt+ArrowLeft')
+    await expect(activePane).toHaveText(one)
+    await expect(activeTab).toHaveText(one)
+    // Right from the left pane picks the top-right pane on a tie, not tab 2 (bottom-right).
+    await page.keyboard.press('Alt+ArrowRight')
+    await expect(activePane).toHaveText(three)
+    await expect(activeTab).toHaveText(three)
+    // Stacked panes walk with Up/Down.
+    await page.keyboard.press('Alt+ArrowDown')
+    await expect(activePane).toHaveText(two)
+    // The tall left pane reaches both right-hand halves too.
+    await page.keyboard.press('Alt+ArrowLeft')
+    await expect(activePane).toHaveText(one)
+    await page.keyboard.press('Alt+ArrowDown')
+    await expect(activePane).toHaveText(two)
+    await page.keyboard.press('Alt+ArrowUp')
+    await expect(activePane).toHaveText(three)
+    await expect(panes).toHaveCount(3)
+
+    // At the split's right edge Alt+→ stays in the split (tab 4 is outside it); Ctrl+Tab still cycles tabs.
+    await page.keyboard.press('Alt+ArrowRight')
+    await expect(activePane).toHaveText(three)
+    await expect(activeTab).toHaveText(three)
+    await expect(panes).toHaveCount(3)
+    await page.keyboard.press('Control+Tab')
+    await expect(activeTab).toHaveText(four)
+    await expect(panes).toHaveCount(1)
+    // Going back to a split tab brings the split back.
+    await page.keyboard.press('Control+Shift+Tab')
+    await expect(activeTab).toHaveText(three)
+    await expect(panes).toHaveCount(3)
+
+    await panel.locator('.diff-close-btn').click()
+    await page.locator('.confirm-dialog button', { hasText: 'Close 4 terminals' }).click()
     await expect(page.locator('.terminal-panel')).toHaveCount(0)
 })
 
