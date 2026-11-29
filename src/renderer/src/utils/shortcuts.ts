@@ -45,6 +45,7 @@ export const SHORTCUTS: ShortcutDef[] = [
         mac: ['Ctrl+Shift+Tab', 'Alt+←'],
         win: ['Ctrl+Shift+Tab', 'Alt+←'],
     },
+    { id: 'terminalPaneUpDown', label: 'Split pane above / below', group: 'terminal', mac: ['Alt+↑', 'Alt+↓'], win: ['Alt+↑', 'Alt+↓'] },
     { id: 'terminalRenameTab', label: 'Rename tab', group: 'terminal', mac: ['Alt+R'], win: ['Alt+R'] },
     { id: 'terminalFullHeight', label: 'Full height', group: 'terminal', mac: ['Alt+Enter'], win: ['Alt+Enter'] },
     { id: 'terminalClosePanel', label: 'Close panel', group: 'terminal', mac: [], win: ['Alt+F4'] },
@@ -128,6 +129,9 @@ const RESERVED_COMBOS = new Set([
     'Ctrl+Shift+Tab',
     'Alt+ArrowLeft',
     'Alt+ArrowRight',
+    // Split pane above / below while the panel has focus (captured before xterm only when a pane is there).
+    'Alt+ArrowUp',
+    'Alt+ArrowDown',
     // Terminal full height while the panel has focus (captured before xterm); elsewhere the diff / preview / conflict fullscreen.
     'Alt+Enter',
 ])

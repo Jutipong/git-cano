@@ -530,6 +530,32 @@ test('a tab dropped on the shell area splits the panel, and the pane chips swap 
     await expect(tabs).toHaveCount(2)
     await expect(panes).toHaveCount(2)
 
+    // Alt+↑ / Alt+↓ walk the rows of the split: a third pane spans the bottom row under the side-by-side pair.
+    await panel.locator('.terminal-tab-add').click()
+    await expect(tabs).toHaveCount(3)
+    await tabs.first().click()
+    await expect(panes).toHaveCount(2)
+    await tabs.nth(2).dragTo(panel.locator('.terminal-views'))
+    await expect(panes).toHaveCount(3)
+    const third = (await tabs.nth(2).locator('.terminal-tab-label').textContent())?.trim() ?? ''
+    const activePaneLabel = panel.locator('.terminal-pane.active-pane .terminal-pane-label')
+    await expect(activePaneLabel).toHaveText(third)
+    await panel.locator('.terminal-pane.active-pane .xterm-helper-textarea').focus()
+    // The swap above put `second` in the top-left slot, which is where Alt+↑ from the spanning pane lands.
+    await page.keyboard.press('Alt+ArrowUp')
+    await expect(activePaneLabel).toHaveText(second)
+    await expect(panel.locator('.terminal-pane.active-pane .xterm-helper-textarea')).toBeFocused()
+    // The top row has nothing above it, so the press leaves the active pane alone.
+    await page.keyboard.press('Alt+ArrowUp')
+    await expect(activePaneLabel).toHaveText(second)
+    await page.keyboard.press('Alt+ArrowDown')
+    await expect(activePaneLabel).toHaveText(third)
+    // Close the third shell so the rest of the test sees the two-pane split again.
+    await panel.locator('.terminal-tab.active .terminal-tab-close').click()
+    await page.locator('.confirm-dialog button', { hasText: 'Close terminal' }).click()
+    await expect(tabs).toHaveCount(2)
+    await expect(panes).toHaveCount(2)
+
     // Taking a pane off the grid leaves its shell running as a plain tab.
     await paneOf(second).hover()
     await paneOf(second).locator('.terminal-pane-unsplit').click()

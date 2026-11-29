@@ -363,6 +363,9 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   capture-phase; cycle with wrap only while the keyboard is inside a terminal panel, like Ctrl+W /
   Alt+Enter — a single tab is a silent no-op; outside the panel the Alt combos are not handled at
   all, so text fields keep Option+Arrow word motion),
+  Split pane above / below `Alt+↑` / `Alt+↓` (fixed, capture-phase; moves the keyboard between the
+  rows of the split grid via `verticalPaneId` — only a press that actually moves is taken, so with no
+  row in that direction, or outside the panel, the shell keeps its own Alt+Arrow),
   Terminal full height `Alt+Enter` (fixed, capture-phase; toggles the overlay only while the
   keyboard is inside a terminal panel; the header buttons' tooltips carry the combo),
   Fullscreen diff / preview / conflict `Alt+Enter` (same fixed combo outside the terminal panel:

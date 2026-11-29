@@ -15,6 +15,7 @@ import {
     removePane,
     swapPanes,
     terminalTabLabel,
+    verticalPaneId,
     visiblePanes,
     type TerminalTab,
 } from '../../src/renderer/src/utils/terminalTabs'
@@ -184,6 +185,32 @@ describe('paneGridArea', () => {
 
     it('stretches the third of three panes across the bottom row', () => {
         expect(paneGridArea(2, 3)).toBe('3 / 1 / 4 / 4')
+    })
+})
+
+describe('verticalPaneId', () => {
+    it('moves between the rows of a 2x2 grid, column by column', () => {
+        const grid = ['a', 'b', 'c', 'd']
+        expect(verticalPaneId(grid, 'a', 1)).toBe('c')
+        expect(verticalPaneId(grid, 'b', 1)).toBe('d')
+        expect(verticalPaneId(grid, 'c', -1)).toBe('a')
+        expect(verticalPaneId(grid, 'd', -1)).toBe('b')
+    })
+
+    it('leads both top panes of three to the spanning bottom one, and back up to the left', () => {
+        const grid = ['a', 'b', 'c']
+        expect(verticalPaneId(grid, 'a', 1)).toBe('c')
+        expect(verticalPaneId(grid, 'b', 1)).toBe('c')
+        expect(verticalPaneId(grid, 'c', -1)).toBe('a')
+    })
+
+    it('is null at the grid edge, without rows, or for a tab shown alone', () => {
+        expect(verticalPaneId(['a', 'b', 'c', 'd'], 'a', -1)).toBeNull()
+        expect(verticalPaneId(['a', 'b', 'c', 'd'], 'c', 1)).toBeNull()
+        expect(verticalPaneId(['a', 'b'], 'a', 1)).toBeNull()
+        expect(verticalPaneId(['a'], 'a', -1)).toBeNull()
+        expect(verticalPaneId(['a', 'b', 'c'], 'x', 1)).toBeNull()
+        expect(verticalPaneId(['a', 'b', 'c'], null, 1)).toBeNull()
     })
 })
 

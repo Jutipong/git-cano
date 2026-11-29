@@ -114,6 +114,23 @@ export function paneGridArea(index: number, count: number): string {
 }
 
 /**
+ * The pane above (`-1`) or below (`1`) the active one in the split grid (Alt+↑ / Alt+↓ while the panel has focus). Panes 0–1 are the top
+ * row and 2–3 the bottom one (see `paneGridArea`); with three panes the bottom one spans both columns, so both top panes lead to it and it
+ * leads back up to the left one. Null when there is no row in that direction — a side-by-side pair, a single pane, or an active tab shown
+ * alone outside the split — so callers leave the key alone.
+ */
+export function verticalPaneId(paneIds: string[], activeId: string | null, direction: 1 | -1): string | null {
+    const index = activeId ? paneIds.indexOf(activeId) : -1
+    if (index < 0 || paneIds.length < 3) return null
+    const onTopRow = index < 2
+    if (direction === 1) {
+        if (!onTopRow) return null
+        return paneIds.length === 3 ? paneIds[2]! : paneIds[index + 2]!
+    }
+    return onTopRow ? null : paneIds[index - 2]!
+}
+
+/**
  * Which of the panel card's rounded bottom corners a split pane sits in (read from `paneGridArea`), so its
  * active ring can curve with the card instead of cutting the corner square. The top corners sit under the header.
  */

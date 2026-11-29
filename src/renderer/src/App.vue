@@ -50,7 +50,7 @@
     import { promptDialog } from './utils/prompt'
     import { eventToCombos, mainKeysOf } from './utils/shortcuts'
     import { SPLASH_MIN_MS } from './utils/splash'
-    import { nextTerminalTabId, prevTerminalTabId } from './utils/terminalTabs'
+    import { nextTerminalTabId, prevTerminalTabId, verticalPaneId } from './utils/terminalTabs'
     import { notifyUndoable } from './utils/undo'
 
     import type { CommitBranchOption } from './components/CommitContextMenu.vue'
@@ -537,6 +537,14 @@
                 cycleTerminalTab(prevTerminal ? -1 : 1)
                 return true
             }
+            // Alt+↑ / Alt+↓ move the keyboard to the pane above / below in the split grid. Only a press that actually moves is taken —
+            // with no row in that direction (no split, a side-by-side pair, the grid's edge) the shell keeps its own Alt+Arrow gesture.
+            const paneUp = combos.includes('Alt+ArrowUp')
+            const paneDown = combos.includes('Alt+ArrowDown')
+            if ((paneUp || paneDown) && isTerminalPanelFocused() && moveTerminalPaneVertically(paneUp ? -1 : 1)) {
+                event.preventDefault()
+                return true
+            }
             // Ctrl+W with the keyboard in the terminal panel targets the shell's tab, not the repo
             // tab: xterm stops character keys, so this has to run in the capture-phase twin. Every
             // other case stays with the fixed Ctrl+W block in the bubble handler (see onKeyDown).
@@ -883,6 +891,16 @@
             : null
         if (!path || !next) return
         terminalStore.setActiveTerminal(path, next)
+    }
+
+    /** Alt+↑ / Alt+↓ — activate the split pane above (or below) the active one. False when there is none, so the key reaches the shell. */
+    function moveTerminalPaneVertically(direction: 1 | -1): boolean {
+        const path = activeRepoPath.value
+        const state = path ? terminalStore.repoTerminals(path) : undefined
+        const target = state ? verticalPaneId(state.paneIds, state.activeId, direction) : null
+        if (!path || !target) return false
+        terminalStore.setActiveTerminal(path, target)
+        return true
     }
 
     /** True while the keyboard focus sits inside a terminal panel (hidden panels can't hold focus). */
