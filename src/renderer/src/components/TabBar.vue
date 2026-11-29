@@ -220,10 +220,10 @@
             </div>
             <!-- Outside .tab-scroll so a long tab strip scrolls underneath instead of pushing these off. -->
             <div class="tab-group-actions">
-                <OpenInButton :path="activePath" />
                 <OpenRepoButton
                     @open-local="emit('open-local')"
                     @clone="emit('clone')" />
+                <OpenInButton :path="activePath" />
             </div>
         </div>
         <RepoTabContextMenu
