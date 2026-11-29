@@ -7893,6 +7893,19 @@ body {
     background-repeat: no-repeat;
 }
 
+/* `markBars()` also flags block art — spans of quarter glyphs such as Claude Code's `▐▛███▜▌` logo.
+   Drawn as glyphs, every cell boundary at a fractional cell width shows an antialiased seam, so the
+   glyphs are hidden (`-webkit-text-fill-color` keeps `color`, hence `currentColor`) and the filled
+   quarters are painted as solid layers, merged per half-row so the shape has no internal edges. The
+   layers come from `blockArtBackground()`; this is what Windows Terminal's builtin glyphs do. */
+.terminal-host .xterm-rows .terminal-art {
+    -webkit-text-fill-color: transparent;
+    background-image: var(--art-image);
+    background-size: var(--art-size);
+    background-position: var(--art-position);
+    background-repeat: no-repeat;
+}
+
 /* `markBars()` also flags solid vertical rules (`│` / `┃`) that a TUI stacks one glyph per row into a
    rail. The cell is as tall as the font's line box (typographic line gap included) while those glyphs
    are inked only across ascent..descent, so Consolas leaves a 1px background gap at every row boundary

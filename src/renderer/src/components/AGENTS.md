@@ -414,6 +414,18 @@ Panel/modal component patterns. Loaded automatically when working under
   Do not raise the rows' `line-height` to fix the top seam: the opencode block-art wordmark only tiles
   at xterm's cell-height line-height (a taller line box shifts the `█` strokes off the row boundaries
   and breaks the art).
+- **Block art is painted, not drawn as glyphs** (`.terminal-art`, `blockArtRects()` /
+  `blockArtBackground()` in `utils/terminalBars.ts`): a span made only of quarter glyphs and blanks
+  (`▐▛███▜▌`, Claude Code's logo — at least one of `▄ ▌ ▐ ▖…▟`, so pure `▀`/`█` runs stay with the passes
+  above) hides its glyphs with `-webkit-text-fill-color: transparent` and paints the fill as CSS
+  backgrounds in `currentColor`, like Windows Terminal's builtin glyphs. Drawn as glyphs it striped at
+  every cell boundary (antialiasing at fractional cell widths), and Consolas lacks U+2596–U+259F so the
+  fallback face also put `▘` in the wrong half. Three details are load-bearing: one hard-stop gradient
+  per part with stops in **percent of the span box** (per-rectangle layers sized in `ch` reopened a seam at
+  every span boundary — Chromium snaps each tile to whole pixels and `1ch` is not exactly xterm's cell);
+  columns filled top and bottom are one **full-height** layer (two 50% tiles meeting at an odd row height
+  left a horizontal seam); and xterm may split one art row into several spans (glyphs from a fallback face
+  get their own), so each span is solved on its own.
 - **Vertical rails are tagged too** (`.terminal-rule-light` / `.terminal-rule-heavy`, chosen by
   `verticalRuleRun()` in `utils/terminalBars.ts`): a TUI stacks one `│` / `┃` per row, and xterm's cell
   is as tall as the font's **line box** — typographic line gap included — while those glyphs are inked

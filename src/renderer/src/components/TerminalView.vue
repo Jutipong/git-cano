@@ -5,7 +5,7 @@
 
     import { useUiStore, DEFAULT_TERMINAL_FONT_FAMILY } from '../stores/ui'
     import { isMac } from '../utils/shortcuts'
-    import { fullBlockCells, verticalRuleRun } from '../utils/terminalBars'
+    import { blockArtBackground, blockArtRects, fullBlockCells, verticalRuleRun } from '../utils/terminalBars'
     import { terminalCopyDecision } from '../utils/terminalCopy'
     import { primaryFontFamily, resolveTerminalFontFamily, terminalFontPx } from '../utils/terminalFont'
     import { shouldActivateTerminalLink } from '../utils/terminalLinks'
@@ -258,7 +258,29 @@
             span.classList.toggle('terminal-rule-light', rule?.kind === 'light')
             span.classList.toggle('terminal-rule-heavy', rule?.kind === 'heavy')
             applyRuleBox(span, rule)
+            applyBlockArt(span, cursor ? null : blockArtRects(text))
         }
+    }
+
+    /**
+     * Block art (Claude Code's `▐▛███▜▌` logo) mixes quarter glyphs, so neither the `▀` bar nor the meter pass claims it, and drawn as
+     * glyphs every cell boundary shows the same antialiased seam. `.terminal-art` hides the glyphs and paints the filled quarters as solid
+     * backgrounds instead — the way Windows Terminal's builtin glyphs draw them — so the shape is seamless in any font, even one that lacks
+     * the quarter glyphs (Consolas). A span that stops being art drops the properties again.
+     */
+    const ART_PROPS = ['--art-image', '--art-size', '--art-position'] as const
+    function applyBlockArt(span: HTMLElement, rects: ReturnType<typeof blockArtRects>) {
+        span.classList.toggle('terminal-art', rects !== null)
+        if (!rects) {
+            if (!span.style.getPropertyValue('--art-image')) return
+            for (const prop of ART_PROPS) span.style.removeProperty(prop)
+            return
+        }
+        // Block elements are single BMP code units, so the span's length is its cell count.
+        const background = blockArtBackground(rects, (span.textContent ?? '').length)
+        span.style.setProperty('--art-image', background.image)
+        span.style.setProperty('--art-size', background.size)
+        span.style.setProperty('--art-position', background.position)
     }
 
     /**

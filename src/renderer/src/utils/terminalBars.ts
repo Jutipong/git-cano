@@ -66,3 +66,115 @@ export function verticalRuleRun(text: string): VerticalRuleRun | null {
     if (HEAVY_DOWN_CAP.test(text)) return { kind: 'heavy', part: 'bottom', cells: 1 }
     return null
 }
+
+/** Quarters of a cell a block-element glyph fills, as bits — the vocabulary every glyph below is built from. */
+const UPPER_LEFT = 1
+const UPPER_RIGHT = 2
+const LOWER_LEFT = 4
+const LOWER_RIGHT = 8
+
+/**
+ * Block elements that are exactly a set of cell quarters (U+2580 `▀`, U+2584 `▄`, U+2588 `█`, U+258C `▌`, U+2590 `▐`, U+2596–U+259F
+ * `▖▗▘▙▚▛▜▝▞▟`), plus the blank. The eighth blocks (`▁▂▃`, `▏▎▍`) and the shades (`░▒▓`) are not quarters and are left out on purpose.
+ */
+const QUADRANT_BITS: ReadonlyMap<string, number> = new Map([
+    [' ', 0],
+    ['▀', UPPER_LEFT | UPPER_RIGHT],
+    ['▄', LOWER_LEFT | LOWER_RIGHT],
+    ['█', UPPER_LEFT | UPPER_RIGHT | LOWER_LEFT | LOWER_RIGHT],
+    ['▌', UPPER_LEFT | LOWER_LEFT],
+    ['▐', UPPER_RIGHT | LOWER_RIGHT],
+    ['▖', LOWER_LEFT],
+    ['▗', LOWER_RIGHT],
+    ['▘', UPPER_LEFT],
+    ['▙', UPPER_LEFT | LOWER_LEFT | LOWER_RIGHT],
+    ['▚', UPPER_LEFT | LOWER_RIGHT],
+    ['▛', UPPER_LEFT | UPPER_RIGHT | LOWER_LEFT],
+    ['▜', UPPER_LEFT | UPPER_RIGHT | LOWER_RIGHT],
+    ['▝', UPPER_RIGHT],
+    ['▞', UPPER_RIGHT | LOWER_LEFT],
+    ['▟', UPPER_RIGHT | LOWER_LEFT | LOWER_RIGHT],
+])
+
+/**
+ * Spans made only of blanks, `▀` and `█` already have their own treatment (`fullBlockCells` meters, the `▀` bar in `markBars`), so block
+ * art must contain at least one other quarter glyph — the two passes never claim the same span.
+ */
+const BLOCK_ART_MARKER = /[▄▌▐▖-▟]/
+
+/** Which rows of the cell a block-art rectangle covers: both halves, or only the top or bottom one. */
+export type BlockArtPart = 'full' | 'top' | 'bottom'
+
+/** One filled rectangle of block art, in half-cell columns: `x` from the span's left edge, `width` long. */
+export interface BlockArtRect {
+    x: number
+    width: number
+    part: BlockArtPart
+}
+
+/**
+ * The filled rectangles of a span that is pure block art (Claude Code's `▐▛███▜▌` logo), else null. Adjacent half-columns with the same
+ * fill merge into one rectangle, and a column filled top and bottom is one full-height rectangle, so the painted shape has no internal
+ * edges — which is the point: drawn as glyphs, every cell boundary at a fractional cell width shows an antialiased seam, and two half-height
+ * layers meeting at an odd row height leave one too. Every character is one cell (block elements are never wide).
+ */
+export function blockArtRects(text: string): BlockArtRect[] | null {
+    if (!BLOCK_ART_MARKER.test(text)) return null
+    const parts: (BlockArtPart | null)[] = []
+    for (const char of text) {
+        const bits = QUADRANT_BITS.get(char)
+        if (bits === undefined) return null
+        parts.push(columnPart(bits & UPPER_LEFT, bits & LOWER_LEFT), columnPart(bits & UPPER_RIGHT, bits & LOWER_RIGHT))
+    }
+    const rects: BlockArtRect[] = []
+    let runStart = 0
+    for (let column = 1; column <= parts.length; column++) {
+        if (column < parts.length && parts[column] === parts[runStart]) continue
+        const part = parts[runStart]
+        if (part) rects.push({ x: runStart, width: column - runStart, part })
+        runStart = column
+    }
+    return rects
+}
+
+function columnPart(top: number, bottom: number): BlockArtPart | null {
+    if (top && bottom) return 'full'
+    if (top) return 'top'
+    if (bottom) return 'bottom'
+    return null
+}
+
+/** Tile size and anchor of each part's layer inside the span box. */
+const PART_LAYER: Record<BlockArtPart, { size: string; position: string }> = {
+    full: { size: '100% 100%', position: '0 0' },
+    top: { size: '100% 50%', position: '0 0' },
+    bottom: { size: '100% 50%', position: '0 100%' },
+}
+
+/**
+ * CSS background layers that paint `rects` in the span's own colour: one hard-stop gradient per part that has any fill, spanning the
+ * whole span box, with stops in percent of its width. Percent of the span box — never `ch` sizes or one layer per rectangle — because
+ * Chromium snaps each layer's tile to whole pixels and `1ch` is not exactly xterm's cell, which reopened a seam at every span boundary.
+ * Hard stops are sampled per pixel, so two layers meeting at the same stop leave no gap.
+ */
+export function blockArtBackground(rects: BlockArtRect[], cells: number): { image: string; size: string; position: string } {
+    const layers: { image: string; size: string; position: string }[] = []
+    for (const part of ['full', 'top', 'bottom'] as const) {
+        const stops = rects.filter(rect => rect.part === part).map(rect => fillStop(rect, cells))
+        if (stops.length === 0) continue
+        layers.push({ image: `linear-gradient(90deg, ${stops.join(', ')})`, ...PART_LAYER[part] })
+    }
+    return {
+        image: layers.map(layer => layer.image).join(', '),
+        size: layers.map(layer => layer.size).join(', '),
+        position: layers.map(layer => layer.position).join(', '),
+    }
+}
+
+/** Gradient stops for one rectangle: transparent up to its left edge, solid across it, transparent after (hard stops, no blend). */
+function fillStop(rect: BlockArtRect, cells: number): string {
+    const percent = (halfColumns: number) => `${Number(((halfColumns / (cells * 2)) * 100).toFixed(4))}%`
+    const start = percent(rect.x)
+    const end = percent(rect.x + rect.width)
+    return `transparent ${start}, currentColor ${start} ${end}, transparent ${end}`
+}
