@@ -246,12 +246,6 @@
                     :branch="currentBranch"
                     :color="branchColor"
                     compact />
-                <span
-                    v-if="repo?.tracking"
-                    class="tab-sync-upstream"
-                    :title="`Upstream: ${repo.tracking}`"
-                    >→ {{ repo.tracking }}</span
-                >
             </div>
             <!-- Icon-only round chips: the name lives in the title + aria-label, the count rides the corner badge. -->
             <div class="tab-sync-buttons">

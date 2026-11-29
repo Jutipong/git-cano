@@ -1423,15 +1423,6 @@ body {
     overflow: hidden;
 }
 
-.tab-sync-upstream {
-    min-width: 0;
-    overflow: hidden;
-    color: var(--text-muted);
-    font-size: var(--font-sm);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
 .tab-sync-buttons {
     display: flex;
     flex: 0 0 auto;

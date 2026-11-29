@@ -25,7 +25,7 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   so the last tab scrolls clear of the fade). The open-repo menu lists Open from local / Clone from URL
   (catppuccin `folder` / `folder-git`, shortcut hints on the right). The `OpenRepoModal.vue` choice
   dialog is now only opened from the empty-state button.
-  The right pill shows the current branch (`BranchChip compact`) → upstream, then four icon-only round
+  The right pill shows the current branch (`BranchChip compact`), then four icon-only round
   32px `.sync-chip`s (Push green, Pull blue, Fetch orange, Stashes purple; the name lives in `title` +
   `aria-label`, ahead/behind ride a corner `.sync-badge`). Push/Pull/Fetch swap
   their icon for a compact `ThinkSpinner` (fixed 15px slot and 15px glyph, inherits
