@@ -290,7 +290,11 @@ Panel/modal component patterns. Loaded automatically when working under
   as too soft). Neither row hover nor selection zooms the avatar.
 - **Node hover tooltip** (`.avatar-tip`, 500ms delay, styles in `modern-ui.css`):
   shows ref chips on top (reusing `sortedRefs()` / `refKind()` / `chipColor()` so chips
-  look identical to the row ones), then author with an avatar dot, email, and date.
+  look identical to the row ones), then design A: a 34px avatar dot beside name over
+  email, and below a hairline the date as `formatCommitDate` with the full
+  `commitDatePattern` date right-aligned. Glass in dark like the other floating overlays.
+  The blame lens shares `.avatar-tip-author/-dot/-date` — keep design-A rules scoped to
+  the graph tooltip's own classes.
   Refs come from `CommitNode.refs` (git log `%d` with `--decorate=full`) — they only
   exist on branch/tag tips; no on-demand `--contains` lookup. Remotes are encoded
   as `remote:<name>` by `normalizeRef()` in `git.ts` so classification needs no

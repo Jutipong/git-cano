@@ -3,6 +3,7 @@
     import ILucideArrowUp from '~icons/lucide/arrow-up'
     import ILucideChevronDown from '~icons/lucide/chevron-down'
     import ILucideChevronRight from '~icons/lucide/chevron-right'
+    import ILucideClock from '~icons/lucide/clock'
     import ILucideCombine from '~icons/lucide/combine'
     import ILucideCopy from '~icons/lucide/copy'
     import ILucideCrosshair from '~icons/lucide/crosshair'
@@ -1355,20 +1356,28 @@
                     {{ refLabel(ref) }}
                 </span>
             </span>
-            <span class="avatar-tip-author">
+            <span class="avatar-tip-profile">
                 <span
                     class="avatar-tip-dot"
                     :style="{ background: avatarColor(tip.commit.author) }"
                     >{{ avatarInitial(tip.commit) }}</span
                 >
-                <strong>{{ tip.commit.author }}</strong>
+                <span class="avatar-tip-ident">
+                    <strong class="avatar-tip-name">{{ tip.commit.author }}</strong>
+                    <span
+                        v-if="tip.commit.authorEmail"
+                        class="avatar-tip-email"
+                        >{{ tip.commit.authorEmail }}</span
+                    >
+                </span>
             </span>
-            <span
-                v-if="tip.commit.authorEmail"
-                class="avatar-tip-email"
-                >{{ tip.commit.authorEmail }}</span
-            >
-            <span class="avatar-tip-date">{{ formatDatePattern(tip.commit.date, commitDatePattern) }}</span>
+            <span class="avatar-tip-when">
+                <i-lucide-clock
+                    width="12"
+                    height="12" />
+                {{ formatCommitDate(tip.commit.date) }}
+                <span class="avatar-tip-full">{{ formatDatePattern(tip.commit.date, commitDatePattern) }}</span>
+            </span>
         </div>
         <CommitContextMenu
             :menu="menu"
