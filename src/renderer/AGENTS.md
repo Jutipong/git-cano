@@ -26,8 +26,10 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   so the last tab scrolls clear of the fade). The open-repo menu lists Open from local / Clone from URL
   (catppuccin `folder` / `folder-git`, shortcut hints on the right). The `OpenRepoModal.vue` choice
   dialog is now only opened from the empty-state button.
-  The right pill has no branch chip: it is one segmented control spanning the column, four 28px
-  `.sync-chip` segments split by `.sync-sep` hairlines (Push green, Pull blue, Fetch orange, Stash purple —
+  The right pill has no branch chip: it is one segmented control spanning the column and 40px tall
+  (centred in the 48px bar, taller than the 34px left pill), four full-height
+  `.sync-chip` segments (4px pill inset, 2px gaps) split by `.sync-sep` hairlines — a hairline fades out
+  beside a hovered or `.has-count` segment (Push green, Pull blue, Fetch orange, Stash purple —
   icon + `.sync-label` + an inline `.sync-count` for ahead/behind). Push/Pull take `flex-grow: 3`, Fetch/Stash
   2, so the two actions people reach for most are wider. At rest only the icon and count carry the action colour;
   the label stays `--text-secondary`, turns `--text` on hover, and takes the action colour too while the segment

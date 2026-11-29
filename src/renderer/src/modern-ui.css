@@ -1408,12 +1408,16 @@ body {
 /* Sync pill: one segmented control spanning the column — Push / Pull wider than Fetch / Stash */
 .tab-sync-actions {
     grid-column: 5;
+    /* taller than the base bar's 34px pills, still centred in the 48px header */
+    height: 40px;
     display: flex;
     align-items: center;
     min-height: 34px;
     width: 100%;
     min-width: 0;
-    padding: 2px;
+    /* 4px inset + 2px gap give a hovered segment breathing room from the rim and the hairlines */
+    gap: 2px;
+    padding: var(--space-1);
     background: var(--surface-2);
     border: 1px solid var(--line-soft);
     border-radius: var(--radius-pill);
@@ -1428,7 +1432,7 @@ body {
     justify-content: center;
     gap: var(--space-2);
     min-width: 0;
-    height: var(--control-h-md);
+    height: 100%;
     padding: 0 var(--space-3);
     color: var(--sync-tone);
     background: transparent;
@@ -1492,6 +1496,13 @@ body {
     flex: 0 0 1px;
     height: 16px;
     background: var(--line-soft);
+    transition: opacity var(--duration-fast) ease;
+}
+
+/* a tinted segment already marks its own edges, so the hairlines beside it would only cut into it */
+.sync-chip:is(:hover:not(:disabled), .has-count) + .sync-sep,
+.sync-sep:has(+ .sync-chip:is(:hover:not(:disabled), .has-count)) {
+    opacity: 0;
 }
 
 .sync-chip:disabled {
