@@ -1,5 +1,5 @@
 <script setup lang="ts">
-    import IAndrsrxnTerminalSquare from '~icons/andrsrxn/terminal-square'
+    import ILucideTerminal from '~icons/lucide/terminal'
 
     /** Terminal icon with a live-shell total badge on its corner (panel graph toolbar and repo tabs). */
     defineProps<{ count: number; title?: string }>()
@@ -9,7 +9,7 @@
     <span
         class="terminal-count-icon"
         :title="title">
-        <i-andrsrxn-terminal-square
+        <i-lucide-terminal
             width="14"
             height="14" />
         <span

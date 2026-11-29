@@ -1,6 +1,6 @@
 <script setup lang="ts">
     import { computed, reactive, watch, inject, nextTick, onMounted, ref, useTemplateRef } from 'vue'
-    import IAndrsrxnTerminalSquare from '~icons/andrsrxn/terminal-square'
+    import ILucideTerminal from '~icons/lucide/terminal'
     import ILucideGlobe2 from '~icons/lucide/globe2'
     import ILucideKeyboard from '~icons/lucide/keyboard'
     import ILucidePalette from '~icons/lucide/palette'
@@ -152,7 +152,7 @@
                             v-else-if="tabItem.key === 'auth'"
                             width="15"
                             height="15" />
-                        <i-andrsrxn-terminal-square
+                        <i-lucide-terminal
                             v-else-if="tabItem.key === 'terminal'"
                             width="15"
                             height="15" />

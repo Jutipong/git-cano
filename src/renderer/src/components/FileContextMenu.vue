@@ -9,7 +9,7 @@
     import EyeOff from '~icons/lucide/eye-off'
     import File from '~icons/lucide/file'
     import Files from '~icons/lucide/files'
-    import Folder from '~icons/lucide/folder'
+    import Folder from '~icons/codicon/folder'
     import Globe from '~icons/lucide/globe'
     import History from '~icons/lucide/history'
     import ScanSearch from '~icons/lucide/scan-search'

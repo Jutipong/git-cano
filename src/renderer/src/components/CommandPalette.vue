@@ -1,8 +1,8 @@
 <script setup lang="ts">
     import { errorMessage } from '@shared/errors'
     import { computed, inject, onMounted, ref, useTemplateRef, watch, type Component } from 'vue'
-    import TerminalSquare from '~icons/andrsrxn/terminal-square'
-    import Folder from '~icons/catppuccin/folder'
+    import TerminalIcon from '~icons/lucide/terminal'
+    import Folder from '~icons/codicon/folder'
     import Rider from '~icons/devicon/rider'
     import VisualStudio from '~icons/devicon/visualstudio'
     import VisualStudioCode from '~icons/devicon/vscode'
@@ -14,7 +14,6 @@
     import ChevronRight from '~icons/lucide/chevron-right'
     import ExternalLink from '~icons/lucide/external-link'
     import FolderGit2 from '~icons/lucide/folder-git2'
-    import FolderOpen from '~icons/lucide/folder-open'
     import GitBranch from '~icons/lucide/git-branch'
     import Globe2 from '~icons/lucide/globe2'
     import History from '~icons/lucide/history'
@@ -351,7 +350,7 @@
                 description: 'Pick a folder on disk',
                 group: 'Actions',
                 shortcut: ui.getShortcut('openRepo'),
-                icon: FolderOpen,
+                icon: Folder,
                 run: () => {
                     close()
                     emit('open-repo')
@@ -393,7 +392,7 @@
                           description: 'Open, or show/hide this repo’s shells',
                           group: 'Actions',
                           shortcut: ui.getShortcut('terminal'),
-                          icon: TerminalSquare,
+                          icon: TerminalIcon,
                           run: () => {
                               close()
                               emit('toggle-terminal')
@@ -535,7 +534,7 @@
         general: SlidersHorizontal,
         auth: Globe2,
         ai: Sparkles,
-        terminal: TerminalSquare,
+        terminal: TerminalIcon,
         shortcuts: Keyboard,
     }
 
@@ -571,7 +570,7 @@
             {
                 id: 'openin-terminal',
                 label: 'Open in: Terminal',
-                icon: TerminalSquare,
+                icon: TerminalIcon,
                 run: () => openExternal(path => window.api.openTerminal(path)),
             },
             {

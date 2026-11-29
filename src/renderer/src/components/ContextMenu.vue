@@ -1,7 +1,8 @@
 <script setup lang="ts">
     import { onBeforeUnmount, onMounted, ref, type FunctionalComponent } from 'vue'
-    import TerminalSquare from '~icons/andrsrxn/terminal-square'
-    import Folder from '~icons/catppuccin/folder'
+    import TerminalIcon from '~icons/lucide/terminal'
+    import Folder from '~icons/codicon/folder'
+    import FolderGit from '~icons/catppuccin/folder-git'
     import Rider from '~icons/devicon/rider'
     import VisualStudio from '~icons/devicon/visualstudio'
     import VisualStudioCode from '~icons/devicon/vscode'
@@ -48,7 +49,8 @@
         pencil: Pencil,
         copy: Copy,
         folder: Folder,
-        terminal: TerminalSquare,
+        'folder-git': FolderGit,
+        terminal: TerminalIcon,
         vscode: VisualStudioCode,
         kiro: Kiro,
         rider: Rider,

@@ -9,7 +9,7 @@
     import ILucideChevronRight from '~icons/lucide/chevron-right'
     import ILucideCopy from '~icons/lucide/copy'
     import ILucideFileDiff from '~icons/lucide/file-diff'
-    import ILucideFolder from '~icons/lucide/folder'
+    import ICodiconFolder from '~icons/codicon/folder'
     import ILucideFolderTree from '~icons/lucide/folder-tree'
     import ILucideList from '~icons/lucide/list'
     import ILucideListTree from '~icons/lucide/list-tree'
@@ -851,7 +851,7 @@
                             class="dir-chevron"
                             width="13"
                             height="13" />
-                        <i-lucide-folder
+                        <i-codicon-folder
                             class="dir-icon"
                             width="14"
                             height="14" />
@@ -1041,7 +1041,7 @@
                                 class="dir-chevron"
                                 width="13"
                                 height="13" />
-                            <i-lucide-folder
+                            <i-codicon-folder
                                 class="dir-icon"
                                 width="14"
                                 height="14" />
@@ -1150,7 +1150,7 @@
                             class="dir-chevron"
                             width="13"
                             height="13" />
-                        <i-lucide-folder
+                        <i-codicon-folder
                             class="dir-icon"
                             width="14"
                             height="14" />
@@ -1280,7 +1280,7 @@
                             class="dir-chevron"
                             width="13"
                             height="13" />
-                        <i-lucide-folder
+                        <i-codicon-folder
                             class="dir-icon"
                             width="14"
                             height="14" />

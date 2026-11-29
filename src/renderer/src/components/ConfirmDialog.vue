@@ -10,7 +10,7 @@
     import ILucideCloudUpload from '~icons/lucide/cloud-upload'
     import ILucideFile from '~icons/lucide/file'
     import ILucideFileDiff from '~icons/lucide/file-diff'
-    import ILucideFolder from '~icons/lucide/folder'
+    import ICodiconFolder from '~icons/codicon/folder'
     import ILucideFolderPlus from '~icons/lucide/folder-plus'
     import ILucideGitBranch from '~icons/lucide/git-branch'
     import ILucideGitCommitHorizontal from '~icons/lucide/git-commit-horizontal'
@@ -22,7 +22,7 @@
     import ILucideOctagonX from '~icons/lucide/octagon-x'
     import ILucidePenLine from '~icons/lucide/pen-line'
     import ILucideRotateCcw from '~icons/lucide/rotate-ccw'
-    import ILucideSquareTerminal from '~icons/lucide/square-terminal'
+    import ILucideTerminal from '~icons/lucide/terminal'
     import ILucideTag from '~icons/lucide/tag'
     import ILucideTrash2 from '~icons/lucide/trash2'
     import ILucideUndo2 from '~icons/lucide/undo-2'
@@ -47,7 +47,7 @@
         stash: ILucideArchive,
         workspace: ILucideLayers,
         key: ILucideKeyRound,
-        terminal: ILucideSquareTerminal,
+        terminal: ILucideTerminal,
         kill: ILucideOctagonX,
         close: ILucideX,
         init: ILucideFolderPlus,
@@ -57,7 +57,7 @@
         tag: ILucideTag,
         commit: ILucideGitCommitHorizontal,
         file: ILucideFile,
-        folder: ILucideFolder,
+        folder: ICodiconFolder,
     }
 
     type ConfirmNote = NonNullable<ConfirmOptions['note']>
