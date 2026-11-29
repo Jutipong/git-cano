@@ -17,13 +17,14 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   set. Tabs have no fill at rest and the active one is not bold (a width change on every switch made
   the strip jump); inactive ones hover as a faint pill. light-retro and both Win9x themes
   hide the slider and keep the capsule with their bevelled active tab. The `Open in` trigger (`OpenInButton.vue`, icon-only lucide
-  `square-arrow-out-up-right`, teal tint) and the open-repo trigger (`OpenRepoMenu.vue`, green
-  lucide `plus`; its labelled empty-state variant keeps `folder-plus`) are round 28px chips in `.tab-group-actions`
+  `square-arrow-out-up-right`, teal tint) and the open-repo trigger (`OpenRepoButton.vue`, green
+  lucide `plus`, opens a `ContextMenu` like `OpenInButton`; the labelled empty-state variant in
+  `OpenRepoMenu.vue` keeps `folder-plus`) are round 28px chips in `.tab-group-actions`
   at the right end of the tab strip, **outside** `.tab-scroll`, so many open repos scroll under a
   20px right-edge fade instead of pushing or covering them (the track carries matching end padding
-  so the last tab scrolls clear of the fade). The open-repo trigger opens the `OpenRepoModal.vue`
-  choice dialog (Open from local / Clone from URL, catppuccin `folder-open` / `folder-git`,
-  shortcut kbds, Cancel/✕/Esc) instead of a popup menu.
+  so the last tab scrolls clear of the fade). The open-repo menu lists Open from local / Clone from URL
+  (catppuccin `folder` / `folder-git`, shortcut hints on the right). The `OpenRepoModal.vue` choice
+  dialog is now only opened from the empty-state button.
   The right pill shows the current branch (`BranchChip compact`) → upstream, then four icon-only round
   32px `.sync-chip`s (Push green, Pull blue, Fetch orange, Stashes purple; the name lives in `title` +
   `aria-label`, ahead/behind ride a corner `.sync-badge`). Push/Pull/Fetch swap

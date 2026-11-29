@@ -14,7 +14,7 @@
     import BranchChip from './BranchChip.vue'
     import CloseXIcon from './CloseXIcon.vue'
     import OpenInButton from './OpenInButton.vue'
-    import OpenRepoMenu from './OpenRepoMenu.vue'
+    import OpenRepoButton from './OpenRepoButton.vue'
     import RepoTabContextMenu, { type RepoTabMenuState } from './RepoTabContextMenu.vue'
     import TerminalCountIcon from './TerminalCountIcon.vue'
     import ThinkSpinner from './ThinkSpinner.vue'
@@ -38,7 +38,8 @@
         (e: 'close', index: number): void
         (e: 'reorder', from: number, to: number): void
         (e: 'create-stash'): void
-        (e: 'open-repo'): void
+        (e: 'open-local'): void
+        (e: 'clone'): void
         (e: 'kill-terminals', path: string): void
     }>()
 
@@ -228,7 +229,9 @@
             <!-- Outside .tab-scroll so a long tab strip scrolls underneath instead of pushing these off. -->
             <div class="tab-group-actions">
                 <OpenInButton :path="activePath" />
-                <OpenRepoMenu @open="emit('open-repo')" />
+                <OpenRepoButton
+                    @open-local="emit('open-local')"
+                    @clone="emit('clone')" />
             </div>
         </div>
         <RepoTabContextMenu

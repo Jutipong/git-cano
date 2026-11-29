@@ -156,20 +156,19 @@ test('reflog rows are keyboard reachable', async () => {
     await expect(page.locator('.reflog-row')).toHaveCount(0)
 })
 
-test('open repository dialog is keyboard navigable', async () => {
+test('open repository menu is keyboard navigable', async () => {
     const trigger = page.locator('.tab-new').first()
     await trigger.focus()
     await page.keyboard.press('Enter')
-    const dialog = page.locator('.open-repo-dialog')
-    await expect(dialog).toHaveAttribute('role', 'dialog')
-    await expect(dialog.locator('#open-repo-title')).toHaveText('Open repository')
-    expect(await page.evaluate(() => !!document.activeElement?.closest('.open-repo-dialog'))).toBe(true)
-    expect(await activeClass()).toContain('open-repo-item')
+    const menu = page.locator('.context-menu')
+    await expect(menu).toBeVisible()
+    expect(await activeClass()).toContain('context-menu-item')
+    expect(await page.evaluate(() => document.activeElement?.textContent?.includes('Open from local') ?? false)).toBe(true)
 
-    await page.keyboard.press('Tab')
+    await page.keyboard.press('ArrowDown')
     expect(await page.evaluate(() => document.activeElement?.textContent?.includes('Clone from URL') ?? false)).toBe(true)
     await page.keyboard.press('Escape')
-    await expect(dialog).toHaveCount(0)
+    await expect(menu).toHaveCount(0)
     await expect(trigger).toBeFocused()
 })
 

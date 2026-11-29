@@ -1339,7 +1339,8 @@
                 @close="repoStore.closeTab($event)"
                 @reorder="(from, to) => repoStore.reorderTabs(from, to)"
                 @create-stash="stashCreateOpen = true"
-                @open-repo="openRepoOpen = true"
+                @open-local="openNewRepo"
+                @clone="cloneOpen = true"
                 @kill-terminals="confirmCloseTerminal" />
             <div
                 v-show="!!repo"
