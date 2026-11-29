@@ -7633,7 +7633,7 @@ body {
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2);
-    padding: var(--space-1) var(--space-2) 0;
+    padding: var(--space-2) var(--space-2) 0;
 }
 
 /* 20px tall like the "Remove from split" button beside it: legible (11px semibold + an edge) without growing the bar. */
@@ -7703,12 +7703,14 @@ body {
     height: 20px;
     min-height: 20px;
     padding: 0 var(--space-2);
-    color: var(--text-muted);
-    background: transparent;
-    border: 1px solid var(--line-soft);
+    color: color-mix(in srgb, var(--red) 80%, var(--text-secondary));
+    background: color-mix(in srgb, var(--red) 10%, transparent);
+    border: 1px solid color-mix(in srgb, var(--red) 32%, transparent);
     border-radius: var(--radius-pill);
     font-family: var(--font-ui);
-    font-size: var(--font-xs);
+    font-size: var(--font-sm);
+    font-weight: 600;
+    line-height: 18px;
     pointer-events: none;
     opacity: 0;
     transition:
@@ -7722,8 +7724,9 @@ body {
 }
 
 .terminal-pane-unsplit:hover {
-    color: var(--text);
-    background: var(--surface-hover);
+    color: var(--red);
+    background: color-mix(in srgb, var(--red) 16%, transparent);
+    border-color: color-mix(in srgb, var(--red) 55%, transparent);
 }
 
 .terminal-pane-splitter {
