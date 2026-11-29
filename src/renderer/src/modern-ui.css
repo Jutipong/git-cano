@@ -32,8 +32,7 @@
     backdrop-filter: blur(24px) saturate(180%);
 }
 :root[data-theme='dark'] .toast {
-    background: var(--glass-bg);
-    border-color: var(--glass-border);
+    background: color-mix(in srgb, var(--toast-accent, var(--teal)) 5%, var(--glass-bg));
     box-shadow:
         inset 0 1px 0 var(--glass-highlight),
         0 12px 40px var(--shadow);
@@ -6880,20 +6879,20 @@ body {
     position: static;
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     width: max-content;
     max-width: min(400px, calc(100vw - 32px));
-    min-height: 40px;
-    padding: 6px;
+    min-height: 36px;
+    padding: 4px 4px 4px 14px;
     overflow: hidden;
-    color: var(--text);
-    /* Neutral surface: the kind colour lives only in the icon chip, its ring and the action. */
-    background: var(--surface-2);
-    border: 1px solid var(--line-soft);
+    /* Outline pill: near-neutral surface, the kind colour carries the border and tints the text. */
+    color: color-mix(in srgb, var(--toast-accent, var(--teal)) 40%, var(--text));
+    background: color-mix(in srgb, var(--toast-accent, var(--teal)) 5%, var(--surface-2));
+    border: 1.5px solid color-mix(in srgb, var(--toast-accent, var(--teal)) 55%, transparent);
 
-    border-radius: 22px;
+    border-radius: 20px;
     box-shadow: 0 12px 40px var(--shadow);
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 550;
     transform: none;
     white-space: normal;
@@ -6920,28 +6919,6 @@ body {
 
 .toast-move {
     transition: transform 180ms ease;
-}
-
-.toast-icon {
-    position: relative;
-    display: inline-grid;
-    flex: 0 0 28px;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-}
-
-.toast-icon-chip {
-    display: inline-grid;
-    place-items: center;
-    width: 20px;
-    height: 20px;
-    color: var(--toast-accent);
-    background: color-mix(in srgb, var(--toast-accent) 16%, transparent);
-    border-radius: 50%;
-    font-size: 11px;
-    font-weight: 800;
-    line-height: 1;
 }
 
 .toast-message {
@@ -6979,40 +6956,32 @@ body {
 .toast-close {
     position: relative;
     display: inline-grid;
-    flex: 0 0 22px;
-    margin-left: 2px;
+    flex: 0 0 24px;
     place-items: center;
-    width: 22px;
-    height: 22px;
+    width: 24px;
+    height: 24px;
     padding: 0;
     color: var(--text-muted);
     background: transparent;
     border: none;
     border-radius: 50%;
     cursor: pointer;
-    /* Hidden until the toast is hovered; its slot stays reserved so the toast never changes width. */
-    opacity: 0;
     transition:
-        opacity 0.15s ease,
         color 0.15s ease,
         background 0.15s ease;
 }
 
-.toast:hover .toast-close,
-.toast-close:focus-visible {
-    opacity: 1;
-}
-
 .toast-close:hover {
     color: var(--text);
-    background: var(--surface-hover);
+    background: color-mix(in srgb, var(--toast-accent, var(--teal)) 16%, transparent);
 }
 
 .toast-ring {
     position: absolute;
     inset: 0;
-    width: 28px;
-    height: 28px;
+    width: 24px;
+    height: 24px;
+    pointer-events: none;
 }
 
 .toast-ring circle {

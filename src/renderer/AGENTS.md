@@ -427,16 +427,15 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   AI commit-message generation failures in `FilePanel.vue` use `notify(msg, 'error')`.
 - Toasts carry kinds (`success | error | warning | info | fetch | pull | push | stash`); the
   `push`/`pull`/`fetch`/`stash` kinds are action-accent colors for the sidebar sync card.
-- **Look (design B "Quiet pill", picked from a mockup)**: the toast surface is neutral
-  (`--surface-2` + `--line-soft`, dark uses `--glass-bg` + `--glass-border`); the kind colour
-  (`--toast-accent`) appears only in the round icon chip, its countdown ring and the tinted
-  `.toast-action`. Do not tint the whole toast again.
+- **Look (design C "Outline pill", picked from a mockup)**: no leading kind icon. The surface
+  is near-neutral (5% `--toast-accent` over `--surface-2`, dark over `--glass-bg`), with a
+  1.5px border of 55% `--toast-accent` and text tinted 40% accent / 60% `--text`; the tinted
+  `.toast-action` keeps its pill. Do not bring back the icon chip or fill the whole toast with
+  the kind colour (solid fill is unreadable on light's very dark accents).
 - **Countdown + pause** (`App.vue`, styles in `modern-ui.css`): the countdown ring
-  (`.toast-ring-progress`, dash offset from `t.progress`) wraps the kind icon inside
-  `.toast-icon` (28px ring around the 20px `.toast-icon-chip`); there is no seconds digit.
-  Hovering the toast pauses the countdown (`pauseToast`/`resumeToast` shift the deadline) and
-  dims the ring. The `.toast-close` X is `opacity: 0` until the toast is hovered (or the button
-  has `:focus-visible`); its slot stays reserved so the toast never changes width on hover.
+  (`.toast-ring-progress`, dash offset from `t.progress`) wraps the 24px `.toast-close` X;
+  there is no seconds digit. The X is always visible. Hovering the toast pauses the countdown
+  (`pauseToast`/`resumeToast` shift the deadline) and dims the ring.
   Keep the ring upright by rotating only `.toast-ring-progress` (`transform-box: fill-box`),
   never the whole SVG.
 - **Undo toasts**: the Undo button (`.toast-action` in `App.vue`) appears when `notifyUndoable`

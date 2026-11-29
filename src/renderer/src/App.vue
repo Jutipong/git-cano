@@ -2,10 +2,6 @@
     import { errorMessage } from '@shared/errors'
     import { storeToRefs } from 'pinia'
     import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, onUnmounted, provide, ref, watch } from 'vue'
-    import ILucideArchive from '~icons/lucide/archive'
-    import ILucideArrowDown from '~icons/lucide/arrow-down'
-    import ILucideArrowDownToLine from '~icons/lucide/arrow-down-to-line'
-    import ILucideArrowUp from '~icons/lucide/arrow-up'
     import ILucideChevronLeft from '~icons/lucide/chevron-left'
     import ILucideUndo2 from '~icons/lucide/undo-2'
     import ILucideX from '~icons/lucide/x'
@@ -1659,50 +1655,6 @@
                     role="status"
                     @mouseenter="uiTransient.pauseToast(t.id)"
                     @mouseleave="uiTransient.resumeToast(t.id)">
-                    <!-- The countdown ring wraps the kind icon, so one round chip carries both kind and time left -->
-                    <span
-                        class="toast-icon"
-                        aria-hidden="true">
-                        <svg
-                            class="toast-ring"
-                            width="28"
-                            height="28"
-                            viewBox="0 0 28 28">
-                            <circle
-                                class="toast-ring-track"
-                                cx="14"
-                                cy="14"
-                                r="12.5" />
-                            <circle
-                                class="toast-ring-progress"
-                                cx="14"
-                                cy="14"
-                                r="12.5"
-                                :stroke-dasharray="2 * Math.PI * 12.5"
-                                :stroke-dashoffset="2 * Math.PI * 12.5 * (1 - t.progress)" />
-                        </svg>
-                        <span class="toast-icon-chip">
-                            <i-lucide-arrow-down-to-line
-                                v-if="t.type === 'fetch'"
-                                width="12"
-                                height="12" />
-                            <i-lucide-arrow-down
-                                v-else-if="t.type === 'pull'"
-                                width="12"
-                                height="12" />
-                            <i-lucide-arrow-up
-                                v-else-if="t.type === 'push'"
-                                width="12"
-                                height="12" />
-                            <i-lucide-archive
-                                v-else-if="t.type === 'stash'"
-                                width="12"
-                                height="12" />
-                            <template v-else>
-                                {{ t.type === 'error' ? '×' : t.type === 'warning' ? '!' : t.type === 'info' ? 'i' : '✓' }}
-                            </template>
-                        </span>
-                    </span>
                     <span class="toast-message">{{ t.message }}</span>
                     <button
                         v-if="t.action"
@@ -1717,6 +1669,26 @@
                         class="toast-close"
                         title="Dismiss"
                         @click="uiTransient.dismissToast(t.id)">
+                        <!-- The countdown ring wraps the close button, so the X also shows the time left -->
+                        <svg
+                            class="toast-ring"
+                            width="24"
+                            height="24"
+                            viewBox="0 0 28 28"
+                            aria-hidden="true">
+                            <circle
+                                class="toast-ring-track"
+                                cx="14"
+                                cy="14"
+                                r="13" />
+                            <circle
+                                class="toast-ring-progress"
+                                cx="14"
+                                cy="14"
+                                r="13"
+                                :stroke-dasharray="2 * Math.PI * 13"
+                                :stroke-dashoffset="2 * Math.PI * 13 * (1 - t.progress)" />
+                        </svg>
                         <i-lucide-x
                             width="13"
                             height="13"
