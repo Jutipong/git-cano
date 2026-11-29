@@ -1,7 +1,7 @@
 <script setup lang="ts">
     import { errorMessage } from '@shared/errors'
     import { computed, inject, onMounted, ref, useTemplateRef, watch, type Component } from 'vue'
-    import TerminalIcon from '~icons/lucide/terminal'
+    import TerminalIcon from '~icons/codicon/terminal'
     import Folder from '~icons/codicon/folder'
     import Rider from '~icons/devicon/rider'
     import VisualStudio from '~icons/devicon/visualstudio'

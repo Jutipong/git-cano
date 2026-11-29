@@ -22,7 +22,7 @@
     import ILucideOctagonX from '~icons/lucide/octagon-x'
     import ILucidePenLine from '~icons/lucide/pen-line'
     import ILucideRotateCcw from '~icons/lucide/rotate-ccw'
-    import ILucideTerminal from '~icons/lucide/terminal'
+    import ICodiconTerminal from '~icons/codicon/terminal'
     import ILucideTag from '~icons/lucide/tag'
     import ILucideTrash2 from '~icons/lucide/trash2'
     import ILucideUndo2 from '~icons/lucide/undo-2'
@@ -47,7 +47,7 @@
         stash: ILucideArchive,
         workspace: ILucideLayers,
         key: ILucideKeyRound,
-        terminal: ILucideTerminal,
+        terminal: ICodiconTerminal,
         kill: ILucideOctagonX,
         close: ILucideX,
         init: ILucideFolderPlus,

@@ -1,6 +1,6 @@
 <script setup lang="ts">
     import { onBeforeUnmount, onMounted, ref, type FunctionalComponent } from 'vue'
-    import TerminalIcon from '~icons/lucide/terminal'
+    import TerminalIcon from '~icons/codicon/terminal'
     import Folder from '~icons/codicon/folder'
     import CloudDownload from '~icons/codicon/cloud-download'
     import Rider from '~icons/devicon/rider'

@@ -4,7 +4,7 @@
     import ILucideCommand from '~icons/lucide/command'
     import ILucideFolderGit2 from '~icons/lucide/folder-git-2'
     import ILucideMaximize from '~icons/lucide/maximize'
-    import ILucideTerminal from '~icons/lucide/terminal'
+    import ICodiconTerminal from '~icons/codicon/terminal'
 
     import { useRepoStore } from '../stores/repo'
     import { useUiStore } from '../stores/ui'
@@ -41,7 +41,7 @@
     const GROUP_LOOK: Record<ShortcutGroupId, { icon: Component; color: string; hint?: string }> = {
         sync: { icon: ILucideArrowDownUp, color: 'var(--green)' },
         repo: { icon: ILucideFolderGit2, color: 'var(--blue)' },
-        terminal: { icon: ILucideTerminal, color: 'var(--teal)', hint: 'Everything below New tab works while the panel has focus.' },
+        terminal: { icon: ICodiconTerminal, color: 'var(--teal)', hint: 'Everything below New tab works while the panel has focus.' },
         views: { icon: ILucideMaximize, color: 'var(--purple)', hint: 'Fullscreen acts on the overlay on top.' },
         general: { icon: ILucideCommand, color: 'var(--orange)' },
     }

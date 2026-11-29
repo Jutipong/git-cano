@@ -1,5 +1,5 @@
 <script setup lang="ts">
-    import ILucideTerminal from '~icons/lucide/terminal'
+    import ICodiconTerminal from '~icons/codicon/terminal'
 
     /** Terminal icon with a live-shell total badge on its corner (panel graph toolbar and repo tabs). */
     defineProps<{ count: number; title?: string }>()
@@ -9,7 +9,7 @@
     <span
         class="terminal-count-icon"
         :title="title">
-        <i-lucide-terminal
+        <i-codicon-terminal
             width="14"
             height="14" />
         <span
