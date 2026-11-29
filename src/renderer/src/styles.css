@@ -2076,8 +2076,8 @@ kbd {
     justify-content: center;
     width: 32px;
     height: 32px;
-    color: var(--canvas);
-    background: var(--blue);
+    color: var(--on-accent);
+    background: var(--teal-dark);
     border: none;
     border-radius: 50%;
     cursor: pointer;
@@ -2085,7 +2085,7 @@ kbd {
     animation: to-top-in 0.15s ease-out;
 }
 .to-top-btn:hover {
-    background: color-mix(in srgb, var(--blue) 82%, white);
+    background: var(--teal);
 }
 @keyframes to-top-in {
     from {
