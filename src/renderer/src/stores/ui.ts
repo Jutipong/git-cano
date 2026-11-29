@@ -73,7 +73,7 @@ export const FONT_SIZE_OPTIONS = [12, 13, 14, 15, 16]
 export const DEFAULT_FONT_SIZE = 14
 
 /** Terminal text size options — its own scale, decoupled from the UI font size above. */
-export const TERMINAL_FONT_SIZE_OPTIONS = [10, 11, 12, 13, 14, 16, 18, 20]
+export const TERMINAL_FONT_SIZE_OPTIONS = [10, 11, 12, 13, 14, 15, 16, 18, 20]
 export const DEFAULT_TERMINAL_FONT_SIZE = 14
 /** First shipped default — migrated to DEFAULT_TERMINAL_FONT_SIZE on load. */
 const LEGACY_TERMINAL_FONT_SIZE = 13
