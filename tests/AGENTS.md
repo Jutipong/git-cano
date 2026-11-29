@@ -49,7 +49,8 @@ Testing rules for the two layers. Overall architecture lives in the root `AGENTS
       interactive while the pill is hovered),
       the four-shell default cap (raisable in Settings → Terminal → Tabs, and lowering it never kills an
       open shell), `Ctrl+Tab`/`Alt+←→`cycling while the panel is focused (wrap + outside-panel no-op),
-      `Alt+↑↓` between the rows of a three-pane split (in the split/swap test),
+      `Alt+↑↓` between the rows of a split (in the split/swap test), edge-zone drops (right half,
+      bottom half), moving an on-screen pane and the pane-chip move/swap,
       splitter drag-resize, repo-close (confirm + cancel), repo-tab-menu per-repo kill (scoped to
       that tab's shells, hidden without one) and kill-all lifecycles,`Ctrl+`` toggle
       (a visible panel takes the keyboard back from another pane, and hides only from inside itself),

@@ -71,77 +71,10 @@ export function moveTerminalTab<T>(tabs: T[], from: number, to: number): T[] {
     return next
 }
 
-/** How many shells the panel shows side by side — a 2×2 grid. Tabs past this stay on the strip. */
+/** How many shells the panel shows at once. Tabs past this stay on the strip. */
 export const MAX_TERMINAL_PANES = 4
 
-/** Adds a shell to the on-screen grid (a tab dropped on the views). No-op when it is already shown or the grid is full. */
-export function addPane(paneIds: string[], id: string): string[] {
-    if (paneIds.includes(id) || paneIds.length >= MAX_TERMINAL_PANES) return paneIds
-    return [...paneIds, id]
-}
-
-/** Takes a shell off the grid. The last pane always stays — the panel never shows an empty grid. */
-export function removePane(paneIds: string[], id: string): string[] {
-    if (paneIds.length < 2 || !paneIds.includes(id)) return paneIds
-    return paneIds.filter(paneId => paneId !== id)
-}
-
-/**
- * The grid after activating `id` (a tab click, Ctrl+Tab, a new shell). A split grid is kept as it is even when `id` is not part of it —
- * that tab is shown alone (see `visiblePanes`) and the split comes back once one of its shells is active again. Without a split, `id`
- * simply becomes the single pane.
- */
-export function activatePane(paneIds: string[], id: string): string[] {
-    if (paneIds.includes(id) || paneIds.length > 1) return paneIds
-    return [id]
-}
-
-/** Shells actually on screen: the grid while the active tab is part of it, otherwise the active tab alone, full size. */
-export function visiblePanes(paneIds: string[], activeId: string | null): string[] {
-    if (!activeId || paneIds.includes(activeId)) return paneIds
-    return [activeId]
-}
-
-/**
- * CSS `grid-area` of pane `index` in a grid of `count`. Tracks 1 and 3 hold panes, track 2 is the 6px splitter: two panes sit left |
- * right, four make a 2×2, and with three the last one spans the whole bottom row.
- */
-export function paneGridArea(index: number, count: number): string {
-    if (count < 2 || index === 0) return '1 / 1 / 2 / 2'
-    if (index === 1) return '1 / 3 / 2 / 4'
-    if (index === 2) return count === 3 ? '3 / 1 / 4 / 4' : '3 / 1 / 4 / 2'
-    return '3 / 3 / 4 / 4'
-}
-
-/**
- * The pane above (`-1`) or below (`1`) the active one in the split grid (Alt+↑ / Alt+↓ while the panel has focus). Panes 0–1 are the top
- * row and 2–3 the bottom one (see `paneGridArea`); with three panes the bottom one spans both columns, so both top panes lead to it and it
- * leads back up to the left one. Null when there is no row in that direction — a side-by-side pair, a single pane, or an active tab shown
- * alone outside the split — so callers leave the key alone.
- */
-export function verticalPaneId(paneIds: string[], activeId: string | null, direction: 1 | -1): string | null {
-    const index = activeId ? paneIds.indexOf(activeId) : -1
-    if (index < 0 || paneIds.length < 3) return null
-    const onTopRow = index < 2
-    if (direction === 1) {
-        if (!onTopRow) return null
-        return paneIds.length === 3 ? paneIds[2]! : paneIds[index + 2]!
-    }
-    return onTopRow ? null : paneIds[index - 2]!
-}
-
-/**
- * Which of the panel card's rounded bottom corners a split pane sits in (read from `paneGridArea`), so its
- * active ring can curve with the card instead of cutting the corner square. The top corners sit under the header.
- */
-export function paneBottomCorners(index: number, count: number): { left: boolean; right: boolean } {
-    const [, colStart, rowEnd, colEnd] = paneGridArea(index, count).split(' / ').map(Number)
-    const lastRow = count > 2 ? 4 : 2
-    const onBottomRow = rowEnd === lastRow
-    return { left: onBottomRow && colStart === 1, right: onBottomRow && colEnd === 4 }
-}
-
-/** Splitter ratio bounds — neither pane may shrink below a fifth of the grid. */
+/** Splitter ratio bounds — neither pane may shrink below a fifth of its region. */
 export const MIN_PANE_RATIO = 0.2
 export const MAX_PANE_RATIO = 0.8
 
@@ -149,13 +82,251 @@ export function clampPaneRatio(value: number): number {
     return Math.min(MAX_PANE_RATIO, Math.max(MIN_PANE_RATIO, value))
 }
 
-/** Swaps two panes' slots (dragging one pane's name chip onto another). Unknown ids leave the grid alone. */
-export function swapPanes(paneIds: string[], a: string, b: string): string[] {
-    const from = paneIds.indexOf(a)
-    const to = paneIds.indexOf(b)
-    if (from < 0 || to < 0 || from === to) return paneIds
-    const next = [...paneIds]
-    next[from] = b
-    next[to] = a
-    return next
+/** Side of a pane a dragged tab points at — the new shell takes that half of the pane. */
+export type PaneEdge = 'left' | 'right' | 'top' | 'bottom'
+
+/**
+ * How the shells on screen are split: a binary tree of leaves (pane ids) and splits. `dir: 'col'` puts `a` left of `b`, `dir: 'row'`
+ * puts `a` above `b`. A drop halves the pane it lands on, so this can nest freely — every edge is placeable, not just a fixed 2×2 grid.
+ */
+export type PaneLayout =
+    | { kind: 'leaf'; id: string }
+    | { kind: 'split'; dir: 'col' | 'row'; ratio: number; a: PaneLayout; b: PaneLayout }
+
+/** A leaf's box inside the views, in 0–1 coordinates (a = left/top, b = right/bottom). */
+export interface PaneRect {
+    id: string
+    x: number
+    y: number
+    w: number
+    h: number
+}
+
+/** One split's dividing line: its box, direction and where the line sits inside it. */
+export interface PaneSplitHandle {
+    path: number[]
+    dir: 'col' | 'row'
+    ratio: number
+    x: number
+    y: number
+    w: number
+    h: number
+}
+
+const EDGE_PRIORITY: PaneEdge[] = ['right', 'left', 'bottom', 'top']
+
+/** Every pane id of a layout, in reading order (a before b, top before bottom). */
+export function paneLayoutIds(layout: PaneLayout | null): string[] {
+    if (!layout) return []
+    if (layout.kind === 'leaf') return [layout.id]
+    return [...paneLayoutIds(layout.a), ...paneLayoutIds(layout.b)]
+}
+
+/**
+ * The layout after activating `id` (a tab click, Ctrl+Tab, a new shell). A split is kept as it is even when `id` is not part of it — that
+ * tab is shown alone (see `visiblePanes`) and the split comes back once one of its shells is active again. Without a split, `id` simply
+ * becomes the single pane.
+ */
+export function activatePaneLayout(layout: PaneLayout | null, id: string): PaneLayout {
+    if (layout?.kind === 'split') return layout
+    if (layout?.kind === 'leaf' && layout.id === id) return layout
+    return { kind: 'leaf', id }
+}
+
+/** Shells actually on screen: the split while the active tab is part of it, otherwise the active tab alone, full size. */
+export function visiblePanes(paneIds: string[], activeId: string | null): string[] {
+    if (!activeId || paneIds.includes(activeId)) return paneIds
+    return [activeId]
+}
+
+/**
+ * Splits `targetId`'s pane on `edge` and puts `newId` in that half — the other half keeps its shell. Null when the target is not on
+ * screen, the id is already there, or the panel already shows `MAX_TERMINAL_PANES` shells.
+ */
+export function splitPaneAtEdge(layout: PaneLayout | null, targetId: string, edge: PaneEdge, newId: string): PaneLayout | null {
+    const ids = paneLayoutIds(layout)
+    if (!layout || ids.length >= MAX_TERMINAL_PANES || ids.includes(newId) || !ids.includes(targetId)) return null
+    const fresh: PaneLayout = { kind: 'leaf', id: newId }
+    let found = false
+    const walk = (node: PaneLayout): PaneLayout => {
+        if (node.kind === 'split') {
+            const a = walk(node.a)
+            const b = walk(node.b)
+            return a === node.a && b === node.b ? node : { ...node, a, b }
+        }
+        if (node.id !== targetId) return node
+        found = true
+        if (edge === 'left') return { kind: 'split', dir: 'col', ratio: 0.5, a: fresh, b: node }
+        if (edge === 'right') return { kind: 'split', dir: 'col', ratio: 0.5, a: node, b: fresh }
+        if (edge === 'top') return { kind: 'split', dir: 'row', ratio: 0.5, a: fresh, b: node }
+        return { kind: 'split', dir: 'row', ratio: 0.5, a: node, b: fresh }
+    }
+    const next = walk(layout)
+    return found ? next : null
+}
+
+/** Takes a shell off the split; its sibling takes over the freed space (the tree collapses). Null when it is not there or is the only pane. */
+export function removePaneFromLayout(layout: PaneLayout | null, id: string): PaneLayout | null {
+    if (!layout || layout.kind === 'leaf') return null
+    let removed = false
+    const walk = (node: PaneLayout): PaneLayout | null => {
+        if (node.kind === 'leaf') {
+            if (node.id !== id) return node
+            removed = true
+            return null
+        }
+        const a = walk(node.a)
+        const b = walk(node.b)
+        if (!a) return b
+        if (!b) return a
+        return a === node.a && b === node.b ? node : { ...node, a, b }
+    }
+    const next = walk(layout)
+    return removed ? next : null
+}
+
+/**
+ * Moves an already-split shell to `edge` of another pane: it leaves its own leaf (the sibling takes over) and halves the target, so the
+ * pane count never changes. Null when either id is missing or the shell would be dropped on itself.
+ */
+export function movePaneToEdge(layout: PaneLayout | null, id: string, targetId: string, edge: PaneEdge): PaneLayout | null {
+    const ids = paneLayoutIds(layout)
+    if (!layout || id === targetId || !ids.includes(id) || !ids.includes(targetId)) return null
+    const without = removePaneFromLayout(layout, id)
+    return without ? splitPaneAtEdge(without, targetId, edge, id) : null
+}
+
+/** Swaps two shells between their panes (dragging one pane's name chip onto another). Unknown ids leave the layout alone. */
+export function swapLayoutPanes(layout: PaneLayout | null, a: string, b: string): PaneLayout | null {
+    if (!layout || a === b || !paneLayoutIds(layout).includes(a) || !paneLayoutIds(layout).includes(b)) return layout
+    const walk = (node: PaneLayout): PaneLayout => {
+        if (node.kind === 'split') return { ...node, a: walk(node.a), b: walk(node.b) }
+        return node.id === a ? { ...node, id: b } : node.id === b ? { ...node, id: a } : node
+    }
+    return walk(layout)
+}
+
+/** Moves one split's dividing line. `path` is the split's address (0 = a, 1 = b, from `splitHandles`). */
+export function setLayoutSplitRatio(layout: PaneLayout, path: readonly number[], ratio: number): PaneLayout {
+    if (layout.kind === 'leaf') return layout
+    if (!path.length) return { ...layout, ratio: clampPaneRatio(ratio) }
+    const [step, ...rest] = path
+    return step === 0
+        ? { ...layout, a: setLayoutSplitRatio(layout.a, rest, ratio) }
+        : { ...layout, b: setLayoutSplitRatio(layout.b, rest, ratio) }
+}
+
+/** One node's box while walking the tree. */
+interface LayoutBox {
+    x: number
+    y: number
+    w: number
+    h: number
+}
+
+type PaneSplit = Extract<PaneLayout, { kind: 'split' }>
+
+/** Visits every node with its absolute box (0–1). A split also carries the address `setLayoutSplitRatio` takes. */
+function walkLayout(
+    node: PaneLayout,
+    box: LayoutBox,
+    path: number[],
+    visit: {
+        leaf(id: string, box: LayoutBox): void
+        split(node: PaneSplit, box: LayoutBox, path: number[]): void
+    }
+): void {
+    if (node.kind === 'leaf') {
+        visit.leaf(node.id, box)
+        return
+    }
+    visit.split(node, box, path)
+    const ratio = clampPaneRatio(node.ratio)
+    const a: LayoutBox =
+        node.dir === 'col'
+            ? { x: box.x, y: box.y, w: box.w * ratio, h: box.h }
+            : { x: box.x, y: box.y, w: box.w, h: box.h * ratio }
+    const b: LayoutBox =
+        node.dir === 'col'
+            ? { x: box.x + box.w * ratio, y: box.y, w: box.w * (1 - ratio), h: box.h }
+            : { x: box.x, y: box.y + box.h * ratio, w: box.w, h: box.h * (1 - ratio) }
+    walkLayout(node.a, a, [...path, 0], visit)
+    walkLayout(node.b, b, [...path, 1], visit)
+}
+
+/** Every leaf's box, in reading order. */
+export function layoutRects(layout: PaneLayout): PaneRect[] {
+    const rects: PaneRect[] = []
+    walkLayout(layout, { x: 0, y: 0, w: 1, h: 1 }, [], {
+        leaf: (id, box) => rects.push({ id, ...box }),
+        split: () => {},
+    })
+    return rects
+}
+
+/** Every split's box and ratio, so the panel can draw one draggable line per split. */
+export function splitHandles(layout: PaneLayout): PaneSplitHandle[] {
+    const handles: PaneSplitHandle[] = []
+    walkLayout(layout, { x: 0, y: 0, w: 1, h: 1 }, [], {
+        leaf: () => {},
+        split: (node, box, path) => handles.push({ path, dir: node.dir, ratio: clampPaneRatio(node.ratio), ...box }),
+    })
+    return handles
+}
+
+/**
+ * The edge of a pane a drag points at, from the pointer's 0–1 position inside it. Right wins an exact tie (the old "add to the right"
+ * habit), then left, bottom and top.
+ */
+export function paneEdgeAt(fx: number, fy: number): PaneEdge {
+    const distance: Record<PaneEdge, number> = { left: fx, right: 1 - fx, top: fy, bottom: 1 - fy }
+    let best: PaneEdge = 'right'
+    let bestDistance = Infinity
+    for (const edge of EDGE_PRIORITY) {
+        if (distance[edge] < bestDistance - 1e-9) {
+            best = edge
+            bestDistance = distance[edge]
+        }
+    }
+    return best
+}
+
+/**
+ * The pane above (`-1`) or below (`1`) `activeId` (Alt+↑ / Alt+↓): the nearest pane whose box sits entirely in that direction and
+ * overlaps the active pane horizontally. Null when no row lies that way, so the shell keeps the key.
+ */
+function paneVertically(rects: PaneRect[], activeId: string | null, direction: 1 | -1): string | null {
+    const active = rects.find(rect => rect.id === activeId)
+    if (!active) return null
+    let best: PaneRect | null = null
+    let bestGap = Infinity
+    for (const rect of rects) {
+        if (rect.id === active.id) continue
+        const gap = direction === 1 ? rect.y - (active.y + active.h) : active.y - (rect.y + rect.h)
+        if (gap < -1e-9) continue
+        const overlap = Math.min(rect.x + rect.w, active.x + active.w) - Math.max(rect.x, active.x)
+        if (overlap <= 1e-9) continue
+        if (gap < bestGap - 1e-9 || (Math.abs(gap - bestGap) <= 1e-9 && best && rect.x < best.x)) {
+            best = rect
+            bestGap = gap
+        }
+    }
+    return best?.id ?? null
+}
+
+export function paneAbove(rects: PaneRect[], activeId: string | null): string | null {
+    return paneVertically(rects, activeId, -1)
+}
+
+export function paneBelow(rects: PaneRect[], activeId: string | null): string | null {
+    return paneVertically(rects, activeId, 1)
+}
+
+/**
+ * Which of the panel card's rounded bottom corners a split pane sits in, so its active ring can curve with the card instead of cutting
+ * the corner square. The top corners sit under the header.
+ */
+export function paneRectCorners(rect: PaneRect): { left: boolean; right: boolean } {
+    const onBottom = rect.y + rect.h > 1 - 1e-6
+    return { left: onBottom && rect.x < 1e-6, right: onBottom && rect.x + rect.w > 1 - 1e-6 }
 }

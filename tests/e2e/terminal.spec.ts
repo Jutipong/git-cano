@@ -489,15 +489,18 @@ test('Alt+R in the focused terminal renames the active tab and hands the keyboar
     await expect(renameInput).toHaveCount(0)
 })
 
-test('a tab dropped on the shell area splits the panel, and the pane chips swap places', async () => {
+test('edge drops split or move a pane, and a pane chip moves to an edge or swaps in the centre', async () => {
     const panel = page.locator('.terminal-panel:visible')
     const tabs = panel.locator('.terminal-tab')
     const panes = panel.locator('.terminal-pane:visible')
+    const views = panel.locator('.terminal-views')
     await expect(tabs).toHaveCount(2)
     await tabs.first().click()
     await expect(panes).toHaveCount(1)
 
-    await tabs.nth(1).dragTo(panel.locator('.terminal-views'))
+    // Edge zones: dropping on the right half of the shell splits it left | right.
+    const viewsBox = (await views.boundingBox())!
+    await tabs.nth(1).dragTo(views, { targetPosition: { x: viewsBox.width * 0.85, y: viewsBox.height / 2 } })
     await expect(panes).toHaveCount(2)
     await expect(panel.locator('.terminal-tab.in-view')).toHaveCount(2)
 
@@ -530,18 +533,21 @@ test('a tab dropped on the shell area splits the panel, and the pane chips swap 
     await expect(tabs).toHaveCount(2)
     await expect(panes).toHaveCount(2)
 
-    // Alt+↑ / Alt+↓ walk the rows of the split: a third pane spans the bottom row under the side-by-side pair.
+    // Edge zones: dropping on the bottom half of a pane stacks the new shell underneath it.
     await panel.locator('.terminal-tab-add').click()
     await expect(tabs).toHaveCount(3)
     await tabs.first().click()
     await expect(panes).toHaveCount(2)
-    await tabs.nth(2).dragTo(panel.locator('.terminal-views'))
+    const secondBox = (await paneOf(second).boundingBox())!
+    await tabs
+        .nth(2)
+        .dragTo(paneOf(second), { targetPosition: { x: secondBox.width / 2, y: secondBox.height * 0.85 } })
     await expect(panes).toHaveCount(3)
     const third = (await tabs.nth(2).locator('.terminal-tab-label').textContent())?.trim() ?? ''
     const activePaneLabel = panel.locator('.terminal-pane.active-pane .terminal-pane-label')
     await expect(activePaneLabel).toHaveText(third)
     await panel.locator('.terminal-pane.active-pane .xterm-helper-textarea').focus()
-    // The swap above put `second` in the top-left slot, which is where Alt+↑ from the spanning pane lands.
+    // The drop put `second` in the top-left slot with the third stacked under it, so Alt+↑ lands on `second`.
     await page.keyboard.press('Alt+ArrowUp')
     await expect(activePaneLabel).toHaveText(second)
     await expect(panel.locator('.terminal-pane.active-pane .xterm-helper-textarea')).toBeFocused()
@@ -550,13 +556,29 @@ test('a tab dropped on the shell area splits the panel, and the pane chips swap 
     await expect(activePaneLabel).toHaveText(second)
     await page.keyboard.press('Alt+ArrowDown')
     await expect(activePaneLabel).toHaveText(third)
+    // Dragging an on-screen shell to another pane's edge moves it there (the split keeps three panes).
+    const firstBox = (await paneOf(first).boundingBox())!
+    await tabs
+        .nth(2)
+        .dragTo(paneOf(first), { targetPosition: { x: firstBox.width * 0.85, y: firstBox.height / 2 } })
+    await expect(panes).toHaveCount(3)
+    await expect.poll(async () => (await xOf(third)) > (await xOf(first))).toBe(true)
+    await expect(activePaneLabel).toHaveText(third)
+    // The pane chip uses the same edge zones: near an edge it moves the shell there (the centre still swaps).
+    const secondBox2 = (await paneOf(second).boundingBox())!
+    await paneOf(third)
+        .locator('.terminal-pane-label')
+        .dragTo(paneOf(second), { targetPosition: { x: secondBox2.width * 0.85, y: secondBox2.height / 2 } })
+    await expect(panes).toHaveCount(3)
+    await expect.poll(async () => (await xOf(third)) > (await xOf(second))).toBe(true)
+    await expect(activePaneLabel).toHaveText(third)
     // Close the third shell so the rest of the test sees the two-pane split again.
     await panel.locator('.terminal-tab.active .terminal-tab-close').click()
     await page.locator('.confirm-dialog button', { hasText: 'Close terminal' }).click()
     await expect(tabs).toHaveCount(2)
     await expect(panes).toHaveCount(2)
 
-    // Taking a pane off the grid leaves its shell running as a plain tab.
+    // Taking a pane off the split leaves its shell running as a plain tab.
     await paneOf(second).hover()
     await paneOf(second).locator('.terminal-pane-unsplit').click()
     await expect(panes).toHaveCount(1)

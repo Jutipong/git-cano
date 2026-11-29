@@ -509,29 +509,39 @@ Panel/modal component patterns. Loaded automatically when working under
   `dragover` swap used by the repo tabs, so the id (and its live shell) has to travel with the tab.
   The strip scrolls horizontally once the pills outgrow it (hidden scrollbar, the `.tab-scroll`
   treatment) and the active pill follows via `scrollIntoView` in the panel's activeId watcher.
-- **Split panes**: dragging a tab pill onto `.terminal-views` adds it to the on-screen grid
-  (`RepoTerminals.paneIds`, up to `MAX_TERMINAL_PANES` = 4): 2 panes sit left | right, 3 put the third
-  across the bottom row, 4 make a 2×2 (`paneGridArea` in `utils/terminalTabs.ts`). A dashed, striped
-  `.terminal-drop-hint` says whether the drop adds a pane (teal) or can't (already shown / grid full,
-  muted card centred over the faded panes). A droppable tab previews the layout after the drop (design A
-  "Ghost slot", picked from a mockup): `.terminal-drop-ghost` is a separate layer over the real grid, laid
-  out with the next grid (`ghostGridStyle`, same `paneGridArea` + stored ratios), showing the panes on
-  screen as name-only placeholders in their new places and the new pane as the striped slot. Never
-  reflow the real grid while dragging — that would resize the live shells; only the ghost moves.
+- **Split panes (edge zones, design C from a mockup)**: dragging a tab pill onto `.terminal-views`
+  splits the pane the pointer points at — the new shell takes the half nearest that edge (left / right /
+  top / bottom), the pointed pane keeps the other half, everything else stays put. A shell that is
+  already on screen moves there instead: `movePaneToEdge` takes it out of its old leaf (that sibling
+  takes over) and halves the target, so the pane count never changes. `RepoTerminals.layout`
+  is a binary tree of leaves + splits (`PaneLayout` in `utils/terminalTabs.ts`, up to
+  `MAX_TERMINAL_PANES` = 4 leaves), so nesting is free: three columns, a column split in two, whatever
+  the drops create. `paneEdgeAt(fx, fy)` picks the nearest edge (right wins an exact centre tie),
+  `splitPaneAtEdge` halves the target leaf, `removePaneFromLayout` collapses the freed space into the
+  sibling. While a tab is dragged, `.terminal-drop-zone` covers the half it will take (striped, dashed
+  teal, tab name + n/4), `.terminal-drop-guides` marks the other three edges, other panes dim
+  (`.drop-targeting`); the real shells never resize mid-drag, and the store only changes on drop. A
+  tab dragged onto its own pane, or a fifth pane, shows the muted `.terminal-drop-hint.blocked` card.
+  Dragging a pane's own name chip works the same way (`updateDropTarget` handles both gestures): near
+  another pane's edge it moves the shell there (same overlay, `movePaneToEdge`); the middle 40% of
+  another pane highlights it (`.pane-drop-target`) and swaps the two (`swapLayoutPanes`).
   Every `TerminalView` is still rendered by `v-for="tab in tabs"` in tab order, wrapped in a
-  `.terminal-pane` that only gets a `grid-area` — never reorder or re-key the views to lay out the grid.
+  `.terminal-pane` that only gets an absolute box from `layoutRects` (percentages + half the 6px gutter
+  per internal side) — never reorder, re-key or re-parent the views to lay out the split; that would
+  remount an xterm.
   Clicking (or Ctrl+Tab-ing to, or opening) a tab outside the split shows it **alone, full size**, while
-  the store keeps `paneIds` untouched (`activatePane`); activating any tab of the split brings the whole
-  grid back, and closing the lone tab returns to it too. The panel renders `visiblePanes(paneIds,
-  activeId)`, never the raw `paneIds`. The split's members only change through a drop (dropped while a
-  lone tab is shown, it starts a new split with that tab), the pane bar's "Remove from split" (the shell
-  keeps running) or closing a shell. The active pane follows the keyboard (`@focusin` →
-  `setActiveTerminal`), so Ctrl+W / ✕ close the pane being typed into; it carries a thin teal ring and a
-  green name chip (`--green` text on a 20% tint with a 45% green edge; every chip is 20px tall, 11px
-  semibold uppercase, matching the "Remove from split" button beside it). Dragging a pane's name chip onto
-  another pane swaps the two (`swapPanes`), applied on drop so the shells resize once. The column and
-  row splitters (`.terminal-pane-splitter`, `role="separator"`, 10px / Shift 40px arrows, Home/End,
-  double-click = 50%) keep their ratios per repo in memory (`colRatio` / `rowRatio`, 0.2–0.8).
+  the store keeps the layout untouched (`activatePaneLayout`); activating any tab of the split brings the
+  whole split back, and closing the lone tab returns to it too. The panel renders
+  `visiblePanes(paneLayoutIds(layout), activeId)`, never the raw leaves. The split's members only change
+  through a drop (dropped while a lone tab is shown, it starts a new split with that tab), the pane bar's
+  "Remove from split" (the shell keeps running) or closing a shell. The active pane follows the keyboard
+  (`@focusin` → `setActiveTerminal`), so Ctrl+W / ✕ close the pane being typed into; it carries a thin
+  teal ring and a green name chip (`--green` text on a 20% tint with a 45% green edge; every chip is
+  20px tall, 11px semibold uppercase, matching the "Remove from split" button beside it). Dragging a
+  pane's name chip to another pane's edge moves it there (or its middle swaps the two, `swapLayoutPanes`),
+  applied on drop so the shells resize once. Every split draws its own `.terminal-pane-splitter` line
+  (`splitHandles`: the node's box, direction and ratio; 10px / Shift 40px arrows, Home/End, double-click = 50%) and keeps its ratio per
+  repo in memory (0.2–0.8) while the layout lives — panel geometry never persists.
 - **The whole pill is the tab's click target, not its label** (as with the repo tabs): the label is a
   plain span, `@click`/`@dblclick`/`:title` sit on `.terminal-tab`, and `onTabClick`/`onTabDblClick`
   bail while that tab is being renamed — an unguarded `activate()` would pull the caret out of the

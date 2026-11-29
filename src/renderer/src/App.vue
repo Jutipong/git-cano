@@ -50,7 +50,7 @@
     import { promptDialog } from './utils/prompt'
     import { eventToCombos, mainKeysOf } from './utils/shortcuts'
     import { SPLASH_MIN_MS } from './utils/splash'
-    import { nextTerminalTabId, prevTerminalTabId, verticalPaneId } from './utils/terminalTabs'
+    import { layoutRects, nextTerminalTabId, paneAbove, paneBelow, prevTerminalTabId } from './utils/terminalTabs'
     import { notifyUndoable } from './utils/undo'
 
     import type { CommitBranchOption } from './components/CommitContextMenu.vue'
@@ -897,7 +897,11 @@
     function moveTerminalPaneVertically(direction: 1 | -1): boolean {
         const path = activeRepoPath.value
         const state = path ? terminalStore.repoTerminals(path) : undefined
-        const target = state ? verticalPaneId(state.paneIds, state.activeId, direction) : null
+        const target = state?.layout
+            ? direction === 1
+                ? paneBelow(layoutRects(state.layout), state.activeId)
+                : paneAbove(layoutRects(state.layout), state.activeId)
+            : null
         if (!path || !target) return false
         terminalStore.setActiveTerminal(path, target)
         return true

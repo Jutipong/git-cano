@@ -7594,9 +7594,11 @@ body {
     min-height: 0;
 }
 
-/* Up to four shells side by side: TerminalPanel sets the grid tracks (pane · 6px splitter · pane) inline. */
-.terminal-views.split {
-    display: grid;
+/* Up to four shells side by side. TerminalPanel gives each pane an absolute box from the split tree, so nesting
+   (three columns, one column split in two) needs no extra wrappers — the shells never unmount. */
+.terminal-views.split .terminal-pane {
+    position: absolute;
+    box-shadow: inset 0 0 0 1px transparent;
 }
 
 .terminal-pane {
@@ -7606,10 +7608,6 @@ body {
     flex-direction: column;
     min-width: 0;
     min-height: 0;
-}
-
-.terminal-views.split .terminal-pane {
-    box-shadow: inset 0 0 0 1px transparent;
 }
 
 /* A pane in one of the card's rounded bottom corners curves with it (the card's radius minus its 1px
@@ -7730,7 +7728,7 @@ body {
 }
 
 .terminal-pane-splitter {
-    position: relative;
+    position: absolute;
     z-index: 2;
     background: var(--line-soft);
 }
@@ -7756,31 +7754,95 @@ body {
     color: var(--text);
 }
 
-/* A droppable tab previews the layout after the drop (design A "Ghost slot", picked from a mockup): a layer
-   over the real grid, laid out with the grid the drop will produce, shows the panes on screen as name-only
-   placeholders in their new places and the new pane as a striped slot. The live shells underneath never
-   resize until the drop lands. */
-.terminal-drop-ghost {
+/* Edge zones (design C "Edge zones", picked from a mockup): a dragged tab takes the half of the pane the pointer
+   points at. The live shells never resize mid-drag — only this overlay, faint guides for the other three edges and
+   the pane dim change. */
+.terminal-views.drop-targeting .terminal-pane {
+    opacity: 0.5;
+}
+
+.terminal-views.drop-targeting .terminal-pane.drop-target-pane {
+    opacity: 1;
+}
+
+/* The three zones the drag is NOT over: shallow dashed boxes, so the pane's four edges read as four targets. */
+.terminal-drop-guides {
     position: absolute;
-    inset: 0;
-    z-index: 5;
-    display: grid;
-    background: var(--canvas);
-    border-radius: 0 0 calc(var(--radius-card) - 1px) calc(var(--radius-card) - 1px);
+    inset: var(--space-2);
+    z-index: 3;
     pointer-events: none;
 }
 
-.terminal-drop-ghost-pane {
-    display: flex;
-    align-items: flex-start;
-    min-width: 0;
-    min-height: 0;
-    padding: var(--space-1) var(--space-2) 0;
-    background: color-mix(in srgb, var(--text) 4%, transparent);
-    box-shadow: inset 0 0 0 1px var(--line-soft);
+.terminal-drop-guides i {
+    position: absolute;
+    border: 1px dashed color-mix(in srgb, var(--teal) 30%, transparent);
+    border-radius: var(--radius-sm);
 }
 
-/* The slot itself: teal when the drop adds a pane, muted (.blocked) when it can't. */
+.terminal-drop-guides i.left {
+    inset: 0 70% 0 0;
+}
+
+.terminal-drop-guides i.right {
+    inset: 0 0 0 70%;
+}
+
+.terminal-drop-guides i.top {
+    inset: 0 0 70% 0;
+}
+
+.terminal-drop-guides i.bottom {
+    inset: 70% 0 0 0;
+}
+
+/* The half the shell will take: stripes, dashed teal edge and the tab name. */
+.terminal-drop-zone {
+    position: absolute;
+    inset: var(--space-2);
+    z-index: 4;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: var(--space-1);
+    padding: var(--space-2);
+    color: var(--teal);
+    background: repeating-linear-gradient(
+        135deg,
+        color-mix(in srgb, var(--teal) 22%, transparent) 0 8px,
+        color-mix(in srgb, var(--teal) 6%, transparent) 8px 16px
+    );
+    border: 2px dashed var(--teal);
+    border-radius: var(--radius-md);
+    font-family: var(--font-ui);
+    font-size: var(--font-md);
+    font-weight: 600;
+    text-align: center;
+    pointer-events: none;
+}
+
+.terminal-drop-zone.left {
+    right: 50%;
+}
+
+.terminal-drop-zone.right {
+    left: 50%;
+}
+
+.terminal-drop-zone.top {
+    bottom: 50%;
+}
+
+.terminal-drop-zone.bottom {
+    top: 50%;
+}
+
+.terminal-drop-zone small {
+    font-size: var(--font-sm);
+    font-weight: 400;
+    opacity: 0.85;
+}
+
+/* The drop target card: muted (.blocked) when the dragged tab is already on screen or the split is full. */
 .terminal-drop-hint {
     display: grid;
     place-content: center;
@@ -7801,12 +7863,6 @@ body {
     font-size: var(--font-md);
     font-weight: 600;
     text-align: center;
-}
-
-.terminal-drop-hint small {
-    font-size: var(--font-sm);
-    font-weight: 400;
-    opacity: 0.85;
 }
 
 /* Already on screen / grid full: a muted card over the faded shells, opaque underneath so the shell text

@@ -2,16 +2,21 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
 import {
-    activatePane,
-    addPane,
+    activatePaneLayout,
     canAddTerminal,
-    clampPaneRatio,
+    MAX_TERMINAL_PANES,
+    movePaneToEdge,
     moveTerminalTab,
     nextTerminalNumber,
-    removePane,
-    swapPanes,
+    paneLayoutIds,
+    removePaneFromLayout,
+    setLayoutSplitRatio,
+    splitPaneAtEdge,
+    swapLayoutPanes,
     terminalTabLabel,
     visiblePanes,
+    type PaneEdge,
+    type PaneLayout,
     type TerminalTab,
 } from '../utils/terminalTabs'
 import { useUiStore } from './ui'
@@ -21,16 +26,13 @@ import type { TerminalShell } from '@shared/types'
 /** Terminal tabs of one repo: the shells it owns, which one is on screen, and how the panel sits. */
 export interface RepoTerminals {
     tabs: TerminalTab[]
-    /** The tab that has the keyboard. Outside a split `paneIds` it is shown alone, full size (see `visiblePanes`). */
+    /** The tab that has the keyboard. Outside the split layout it is shown alone, full size (see `visiblePanes`). */
     activeId: string | null
     /**
-     * The split grid, in grid order (1–4, see `paneGridArea`). It is remembered while a tab outside it is active, and comes back once
+     * The split layout of the shells on screen (1–4 leaves). It is remembered while a tab outside it is active, and comes back once
      * one of its shells is active again. Tabs not listed keep running off screen.
      */
-    paneIds: string[]
-    /** Splitter positions as the first column's / first row's share of the grid (memory-only, like the rest). */
-    colRatio: number
-    rowRatio: number
+    layout: PaneLayout | null
     /** Toggled away from the graph toolbar: the shells keep running, the panel is just not painted. */
     hidden: boolean
     /** True while this repo's panel is the teleported full-height overlay instead of the bottom strip. */
@@ -102,9 +104,7 @@ export const useTerminalStore = defineStore('terminal', () => {
         setRepoTerminals(path, {
             tabs: current ? [...current.tabs, tab] : [tab],
             activeId: id,
-            paneIds: activatePane(current?.paneIds ?? [], id),
-            colRatio: current?.colRatio ?? 0.5,
-            rowRatio: current?.rowRatio ?? 0.5,
+            layout: activatePaneLayout(current?.layout ?? null, id),
             hidden: false,
             expanded: current?.expanded ?? false,
         })
@@ -112,53 +112,66 @@ export const useTerminalStore = defineStore('terminal', () => {
     }
 
     /**
-     * Gives a terminal the keyboard. A tab in the split grid brings the whole grid back; a tab outside it is shown alone, full size, and
-     * the grid is kept for later — a click or Ctrl+Tab never changes which shells make up the split.
+     * Gives a terminal the keyboard. A tab in the split brings the whole split back; a tab outside it is shown alone, full size, and the
+     * split is kept for later — a click or Ctrl+Tab never changes which shells make up the split.
      */
     function setActiveTerminal(path: string, id: string) {
         const state = repoTerminals(path)
         if (!state || state.activeId === id || !state.tabs.some(tab => tab.id === id)) return
-        setRepoTerminals(path, { ...state, activeId: id, paneIds: activatePane(state.paneIds, id) })
+        setRepoTerminals(path, { ...state, activeId: id, layout: activatePaneLayout(state.layout, id) })
     }
 
     /**
-     * Shows a tab dropped on the terminal area next to what is on screen (up to MAX_TERMINAL_PANES) and gives it the keyboard. Dropped
+     * Handles a tab dropped on a pane edge: an off-screen shell splits the pointed pane (up to MAX_TERMINAL_PANES), while a shell that is
+     * already on screen moves there instead — it leaves its own leaf and halves the target, so the pane count never changes. Dropped
      * while a tab outside the split is shown alone, it starts a new split with that tab, replacing the remembered one.
      */
-    function addTerminalPane(path: string, id: string) {
+    function dropTerminalPane(path: string, id: string, targetId: string, edge: PaneEdge) {
         const state = repoTerminals(path)
         if (!state || !state.tabs.some(tab => tab.id === id)) return
-        const onScreen = visiblePanes(state.paneIds, state.activeId)
-        const paneIds = addPane(onScreen, id)
-        if (paneIds === onScreen) return
-        setRepoTerminals(path, { ...state, paneIds, activeId: id })
+        const layoutIds = paneLayoutIds(state.layout)
+        const onScreen = visiblePanes(layoutIds, state.activeId)
+        if (onScreen.includes(id)) {
+            if (id === targetId) return
+            const layout = movePaneToEdge(state.layout, id, targetId, edge)
+            if (!layout) return
+            setRepoTerminals(path, { ...state, layout, activeId: id })
+            return
+        }
+        if (onScreen.length >= MAX_TERMINAL_PANES) return
+        // A lone tab shown outside a remembered split starts a fresh split from itself.
+        const lone = onScreen.length === 1 && !layoutIds.includes(onScreen[0]!) ? onScreen[0]! : null
+        const base: PaneLayout | null = lone ? { kind: 'leaf', id: lone } : state.layout
+        if (!base) return
+        const layout = splitPaneAtEdge(base, targetId, edge, id)
+        if (!layout) return
+        setRepoTerminals(path, { ...state, layout, activeId: id })
     }
 
-    /** Takes a shell off the grid — it keeps running as a plain tab. The last pane cannot be removed. */
+    /** Takes a shell off the split — it keeps running as a plain tab. The last pane cannot be removed. */
     function removeTerminalPane(path: string, id: string) {
         const state = repoTerminals(path)
         if (!state) return
-        const paneIds = removePane(state.paneIds, id)
-        if (paneIds === state.paneIds) return
-        const activeId = state.activeId === id ? paneIds[0] : state.activeId
-        setRepoTerminals(path, { ...state, paneIds, activeId })
+        const layout = removePaneFromLayout(state.layout, id)
+        if (!layout) return
+        const activeId = state.activeId === id ? paneLayoutIds(layout)[0]! : state.activeId
+        setRepoTerminals(path, { ...state, layout, activeId })
     }
 
-    /** Swaps two panes' places in the grid (a pane's name chip dropped on another pane). */
+    /** Swaps two panes' places in the split (a pane's name chip dropped on another pane). */
     function swapTerminalPanes(path: string, a: string, b: string) {
         const state = repoTerminals(path)
         if (!state) return
-        const paneIds = swapPanes(state.paneIds, a, b)
-        if (paneIds === state.paneIds) return
-        setRepoTerminals(path, { ...state, paneIds })
+        const layout = swapLayoutPanes(state.layout, a, b)
+        if (layout === state.layout) return
+        setRepoTerminals(path, { ...state, layout })
     }
 
-    /** Moves the column or row splitter of a repo's grid. */
-    function setPaneRatio(path: string, axis: 'col' | 'row', ratio: number) {
+    /** Moves one split's dividing line (`path` comes from the panel's split handles). */
+    function setSplitRatio(path: string, splitPath: readonly number[], ratio: number) {
         const state = repoTerminals(path)
-        if (!state) return
-        const value = clampPaneRatio(ratio)
-        setRepoTerminals(path, axis === 'col' ? { ...state, colRatio: value } : { ...state, rowRatio: value })
+        if (!state?.layout) return
+        setRepoTerminals(path, { ...state, layout: setLayoutSplitRatio(state.layout, splitPath, ratio) })
     }
 
     /** Renames one tab (double-click on its label). Blank input falls back to the derived label. */
@@ -198,14 +211,16 @@ export const useTerminalStore = defineStore('terminal', () => {
             setRepoTerminals(path, null)
             return
         }
-        // A closed pane leaves the grid; an emptied grid shows the tab that slid into this one's place, else the one before it.
-        let paneIds = state.paneIds.filter(paneId => paneId !== id)
-        if (!paneIds.length) paneIds = [tabs[Math.min(index, tabs.length - 1)].id]
-        // Hand focus to a pane of the grid — closing a tab that was shown alone brings the remembered split back.
-        const activeId = state.activeId === id ? paneIds[0] : state.activeId
-        // A grid that shrank below a split while another tab was shown alone has nothing left to remember.
-        if (activeId && paneIds.length < 2 && !paneIds.includes(activeId)) paneIds = [activeId]
-        setRepoTerminals(path, { ...state, tabs, activeId, paneIds })
+        // A closed pane leaves the split; an emptied split shows the tab that slid into this one's place, else the one before it.
+        const layoutIds = paneLayoutIds(state.layout)
+        let layout = layoutIds.includes(id) ? (layoutIds.length > 1 ? removePaneFromLayout(state.layout, id) : null) : state.layout
+        if (!layout) layout = { kind: 'leaf', id: tabs[Math.min(index, tabs.length - 1)].id }
+        const nextIds = paneLayoutIds(layout)
+        // Hand focus to a pane of the split — closing a tab that was shown alone brings the remembered split back.
+        const activeId = state.activeId === id ? nextIds[0]! : state.activeId
+        // A split that shrank to one leaf while another tab was shown alone has nothing left to remember.
+        if (activeId && nextIds.length < 2 && !nextIds.includes(activeId)) layout = { kind: 'leaf', id: activeId }
+        setRepoTerminals(path, { ...state, tabs, activeId, layout })
     }
 
     /**
@@ -271,10 +286,10 @@ export const useTerminalStore = defineStore('terminal', () => {
         panelVisible,
         openTerminalTab,
         setActiveTerminal,
-        addTerminalPane,
+        dropTerminalPane,
         removeTerminalPane,
         swapTerminalPanes,
-        setPaneRatio,
+        setSplitRatio,
         renameTerminalTab,
         reorderTerminals,
         tabLabel,

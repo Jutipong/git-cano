@@ -11,7 +11,19 @@
     import { useUiStore, TERMINAL_FONT_SIZE_OPTIONS } from '../stores/ui'
     import { isWindows } from '../utils/shortcuts'
     import { useTabSlider } from '../utils/tabSlider'
-    import { MAX_PANE_RATIO, MAX_TERMINAL_PANES, MIN_PANE_RATIO, paneBottomCorners, paneGridArea, visiblePanes } from '../utils/terminalTabs'
+    import {
+        MAX_PANE_RATIO,
+        MAX_TERMINAL_PANES,
+        MIN_PANE_RATIO,
+        layoutRects,
+        paneEdgeAt,
+        paneLayoutIds,
+        paneRectCorners,
+        splitHandles,
+        visiblePanes,
+        type PaneEdge,
+        type PaneSplitHandle,
+    } from '../utils/terminalTabs'
     import BranchChip from './BranchChip.vue'
     import CloseXIcon from './CloseXIcon.vue'
     import TerminalView from './TerminalView.vue'
@@ -38,17 +50,21 @@
     const repoStore = useRepoStore()
     const ui = useUiStore()
 
-    const tabs = computed(() => terminalStore.repoTerminals(props.repoPath)?.tabs ?? [])
-    const activeId = computed(() => terminalStore.repoTerminals(props.repoPath)?.activeId ?? null)
+    const state = computed(() => terminalStore.repoTerminals(props.repoPath))
+    const tabs = computed(() => state.value?.tabs ?? [])
+    const activeId = computed(() => state.value?.activeId ?? null)
     const atCap = computed(() => tabs.value.length >= terminalStore.maxPerRepo)
     /**
-     * Shells on screen, in grid order. More than one turns `.terminal-views` into the split grid; a tab outside the split is shown alone
-     * while the store keeps the split for when one of its shells is active again.
+     * Shells on screen, in reading order. The split layout holds the panes; a tab outside it is shown alone while the store keeps the
+     * split for when one of its shells is active again.
      */
-    const paneIds = computed(() => visiblePanes(terminalStore.repoTerminals(props.repoPath)?.paneIds ?? [], activeId.value))
+    const layout = computed(() => state.value?.layout ?? null)
+    const layoutIds = computed(() => paneLayoutIds(layout.value))
+    const paneIds = computed(() => visiblePanes(layoutIds.value, activeId.value))
     const isSplit = computed(() => paneIds.value.length > 1)
-    const colRatio = computed(() => terminalStore.repoTerminals(props.repoPath)?.colRatio ?? 0.5)
-    const rowRatio = computed(() => terminalStore.repoTerminals(props.repoPath)?.rowRatio ?? 0.5)
+    const rects = computed(() => (isSplit.value && layout.value ? layoutRects(layout.value) : []))
+    const rectOf = computed(() => new Map(rects.value.map(rect => [rect.id, rect])))
+    const handles = computed(() => (isSplit.value && layout.value ? splitHandles(layout.value) : []))
 
     /**
      * The branch this panel's repo is on. Read from the repo tab list, not the active-repo global — panels stay mounted for repos that are
@@ -233,32 +249,126 @@
     function onDragEnd() {
         draggingId.value = null
         dropHint.value = null
+        dropTarget.value = null
     }
 
-    /** Dropping a dragged tab on the shell area shows it next to the others; the hint says whether this drop would do anything. */
+    /** Dropping a dragged tab on a shell edge splits that pane — or moves the shell there when it is already on screen. */
     const dropHint = ref<{ ok: boolean; text: string } | null>(null)
+    /** The pane and edge the pointer points at while a tab is dragged — the striped half shows where that shell will go. */
+    const dropTarget = ref<{ id: string; edge: PaneEdge } | null>(null)
+    /** The shell being dragged by its pane chip (the swap/move gesture), and the pane it would swap with. */
+    const draggingPaneId = ref<string | null>(null)
+    const paneDropTarget = ref<string | null>(null)
 
-    function checkDrop(): { ok: boolean; text: string } | null {
+    /**
+     * Whether the current tab drag can land: an off-screen shell splits the target (unless the split is full), while a shell already on
+     * screen moves there — landing on its own pane does nothing, so the hint asks for another one.
+     */
+    function checkDrop(target: { id: string; edge: PaneEdge } | null): { ok: boolean; text: string } | null {
         const id = draggingId.value
         if (!id) return null
-        if (paneIds.value.includes(id)) return { ok: false, text: 'Already on screen' }
+        if (paneIds.value.includes(id)) {
+            if (!target || target.id === id) return { ok: false, text: 'Drop on another pane to move it' }
+            return { ok: true, text: `Move here · ${paneIds.value.length}/${MAX_TERMINAL_PANES}` }
+        }
         if (paneIds.value.length >= MAX_TERMINAL_PANES) {
             return { ok: false, text: `Up to ${MAX_TERMINAL_PANES} terminals side by side — remove one first` }
         }
-        return { ok: true, text: `Drop to show side by side · ${paneIds.value.length + 1}/${MAX_TERMINAL_PANES}` }
+        return { ok: true, text: `Drop to split · ${paneIds.value.length + 1}/${MAX_TERMINAL_PANES}` }
+    }
+
+    /** Panes on screen after the drop: a move keeps the count, an off-screen shell adds one. */
+    const dropCount = computed(() => {
+        if (draggingPaneId.value) return paneIds.value.length
+        const id = draggingId.value
+        return id && paneIds.value.includes(id) ? paneIds.value.length : paneIds.value.length + 1
+    })
+
+    /** Label on the striped half — whichever shell is being dragged. */
+    const dropLabel = computed(() => {
+        const id = draggingId.value ?? draggingPaneId.value
+        return id ? tabLabel(id) : ''
+    })
+
+    /** The visible pane under the pointer, else the nearest one (the pointer can sit on a 6px splitter or in an outer gap). */
+    function paneAt(clientX: number, clientY: number): HTMLElement | null {
+        const panes = viewsEl.value?.querySelectorAll<HTMLElement>('.terminal-pane') ?? []
+        let best: HTMLElement | null = null
+        let bestDistance = Infinity
+        for (const pane of panes) {
+            const box = pane.getBoundingClientRect()
+            if (box.width === 0 || box.height === 0) continue
+            const dx = clientX < box.left ? box.left - clientX : clientX > box.right ? clientX - box.right : 0
+            const dy = clientY < box.top ? box.top - clientY : clientY > box.bottom ? clientY - box.bottom : 0
+            const distance = dx * dx + dy * dy
+            if (distance < bestDistance) {
+                best = pane
+                bestDistance = distance
+            }
+        }
+        return best
+    }
+
+    /** The middle of a pane: dropping a pane chip there swaps the two, while its edges move the shell. */
+    const PANE_SWAP_ZONE = 0.3
+
+    function isPaneSwapZone(fx: number, fy: number): boolean {
+        return fx > PANE_SWAP_ZONE && fx < 1 - PANE_SWAP_ZONE && fy > PANE_SWAP_ZONE && fy < 1 - PANE_SWAP_ZONE
     }
 
     /**
-     * A droppable tab previews the layout after the drop: the panes on screen in their new places and the new one (always last, as
-     * `addPane` does) as a striped slot. The preview is its own layer over the real grid, so the live shells never resize mid-drag.
+     * The target under the pointer, for either drag gesture: a tab splits/moves to the nearest edge, while a pane chip uses the same
+     * edges to move and the middle of another pane to swap.
      */
-    const ghostCount = computed(() => paneIds.value.length + 1)
-    const ghostGridStyle = computed(() => gridTracks(ghostCount.value))
+    function updateDropTarget(event: DragEvent) {
+        const chipId = draggingPaneId.value
+        if (!draggingId.value && !chipId) {
+            dropTarget.value = null
+            paneDropTarget.value = null
+            return
+        }
+        const pane = paneAt(event.clientX, event.clientY)
+        const id = pane?.dataset.paneId
+        if (!pane || !id) {
+            dropTarget.value = null
+            paneDropTarget.value = null
+            return
+        }
+        const box = pane.getBoundingClientRect()
+        const fx = (event.clientX - box.left) / box.width
+        const fy = (event.clientY - box.top) / box.height
+        if (chipId) {
+            // Dropping a pane on itself is a no-op either way.
+            const onSelf = id === chipId
+            const swap = !onSelf && isPaneSwapZone(fx, fy)
+            paneDropTarget.value = swap ? id : null
+            dropTarget.value = onSelf || swap ? null : { id, edge: paneEdgeAt(fx, fy) }
+            return
+        }
+        paneDropTarget.value = null
+        dropTarget.value = { id, edge: paneEdgeAt(fx, fy) }
+    }
 
     function onViewsDragOver(event: DragEvent) {
-        const check = checkDrop()
+        if (draggingPaneId.value) {
+            updateDropTarget(event)
+            if (!paneDropTarget.value && !dropTarget.value) return
+            event.preventDefault()
+            if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
+            return
+        }
+        if (!draggingId.value) {
+            dropHint.value = null
+            dropTarget.value = null
+            return
+        }
+        updateDropTarget(event)
+        const check = checkDrop(dropTarget.value)
         dropHint.value = check
-        if (!check?.ok) return
+        if (!check?.ok) {
+            dropTarget.value = null
+            return
+        }
         event.preventDefault()
         if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
     }
@@ -266,46 +376,55 @@
     function onViewsDragLeave(event: DragEvent) {
         // dragleave also fires when the pointer crosses into a child (a pane, the xterm) — only a real exit clears the hint.
         const views = event.currentTarget as HTMLElement
-        if (!views.contains(event.relatedTarget as Node | null)) dropHint.value = null
+        if (views.contains(event.relatedTarget as Node | null)) return
+        dropHint.value = null
+        dropTarget.value = null
+        paneDropTarget.value = null
     }
 
     function onViewsDrop(event: DragEvent) {
-        event.preventDefault()
+        const chipId = draggingPaneId.value
+        if (chipId) {
+            event.preventDefault()
+            updateDropTarget(event)
+            const swapWith = paneDropTarget.value
+            const target = dropTarget.value
+            onPaneChipDragEnd()
+            if (swapWith) terminalStore.swapTerminalPanes(props.repoPath, chipId, swapWith)
+            else if (target) terminalStore.dropTerminalPane(props.repoPath, chipId, target.id, target.edge)
+            return
+        }
         const id = draggingId.value
+        if (!id) return
+        event.preventDefault()
+        // The last dragover usually set this; the drop event itself is the last word on where the pointer is.
+        updateDropTarget(event)
+        const target = dropTarget.value
+        const check = checkDrop(target)
         onDragEnd()
         // The activeId watcher hands the keyboard to the dropped shell.
-        if (id) terminalStore.addTerminalPane(props.repoPath, id)
+        if (check?.ok && target) terminalStore.dropTerminalPane(props.repoPath, id, target.id, target.edge)
     }
 
-    /** Drag a pane's name chip onto another pane to swap their places; the swap lands on drop, so the shells resize once. */
-    const draggingPaneId = ref<string | null>(null)
-    const paneDropTarget = ref<string | null>(null)
-
+    /**
+     * Drag a pane's name chip to move its shell: near another pane's edge it lands in that half, and the middle of another pane swaps
+     * the two. Applied on drop, so the shells resize once.
+     */
     function onPaneChipDragStart(id: string, event: DragEvent) {
         draggingPaneId.value = id
+        dropHint.value = null
+        dropTarget.value = null
+        paneDropTarget.value = null
         if (event.dataTransfer) {
             event.dataTransfer.effectAllowed = 'move'
             event.dataTransfer.setData('text/plain', id)
         }
     }
 
-    function onPaneDragOver(id: string, event: DragEvent) {
-        const from = draggingPaneId.value
-        if (!from) return
-        event.preventDefault()
-        if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
-        paneDropTarget.value = from === id ? null : id
-    }
-
-    function onPaneDrop(id: string) {
-        const from = draggingPaneId.value
-        if (from) terminalStore.swapTerminalPanes(props.repoPath, from, id)
-        onPaneChipDragEnd()
-    }
-
     function onPaneChipDragEnd() {
         draggingPaneId.value = null
         paneDropTarget.value = null
+        dropTarget.value = null
     }
 
     /** A click or keystroke into a pane makes it the active one, so Ctrl+W and the tab strip follow what the user is typing into. */
@@ -313,46 +432,71 @@
         if (id !== activeId.value) terminalStore.setActiveTerminal(props.repoPath, id)
     }
 
-    function paneArea(id: string): string | undefined {
-        if (!isSplit.value) return undefined
-        return paneGridArea(paneIds.value.indexOf(id), paneIds.value.length)
-    }
-
-    function paneCorners(id: string): { left: boolean; right: boolean } {
-        if (!isSplit.value || !paneIds.value.includes(id)) return { left: false, right: false }
-        return paneBottomCorners(paneIds.value.indexOf(id), paneIds.value.length)
-    }
-
     const PANE_SPLITTER_PX = 6
+    /** Half the gap goes to each side of a boundary, so two panes leave exactly one splitter-wide gutter. */
+    const PANE_GAP_PX = PANE_SPLITTER_PX / 2
 
-    /** Integer fr shares (scaled ×1000) — float shares can sum just under 1fr, which leaves part of the grid unused. */
-    function track(ratio: number): string {
-        const first = Math.round(ratio * 1000)
-        return `minmax(0, ${first}fr) ${PANE_SPLITTER_PX}px minmax(0, ${1000 - first}fr)`
+    function percent(value: number): string {
+        return (value * 100).toFixed(4)
     }
 
-    function gridTracks(count: number) {
+    /** Absolute box of a pane from the split tree (percentages), inset by its share of the gap at internal boundaries. */
+    function paneStyle(id: string): Record<string, string> | undefined {
+        if (!isSplit.value) return undefined
+        const rect = rectOf.value.get(id)
+        if (!rect) return undefined
+        const left = rect.x > 1e-6 ? PANE_GAP_PX : 0
+        const right = rect.x + rect.w < 1 - 1e-6 ? PANE_GAP_PX : 0
+        const top = rect.y > 1e-6 ? PANE_GAP_PX : 0
+        const bottom = rect.y + rect.h < 1 - 1e-6 ? PANE_GAP_PX : 0
         return {
-            gridTemplateColumns: track(colRatio.value),
-            gridTemplateRows: count >= 3 ? track(rowRatio.value) : 'minmax(0, 1fr)',
+            left: `calc(${percent(rect.x)}% + ${left}px)`,
+            top: `calc(${percent(rect.y)}% + ${top}px)`,
+            width: `calc(${percent(rect.w)}% - ${left + right}px)`,
+            height: `calc(${percent(rect.h)}% - ${top + bottom}px)`,
         }
     }
 
-    const gridStyle = computed(() => (isSplit.value ? gridTracks(paneIds.value.length) : undefined))
+    function paneCorners(id: string): { left: boolean; right: boolean } {
+        const rect = rectOf.value.get(id)
+        return rect ? paneRectCorners(rect) : { left: false, right: false }
+    }
 
-    /** The column splitter runs the full height only when both rows are split; with three panes the bottom one spans it. */
-    const colSplitterArea = computed(() => (paneIds.value.length === 4 ? '1 / 2 / 4 / 3' : '1 / 2 / 2 / 3'))
+    /** One split's 6px drag line, centred on its boundary and spanning only its own region. */
+    function splitterStyle(handle: PaneSplitHandle): Record<string, string> {
+        if (handle.dir === 'col') {
+            return {
+                left: `calc(${percent(handle.x + handle.w * handle.ratio)}% - ${PANE_SPLITTER_PX / 2}px)`,
+                top: `${percent(handle.y)}%`,
+                width: `${PANE_SPLITTER_PX}px`,
+                height: `${percent(handle.h)}%`,
+            }
+        }
+        return {
+            left: `${percent(handle.x)}%`,
+            top: `calc(${percent(handle.y + handle.h * handle.ratio)}% - ${PANE_SPLITTER_PX / 2}px)`,
+            width: `${percent(handle.w)}%`,
+            height: `${PANE_SPLITTER_PX}px`,
+        }
+    }
 
     const viewsEl = ref<HTMLElement | null>(null)
 
-    function startPaneResize(axis: 'col' | 'row', event: MouseEvent) {
+    function startPaneResize(handle: PaneSplitHandle, event: MouseEvent) {
         const views = viewsEl.value
         if (!views) return
         event.preventDefault()
-        const rect = views.getBoundingClientRect()
+        const box = views.getBoundingClientRect()
+        const region = {
+            left: box.left + handle.x * box.width,
+            top: box.top + handle.y * box.height,
+            width: handle.w * box.width,
+            height: handle.h * box.height,
+        }
         const onMove = (move: MouseEvent) => {
-            const ratio = axis === 'col' ? (move.clientX - rect.left) / rect.width : (move.clientY - rect.top) / rect.height
-            terminalStore.setPaneRatio(props.repoPath, axis, ratio)
+            const ratio =
+                handle.dir === 'col' ? (move.clientX - region.left) / region.width : (move.clientY - region.top) / region.height
+            terminalStore.setSplitRatio(props.repoPath, handle.path, ratio)
         }
         const onUp = () => {
             window.removeEventListener('mousemove', onMove)
@@ -363,22 +507,27 @@
     }
 
     /** Arrows move the splitter 10px (Shift: 40px), Home/End jump to the bounds — the same keys as every other splitter. */
-    function onPaneSplitterKeydown(axis: 'col' | 'row', event: KeyboardEvent) {
+    function onPaneSplitterKeydown(handle: PaneSplitHandle, event: KeyboardEvent) {
         const views = viewsEl.value
         if (!views) return
-        const size = axis === 'col' ? views.clientWidth : views.clientHeight
-        const current = axis === 'col' ? colRatio.value : rowRatio.value
+        const box = views.getBoundingClientRect()
+        const size = handle.dir === 'col' ? handle.w * box.width : handle.h * box.height
         const step = (event.shiftKey ? 40 : 10) / Math.max(size, 1)
-        const back = axis === 'col' ? 'ArrowLeft' : 'ArrowUp'
-        const forward = axis === 'col' ? 'ArrowRight' : 'ArrowDown'
+        const back = handle.dir === 'col' ? 'ArrowLeft' : 'ArrowUp'
+        const forward = handle.dir === 'col' ? 'ArrowRight' : 'ArrowDown'
         let next: number
-        if (event.key === back) next = current - step
-        else if (event.key === forward) next = current + step
+        if (event.key === back) next = handle.ratio - step
+        else if (event.key === forward) next = handle.ratio + step
         else if (event.key === 'Home') next = MIN_PANE_RATIO
         else if (event.key === 'End') next = MAX_PANE_RATIO
         else return
         event.preventDefault()
-        terminalStore.setPaneRatio(props.repoPath, axis, next)
+        terminalStore.setSplitRatio(props.repoPath, handle.path, next)
+    }
+
+    /** The three zones the drag is NOT over, drawn as faint guides inside the pointed pane. */
+    function otherEdges(edge: PaneEdge): PaneEdge[] {
+        return (['left', 'right', 'top', 'bottom'] as PaneEdge[]).filter(candidate => candidate !== edge)
     }
 
     defineExpose({ focusActive, renameActive })
@@ -511,12 +660,11 @@
                 </span>
             </span>
         </header>
-        <!-- Panes stay in tab order in the DOM; with more than one on screen, grid-area places each in the split grid. -->
+        <!-- Panes stay in tab order in the DOM; with more than one on screen, the split tree gives each an absolute box. -->
         <div
             ref="viewsEl"
             class="terminal-views"
-            :class="{ split: isSplit, 'drop-ready': dropHint?.ok, 'drop-blocked': dropHint && !dropHint.ok }"
-            :style="gridStyle"
+            :class="{ split: isSplit, 'drop-targeting': !!dropTarget, 'drop-blocked': dropHint && !dropHint.ok }"
             @dragover="onViewsDragOver"
             @dragleave="onViewsDragLeave"
             @drop="onViewsDrop">
@@ -529,20 +677,20 @@
                     'active-pane': tab.id === activeId,
                     'pane-dragging': tab.id === draggingPaneId,
                     'pane-drop-target': tab.id === paneDropTarget,
+                    'drop-target-pane': dropTarget?.id === tab.id,
                     'corner-bottom-left': paneCorners(tab.id).left,
                     'corner-bottom-right': paneCorners(tab.id).right,
                 }"
-                :style="{ gridArea: paneArea(tab.id) }"
-                @focusin="onPaneFocus(tab.id)"
-                @dragover="onPaneDragOver(tab.id, $event)"
-                @drop="onPaneDrop(tab.id)">
+                :data-pane-id="tab.id"
+                :style="paneStyle(tab.id)"
+                @focusin="onPaneFocus(tab.id)">
                 <div
                     v-if="isSplit"
                     class="terminal-pane-bar">
                     <span
                         class="terminal-pane-label"
                         draggable="true"
-                        :title="`${tabLabel(tab.id)} — drag onto another pane to swap`"
+                        :title="`${tabLabel(tab.id)} — drag to a pane edge to move, its centre to swap`"
                         @dragstart="onPaneChipDragStart(tab.id, $event)"
                         @dragend="onPaneChipDragEnd">
                         {{ tabLabel(tab.id) }}
@@ -564,57 +712,44 @@
                     :terminal-id="tab.id"
                     :visible="visible && paneIds.includes(tab.id)"
                     @exit="emit('exit', tab.id)" />
+                <!-- Edge zones: the dragged tab will take this half of this pane. Faint guides mark the other three edges. -->
+                <template v-if="dropTarget?.id === tab.id">
+                    <span
+                        class="terminal-drop-guides"
+                        aria-hidden="true">
+                        <i
+                            v-for="edge in otherEdges(dropTarget.edge)"
+                            :key="edge"
+                            :class="edge" />
+                    </span>
+                    <div
+                        class="terminal-drop-zone"
+                        :class="dropTarget.edge"
+                        aria-hidden="true">
+                        <strong>{{ dropLabel }}</strong>
+                        <small>{{ dropCount }}/{{ MAX_TERMINAL_PANES }}</small>
+                    </div>
+                </template>
             </div>
             <div
-                v-if="isSplit"
-                class="terminal-pane-splitter col"
-                :style="{ gridArea: colSplitterArea }"
+                v-for="handle in handles"
+                :key="handle.path.join('-')"
+                class="terminal-pane-splitter"
+                :class="handle.dir === 'col' ? 'col' : 'row'"
+                :style="splitterStyle(handle)"
                 role="separator"
-                aria-orientation="vertical"
-                aria-label="Resize terminal columns"
-                :aria-valuenow="Math.round(colRatio * 100)"
+                :aria-orientation="handle.dir === 'col' ? 'vertical' : 'horizontal'"
+                :aria-label="handle.dir === 'col' ? 'Resize terminal columns' : 'Resize terminal rows'"
+                :aria-valuenow="Math.round(handle.ratio * 100)"
                 :aria-valuemin="MIN_PANE_RATIO * 100"
                 :aria-valuemax="MAX_PANE_RATIO * 100"
                 tabindex="0"
                 title="Drag to resize — double-click to reset"
-                @mousedown="startPaneResize('col', $event)"
-                @dblclick="terminalStore.setPaneRatio(repoPath, 'col', 0.5)"
-                @keydown="onPaneSplitterKeydown('col', $event)" />
+                @mousedown="startPaneResize(handle, $event)"
+                @dblclick="terminalStore.setSplitRatio(repoPath, handle.path, 0.5)"
+                @keydown="onPaneSplitterKeydown(handle, $event)" />
             <div
-                v-if="paneIds.length >= 3"
-                class="terminal-pane-splitter row"
-                style="grid-area: 2 / 1 / 3 / 4"
-                role="separator"
-                aria-orientation="horizontal"
-                aria-label="Resize terminal rows"
-                :aria-valuenow="Math.round(rowRatio * 100)"
-                :aria-valuemin="MIN_PANE_RATIO * 100"
-                :aria-valuemax="MAX_PANE_RATIO * 100"
-                tabindex="0"
-                title="Drag to resize — double-click to reset"
-                @mousedown="startPaneResize('row', $event)"
-                @dblclick="terminalStore.setPaneRatio(repoPath, 'row', 0.5)"
-                @keydown="onPaneSplitterKeydown('row', $event)" />
-            <div
-                v-if="dropHint?.ok"
-                class="terminal-drop-ghost"
-                :style="ghostGridStyle">
-                <div
-                    v-for="(id, index) in paneIds"
-                    :key="id"
-                    class="terminal-drop-ghost-pane"
-                    :style="{ gridArea: paneGridArea(index, ghostCount) }">
-                    <span class="terminal-pane-label">{{ tabLabel(id) }}</span>
-                </div>
-                <div
-                    class="terminal-drop-hint"
-                    :style="{ gridArea: paneGridArea(paneIds.length, ghostCount) }">
-                    <strong>{{ draggingId ? tabLabel(draggingId) : '' }}</strong>
-                    <small>{{ dropHint.text }}</small>
-                </div>
-            </div>
-            <div
-                v-else-if="dropHint"
+                v-if="dropHint && !dropHint.ok"
                 class="terminal-drop-hint blocked">
                 {{ dropHint.text }}
             </div>

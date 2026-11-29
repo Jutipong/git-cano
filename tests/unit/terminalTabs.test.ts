@@ -1,28 +1,55 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-    activatePane,
-    addPane,
+    activatePaneLayout,
     canAddTerminal,
     clampPaneRatio,
+    layoutRects,
+    MAX_PANE_RATIO,
     MAX_TERMINAL_PANES,
+    MIN_PANE_RATIO,
+    movePaneToEdge,
     moveTerminalTab,
     nextTerminalNumber,
     nextTerminalTabId,
-    paneBottomCorners,
-    paneGridArea,
+    paneAbove,
+    paneBelow,
+    paneEdgeAt,
+    paneLayoutIds,
+    paneRectCorners,
     prevTerminalTabId,
-    removePane,
-    swapPanes,
+    removePaneFromLayout,
+    setLayoutSplitRatio,
+    splitHandles,
+    splitPaneAtEdge,
+    swapLayoutPanes,
     terminalTabLabel,
-    verticalPaneId,
     visiblePanes,
+    type PaneLayout,
     type TerminalTab,
 } from '../../src/renderer/src/utils/terminalTabs'
 
 function tab(id: string, shell: TerminalTab['shell'], number: number, name: string | null = null): TerminalTab {
     const shellLabel = shell === 'cmd' ? 'cmd' : shell === 'pwsh' ? 'pwsh' : 'powershell'
     return { id, shell, shellLabel, number, name }
+}
+
+function leaf(id: string): PaneLayout {
+    return { kind: 'leaf', id }
+}
+
+function split(dir: 'col' | 'row', a: PaneLayout, b: PaneLayout, ratio = 0.5): PaneLayout {
+    return { kind: 'split', dir, ratio, a, b }
+}
+
+/** a on the left (full height), b over c on the right. */
+function threePaneLayout(): PaneLayout {
+    return split('col', leaf('a'), split('row', leaf('b'), leaf('c')))
+}
+
+/** The classic 2x2, in reading order. */
+function fourPaneLayout(): PaneLayout {
+    return split('row', split('col', leaf('a'), leaf('b')), split('col', leaf('c'), leaf('d')))
 }
 
 describe('terminalTabLabel', () => {
@@ -117,147 +144,207 @@ describe('moveTerminalTab', () => {
     })
 })
 
-describe('addPane', () => {
-    it('appends a shell that is not on screen yet', () => {
-        expect(addPane(['t1'], 't2')).toEqual(['t1', 't2'])
-    })
-
-    it('ignores a shell already shown and a full grid', () => {
-        const panes = ['t1', 't2']
-        expect(addPane(panes, 't2')).toBe(panes)
-        const full = ['t1', 't2', 't3', 't4']
-        expect(full).toHaveLength(MAX_TERMINAL_PANES)
-        expect(addPane(full, 't5')).toBe(full)
+describe('paneLayoutIds', () => {
+    it('walks a split in reading order', () => {
+        expect(paneLayoutIds(threePaneLayout())).toEqual(['a', 'b', 'c'])
+        expect(paneLayoutIds(fourPaneLayout())).toEqual(['a', 'b', 'c', 'd'])
+        expect(paneLayoutIds(null)).toEqual([])
     })
 })
 
-describe('removePane', () => {
-    it('takes a shell off the grid', () => {
-        expect(removePane(['t1', 't2', 't3'], 't2')).toEqual(['t1', 't3'])
-    })
-
-    it('keeps the last pane and ignores unknown ids', () => {
-        const single = ['t1']
-        expect(removePane(single, 't1')).toBe(single)
-        const panes = ['t1', 't2']
-        expect(removePane(panes, 'gone')).toBe(panes)
-    })
-})
-
-describe('activatePane', () => {
-    it('keeps a split grid, whether or not the tab is part of it', () => {
-        const split = ['t1', 't2', 't3']
-        expect(activatePane(split, 't2')).toBe(split)
-        expect(activatePane(split, 't4')).toBe(split)
+describe('activatePaneLayout', () => {
+    it('keeps a split as it is, whether or not the tab is part of it', () => {
+        const layout = threePaneLayout()
+        expect(activatePaneLayout(layout, 'b')).toBe(layout)
+        expect(activatePaneLayout(layout, 'z')).toBe(layout)
     })
 
     it('makes the tab the single pane when there is no split', () => {
-        expect(activatePane(['t1'], 't2')).toEqual(['t2'])
-        expect(activatePane([], 't1')).toEqual(['t1'])
-        const single = ['t1']
-        expect(activatePane(single, 't1')).toBe(single)
+        expect(activatePaneLayout(null, 'a')).toEqual(leaf('a'))
+        expect(activatePaneLayout(leaf('a'), 'b')).toEqual(leaf('b'))
+        const single = leaf('a')
+        expect(activatePaneLayout(single, 'a')).toBe(single)
+    })
+})
+
+describe('splitPaneAtEdge', () => {
+    it('halves the pointed pane on each edge', () => {
+        expect(splitPaneAtEdge(leaf('a'), 'a', 'right', 'b')).toEqual(split('col', leaf('a'), leaf('b')))
+        expect(splitPaneAtEdge(leaf('a'), 'a', 'left', 'b')).toEqual(split('col', leaf('b'), leaf('a')))
+        expect(splitPaneAtEdge(leaf('a'), 'a', 'top', 'b')).toEqual(split('row', leaf('b'), leaf('a')))
+        expect(splitPaneAtEdge(leaf('a'), 'a', 'bottom', 'b')).toEqual(split('row', leaf('a'), leaf('b')))
+    })
+
+    it('splits a pane nested inside the tree without moving the others', () => {
+        const next = splitPaneAtEdge(threePaneLayout(), 'b', 'right', 'x')
+        expect(next).not.toBeNull()
+        expect(paneLayoutIds(next!)).toEqual(['a', 'b', 'x', 'c'])
+        expect(layoutRects(next!)).toEqual([
+            { id: 'a', x: 0, y: 0, w: 0.5, h: 1 },
+            { id: 'b', x: 0.5, y: 0, w: 0.25, h: 0.5 },
+            { id: 'x', x: 0.75, y: 0, w: 0.25, h: 0.5 },
+            { id: 'c', x: 0.5, y: 0.5, w: 0.5, h: 0.5 },
+        ])
+    })
+
+    it('refuses an unknown pane, a duplicate and a full split', () => {
+        expect(splitPaneAtEdge(leaf('a'), 'gone', 'right', 'b')).toBeNull()
+        expect(splitPaneAtEdge(leaf('a'), 'a', 'right', 'a')).toBeNull()
+        const full = fourPaneLayout()
+        expect(MAX_TERMINAL_PANES).toBe(4)
+        expect(splitPaneAtEdge(full, 'a', 'right', 'e')).toBeNull()
+    })
+})
+
+describe('removePaneFromLayout', () => {
+    it('collapses the freed space into the sibling', () => {
+        expect(removePaneFromLayout(threePaneLayout(), 'a')).toEqual(split('row', leaf('b'), leaf('c')))
+        expect(removePaneFromLayout(threePaneLayout(), 'b')).toEqual(split('col', leaf('a'), leaf('c')))
+        expect(removePaneFromLayout(threePaneLayout(), 'c')).toEqual(split('col', leaf('a'), leaf('b')))
+    })
+
+    it('ignores unknown ids and keeps the last pane', () => {
+        const layout = threePaneLayout()
+        expect(removePaneFromLayout(layout, 'gone')).toBeNull()
+        expect(removePaneFromLayout(leaf('a'), 'a')).toBeNull()
+        expect(removePaneFromLayout(null, 'a')).toBeNull()
+    })
+})
+
+describe('movePaneToEdge', () => {
+    it('moves an on-screen shell next to another pane without changing the count', () => {
+        const next = movePaneToEdge(threePaneLayout(), 'c', 'a', 'right')
+        expect(next).not.toBeNull()
+        expect(paneLayoutIds(next!)).toEqual(['a', 'c', 'b'])
+        expect(layoutRects(next!)).toEqual([
+            { id: 'a', x: 0, y: 0, w: 0.25, h: 1 },
+            { id: 'c', x: 0.25, y: 0, w: 0.25, h: 1 },
+            { id: 'b', x: 0.5, y: 0, w: 0.5, h: 1 },
+        ])
+    })
+
+    it('leaves the layout alone when the shell is dropped on itself or is unknown', () => {
+        expect(movePaneToEdge(threePaneLayout(), 'c', 'c', 'right')).toBeNull()
+        expect(movePaneToEdge(threePaneLayout(), 'c', 'gone', 'right')).toBeNull()
+        expect(movePaneToEdge(threePaneLayout(), 'gone', 'a', 'right')).toBeNull()
+        expect(movePaneToEdge(leaf('a'), 'a', 'a', 'right')).toBeNull()
+    })
+})
+
+describe('swapLayoutPanes', () => {
+    it('swaps two shells between their boxes', () => {
+        const next = swapLayoutPanes(threePaneLayout(), 'a', 'c')
+        expect(paneLayoutIds(next!)).toEqual(['c', 'b', 'a'])
+    })
+
+    it('leaves the layout alone for the same or unknown ids', () => {
+        const layout = threePaneLayout()
+        expect(swapLayoutPanes(layout, 'a', 'a')).toBe(layout)
+        expect(swapLayoutPanes(layout, 'a', 'gone')).toBe(layout)
+        expect(swapLayoutPanes(layout, 'gone', 'a')).toBe(layout)
+    })
+})
+
+describe('setLayoutSplitRatio', () => {
+    it('moves the split at the given path', () => {
+        const layout = threePaneLayout()
+        const next = setLayoutSplitRatio(layout, [1], 0.3)
+        expect(next).toEqual(split('col', leaf('a'), split('row', leaf('b'), leaf('c'), 0.3)))
+        const root = setLayoutSplitRatio(layout, [], 0.7)
+        expect(root).toEqual(split('col', leaf('a'), split('row', leaf('b'), leaf('c')), 0.7))
+    })
+
+    it('clamps to the splitter bounds', () => {
+        const low = setLayoutSplitRatio(threePaneLayout(), [], 0.05)
+        const high = setLayoutSplitRatio(threePaneLayout(), [], 0.95)
+        expect(low.kind === 'split' && low.ratio).toBe(MIN_PANE_RATIO)
+        expect(high.kind === 'split' && high.ratio).toBe(MAX_PANE_RATIO)
+        expect(clampPaneRatio(0.5)).toBe(0.5)
+    })
+})
+
+describe('layoutRects', () => {
+    it('gives every leaf a normalised box in reading order', () => {
+        expect(layoutRects(threePaneLayout())).toEqual([
+            { id: 'a', x: 0, y: 0, w: 0.5, h: 1 },
+            { id: 'b', x: 0.5, y: 0, w: 0.5, h: 0.5 },
+            { id: 'c', x: 0.5, y: 0.5, w: 0.5, h: 0.5 },
+        ])
+        expect(layoutRects(fourPaneLayout())).toEqual([
+            { id: 'a', x: 0, y: 0, w: 0.5, h: 0.5 },
+            { id: 'b', x: 0.5, y: 0, w: 0.5, h: 0.5 },
+            { id: 'c', x: 0, y: 0.5, w: 0.5, h: 0.5 },
+            { id: 'd', x: 0.5, y: 0.5, w: 0.5, h: 0.5 },
+        ])
+    })
+})
+
+describe('splitHandles', () => {
+    it('lists every split with its box and path', () => {
+        expect(splitHandles(threePaneLayout())).toEqual([
+            { path: [], dir: 'col', ratio: 0.5, x: 0, y: 0, w: 1, h: 1 },
+            { path: [1], dir: 'row', ratio: 0.5, x: 0.5, y: 0, w: 0.5, h: 1 },
+        ])
+        expect(splitHandles(fourPaneLayout()).map(handle => handle.path)).toEqual([[], [0], [1]])
+    })
+})
+
+describe('paneEdgeAt', () => {
+    it('picks the nearest edge of the pane', () => {
+        expect(paneEdgeAt(0.05, 0.5)).toBe('left')
+        expect(paneEdgeAt(0.95, 0.5)).toBe('right')
+        expect(paneEdgeAt(0.5, 0.05)).toBe('top')
+        expect(paneEdgeAt(0.5, 0.95)).toBe('bottom')
+        expect(paneEdgeAt(0.4, 0.15)).toBe('top')
+    })
+
+    it('gives the right edge an exact centre tie', () => {
+        expect(paneEdgeAt(0.5, 0.5)).toBe('right')
+    })
+})
+
+describe('paneAbove / paneBelow', () => {
+    it('walks the rows of a stacked split', () => {
+        const rects = layoutRects(threePaneLayout())
+        expect(paneBelow(rects, 'b')).toBe('c')
+        expect(paneAbove(rects, 'c')).toBe('b')
+        expect(paneAbove(rects, 'b')).toBeNull()
+    })
+
+    it('finds the pane underneath in a 2x2 layout', () => {
+        const rects = layoutRects(fourPaneLayout())
+        expect(paneBelow(rects, 'a')).toBe('c')
+        expect(paneBelow(rects, 'b')).toBe('d')
+        expect(paneAbove(rects, 'c')).toBe('a')
+        expect(paneAbove(rects, 'd')).toBe('b')
+        expect(paneBelow(rects, 'c')).toBeNull()
+    })
+
+    it('does not move to a pane beside it or when the active tab is unknown', () => {
+        const rects = layoutRects(fourPaneLayout())
+        expect(paneAbove(rects, 'a')).toBeNull()
+        expect(paneBelow(rects, 'gone')).toBeNull()
+        expect(paneAbove([], null)).toBeNull()
+    })
+})
+
+describe('paneRectCorners', () => {
+    it('rounds only the panel card bottom corners', () => {
+        expect(paneRectCorners({ id: 'a', x: 0, y: 0, w: 1, h: 1 })).toEqual({ left: true, right: true })
+        expect(paneRectCorners({ id: 'a', x: 0, y: 0.5, w: 0.5, h: 0.5 })).toEqual({ left: true, right: false })
+        expect(paneRectCorners({ id: 'b', x: 0.5, y: 0.5, w: 0.5, h: 0.5 })).toEqual({ left: false, right: true })
+        expect(paneRectCorners({ id: 'c', x: 0, y: 0, w: 1, h: 0.5 })).toEqual({ left: false, right: false })
     })
 })
 
 describe('visiblePanes', () => {
-    it('shows the grid while the active tab is part of it', () => {
-        const split = ['t1', 't2', 't3']
-        expect(visiblePanes(split, 't2')).toBe(split)
-        expect(visiblePanes(split, null)).toBe(split)
+    it('shows the split while the active tab is part of it', () => {
+        const splitIds = ['t1', 't2', 't3']
+        expect(visiblePanes(splitIds, 't2')).toBe(splitIds)
+        expect(visiblePanes(splitIds, null)).toBe(splitIds)
     })
 
-    it('shows a tab outside the grid alone', () => {
+    it('shows a tab outside the split alone', () => {
         expect(visiblePanes(['t1', 't2', 't3'], 't4')).toEqual(['t4'])
-    })
-})
-
-describe('paneGridArea', () => {
-    it('fills the single pane, splits two left | right and four as 2x2', () => {
-        expect(paneGridArea(0, 1)).toBe('1 / 1 / 2 / 2')
-        expect([0, 1].map(i => paneGridArea(i, 2))).toEqual(['1 / 1 / 2 / 2', '1 / 3 / 2 / 4'])
-        expect([0, 1, 2, 3].map(i => paneGridArea(i, 4))).toEqual([
-            '1 / 1 / 2 / 2',
-            '1 / 3 / 2 / 4',
-            '3 / 1 / 4 / 2',
-            '3 / 3 / 4 / 4',
-        ])
-    })
-
-    it('stretches the third of three panes across the bottom row', () => {
-        expect(paneGridArea(2, 3)).toBe('3 / 1 / 4 / 4')
-    })
-})
-
-describe('verticalPaneId', () => {
-    it('moves between the rows of a 2x2 grid, column by column', () => {
-        const grid = ['a', 'b', 'c', 'd']
-        expect(verticalPaneId(grid, 'a', 1)).toBe('c')
-        expect(verticalPaneId(grid, 'b', 1)).toBe('d')
-        expect(verticalPaneId(grid, 'c', -1)).toBe('a')
-        expect(verticalPaneId(grid, 'd', -1)).toBe('b')
-    })
-
-    it('leads both top panes of three to the spanning bottom one, and back up to the left', () => {
-        const grid = ['a', 'b', 'c']
-        expect(verticalPaneId(grid, 'a', 1)).toBe('c')
-        expect(verticalPaneId(grid, 'b', 1)).toBe('c')
-        expect(verticalPaneId(grid, 'c', -1)).toBe('a')
-    })
-
-    it('is null at the grid edge, without rows, or for a tab shown alone', () => {
-        expect(verticalPaneId(['a', 'b', 'c', 'd'], 'a', -1)).toBeNull()
-        expect(verticalPaneId(['a', 'b', 'c', 'd'], 'c', 1)).toBeNull()
-        expect(verticalPaneId(['a', 'b'], 'a', 1)).toBeNull()
-        expect(verticalPaneId(['a'], 'a', -1)).toBeNull()
-        expect(verticalPaneId(['a', 'b', 'c'], 'x', 1)).toBeNull()
-        expect(verticalPaneId(['a', 'b', 'c'], null, 1)).toBeNull()
-    })
-})
-
-describe('paneBottomCorners', () => {
-    const corners = (count: number) => Array.from({ length: count }, (_, i) => paneBottomCorners(i, count))
-
-    it('gives each side-by-side pane its own bottom corner', () => {
-        expect(corners(2)).toEqual([
-            { left: true, right: false },
-            { left: false, right: true },
-        ])
-    })
-
-    it('gives both bottom corners to the full-width third pane and none to the top row', () => {
-        expect(corners(3)).toEqual([
-            { left: false, right: false },
-            { left: false, right: false },
-            { left: true, right: true },
-        ])
-    })
-
-    it('rounds only the bottom row of a 2x2 grid', () => {
-        expect(corners(4)).toEqual([
-            { left: false, right: false },
-            { left: false, right: false },
-            { left: true, right: false },
-            { left: false, right: true },
-        ])
-    })
-})
-
-describe('swapPanes', () => {
-    it('swaps two panes in place', () => {
-        expect(swapPanes(['t1', 't2', 't3'], 't1', 't3')).toEqual(['t3', 't2', 't1'])
-    })
-
-    it('ignores the same pane and ids that are not on screen', () => {
-        const panes = ['t1', 't2']
-        expect(swapPanes(panes, 't1', 't1')).toBe(panes)
-        expect(swapPanes(panes, 't1', 'gone')).toBe(panes)
-    })
-})
-
-describe('clampPaneRatio', () => {
-    it('keeps every pane at least a fifth of the grid', () => {
-        expect(clampPaneRatio(0.05)).toBe(0.2)
-        expect(clampPaneRatio(0.5)).toBe(0.5)
-        expect(clampPaneRatio(0.95)).toBe(0.8)
     })
 })
