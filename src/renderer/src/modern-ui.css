@@ -4048,9 +4048,10 @@ body {
 .commit-msg-popover {
     position: absolute;
     top: calc(100% + 4px);
-    left: var(--graph-w);
+    /* clear the lane tick at the graph edge so the card's border does not sit on it */
+    left: calc(var(--graph-w) + var(--space-5));
     z-index: 40;
-    width: min(520px, calc(100% - var(--graph-w) - 24px));
+    width: min(520px, calc(100% - var(--graph-w) - var(--space-5) - 24px));
     min-width: 280px;
     overflow: hidden;
     white-space: normal;
