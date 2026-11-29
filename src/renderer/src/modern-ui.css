@@ -1322,7 +1322,7 @@ body {
     padding-right: 20px;
 }
 
-/* Open in + Open repo, pinned to the right end of the tab strip */
+/* Open in + Open repo, pinned to the right end of the tab strip behind a hairline */
 .tab-group-actions {
     flex: 0 0 auto;
     display: flex;
@@ -1331,7 +1331,15 @@ body {
     padding-left: 2px;
 }
 
-/* Round tinted chips, like the sync chips on the right */
+.tab-group-actions::before {
+    content: '';
+    flex: 0 0 1px;
+    height: 14px;
+    margin-right: var(--space-1);
+    background: var(--line-soft);
+}
+
+/* Neutral round icons: colour is reserved for the sync pill, these only tint on hover / while open */
 .tab-group-actions .tab-new,
 .tab-group-actions .open-in-btn {
     flex: 0 0 var(--control-h-md);
@@ -1340,26 +1348,19 @@ body {
     height: var(--control-h-md);
     margin-left: 0;
     padding: 0;
-    border-color: transparent;
-}
-
-.tab-group-actions .tab-new {
-    color: var(--green);
-    background: color-mix(in srgb, var(--green) 13%, transparent);
-}
-
-.tab-group-actions .open-in-btn {
-    color: var(--teal);
-    background: color-mix(in srgb, var(--teal) 13%, transparent);
+    color: var(--text-muted);
+    background: transparent;
+    border: 0;
 }
 
 .tab-group-actions .tab-new:hover {
-    background: color-mix(in srgb, var(--green) 24%, transparent);
+    color: var(--green);
+    background: color-mix(in srgb, var(--green) 14%, transparent);
 }
 
-.tab-group-actions .open-in-btn:hover {
+.tab-group-actions .open-in-btn:is(:hover, [aria-expanded='true']) {
     color: var(--teal);
-    background: color-mix(in srgb, var(--teal) 24%, transparent);
+    background: color-mix(in srgb, var(--teal) 14%, transparent);
 }
 
 .tab-actions > .workspace-wrap {
@@ -1399,52 +1400,46 @@ body {
     font-weight: 700;
 }
 
-/* Sync pill: current branch → upstream on the left, four round icon chips on the right */
+/* Sync pill: one segmented control spanning the column — Push / Pull wider than Fetch / Stash */
 .tab-sync-actions {
     grid-column: 5;
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3);
     min-height: 34px;
     width: 100%;
     min-width: 0;
-    padding: 2px 4px 2px var(--space-5);
+    padding: 2px;
     background: var(--surface-2);
     border: 1px solid var(--line-soft);
     border-radius: var(--radius-pill);
 }
 
-.tab-sync-branch {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-width: 0;
-    overflow: hidden;
-}
-
-.tab-sync-buttons {
-    display: flex;
-    flex: 0 0 auto;
-    align-items: center;
-    gap: var(--space-3);
-}
-
+/* icon + count carry the action colour, the label stays neutral until there is work or a hover */
 .sync-chip {
     position: relative;
     display: inline-flex;
-    flex: 0 0 auto;
+    flex: 2 1 0;
     align-items: center;
     justify-content: center;
-    width: var(--control-h-lg);
-    height: var(--control-h-lg);
-    padding: 0;
+    gap: var(--space-2);
+    min-width: 0;
+    height: var(--control-h-md);
+    padding: 0 var(--space-3);
     color: var(--sync-tone);
-    background: color-mix(in srgb, var(--sync-tone) 14%, transparent);
+    background: transparent;
     border: none;
-    border-radius: 50%;
+    border-radius: var(--radius-pill);
+    font-size: var(--font-sm);
+    font-weight: 600;
     cursor: pointer;
-    transition: background var(--duration-fast) ease;
+    transition:
+        background var(--duration-fast) ease,
+        color var(--duration-fast) ease;
+}
+
+.sync-chip.primary-action,
+.sync-chip.action-pull {
+    flex-grow: 3;
 }
 
 .sync-chip.primary-action {
@@ -1463,8 +1458,30 @@ body {
     --sync-tone: var(--purple);
 }
 
+.sync-label {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text-secondary);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sync-chip.has-count {
+    background: color-mix(in srgb, var(--sync-tone) 14%, transparent);
+}
+
 .sync-chip:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--sync-tone) 26%, transparent);
+    background: color-mix(in srgb, var(--sync-tone) 22%, transparent);
+}
+
+.sync-chip:is(.has-count, :hover:not(:disabled)) .sync-label {
+    color: var(--text);
+}
+
+.sync-sep {
+    flex: 0 0 1px;
+    height: 16px;
+    background: var(--line-soft);
 }
 
 .sync-chip:disabled {
@@ -1479,25 +1496,10 @@ body {
     font-size: 15px;
 }
 
-/* ahead / behind count on the chip's corner, like the terminal count badge on a repo tab */
-.sync-badge {
-    position: absolute;
-    top: -3px;
-    right: -4px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 15px;
-    height: 15px;
-    padding: 0 4px;
-    color: var(--canvas);
-    background: var(--sync-tone);
-    border-radius: var(--radius-pill);
-    box-shadow: 0 0 0 2px var(--surface-2);
-    font-size: var(--font-xs);
+/* ahead / behind count, inline after the label */
+.sync-count {
+    flex: 0 0 auto;
     font-variant-numeric: tabular-nums;
-    font-weight: 700;
-    line-height: 1;
 }
 
 .repo-tab {

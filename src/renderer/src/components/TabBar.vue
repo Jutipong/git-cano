@@ -11,7 +11,6 @@
     import { useUiStore } from '../stores/ui'
     import { formatCombo } from '../utils/shortcuts'
     import { useTabSlider } from '../utils/tabSlider'
-    import BranchChip from './BranchChip.vue'
     import CloseXIcon from './CloseXIcon.vue'
     import OpenInButton from './OpenInButton.vue'
     import OpenRepoButton from './OpenRepoButton.vue'
@@ -83,13 +82,6 @@
         () => `${props.activeIndex}\n${props.tabs.map(tab => tab.path).join('\n')}`,
         () => ui.repoTabColors[activePath.value] ?? 'var(--teal)'
     )
-
-    const currentBranch = computed(() => {
-        const branch = props.repo?.branch ?? ''
-        return branch && branch !== 'HEAD (detached)' ? branch : ''
-    })
-
-    const branchColor = computed(() => ui.repoTabColors[activePath.value] ?? null)
 
     function actFetch() {
         void syncStore.fetch(repoStore.refreshWithTags)
@@ -239,79 +231,85 @@
             @close="tabMenu = null"
             @select-color="setTabColor"
             @kill-terminals="path => emit('kill-terminals', path)" />
+        <!-- One segmented control: Push/Pull get the wider segments, ahead/behind ride inline beside the label. -->
         <div class="tab-sync-actions">
-            <div class="tab-sync-branch">
-                <BranchChip
-                    v-if="currentBranch"
-                    :branch="currentBranch"
-                    :color="branchColor"
+            <button
+                class="sync-chip primary-action"
+                :class="{ 'has-count': repo?.ahead }"
+                :disabled="!!syncBusy || !repo"
+                :title="`Push (${formatCombo(ui.getShortcut('push'))})`"
+                aria-label="Push"
+                @click="actPush()">
+                <ThinkSpinner
+                    v-if="syncBusy === 'Push'"
                     compact />
-            </div>
-            <!-- Icon-only round chips: the name lives in the title + aria-label, the count rides the corner badge. -->
-            <div class="tab-sync-buttons">
-                <button
-                    class="sync-chip primary-action"
-                    :disabled="!!syncBusy || !repo"
-                    :title="`Push (${formatCombo(ui.getShortcut('push'))})`"
-                    aria-label="Push"
-                    @click="actPush()">
-                    <ThinkSpinner
-                        v-if="syncBusy === 'Push'"
-                        compact />
-                    <i-lucide-arrow-up
-                        v-else
-                        width="15"
-                        height="15" />
-                    <span
-                        v-if="repo?.ahead"
-                        class="sync-badge"
-                        >{{ repo.ahead }}</span
-                    >
-                </button>
-                <button
-                    class="sync-chip action-pull"
-                    :disabled="!!syncBusy || !repo"
-                    :title="`Pull (${formatCombo(ui.getShortcut('pull'))})`"
-                    aria-label="Pull"
-                    @click="actPull()">
-                    <ThinkSpinner
-                        v-if="syncBusy === 'Pull'"
-                        compact />
-                    <i-lucide-arrow-down
-                        v-else
-                        width="15"
-                        height="15" />
-                    <span
-                        v-if="repo?.behind"
-                        class="sync-badge"
-                        >{{ repo.behind }}</span
-                    >
-                </button>
-                <button
-                    class="sync-chip action-fetch"
-                    :disabled="!!syncBusy || !repo"
-                    :title="`Fetch (${formatCombo(ui.getShortcut('fetch'))})`"
-                    aria-label="Fetch"
-                    @click="actFetch()">
-                    <ThinkSpinner
-                        v-if="syncBusy === 'Fetch'"
-                        compact />
-                    <i-lucide-arrow-down-to-line
-                        v-else
-                        width="15"
-                        height="15" />
-                </button>
-                <button
-                    class="sync-chip action-stash"
-                    :disabled="!repo || !repo.files.length"
-                    :title="repo?.files.length ? 'Stashes' : 'No changes to stash'"
-                    aria-label="Stashes"
-                    @click="emit('create-stash')">
-                    <i-lucide-archive
-                        width="15"
-                        height="15" />
-                </button>
-            </div>
+                <i-lucide-arrow-up
+                    v-else
+                    width="15"
+                    height="15" />
+                <span class="sync-label">Push</span>
+                <span
+                    v-if="repo?.ahead"
+                    class="sync-count"
+                    >{{ repo.ahead }}</span
+                >
+            </button>
+            <span
+                class="sync-sep"
+                aria-hidden="true" />
+            <button
+                class="sync-chip action-pull"
+                :class="{ 'has-count': repo?.behind }"
+                :disabled="!!syncBusy || !repo"
+                :title="`Pull (${formatCombo(ui.getShortcut('pull'))})`"
+                aria-label="Pull"
+                @click="actPull()">
+                <ThinkSpinner
+                    v-if="syncBusy === 'Pull'"
+                    compact />
+                <i-lucide-arrow-down
+                    v-else
+                    width="15"
+                    height="15" />
+                <span class="sync-label">Pull</span>
+                <span
+                    v-if="repo?.behind"
+                    class="sync-count"
+                    >{{ repo.behind }}</span
+                >
+            </button>
+            <span
+                class="sync-sep"
+                aria-hidden="true" />
+            <button
+                class="sync-chip action-fetch"
+                :disabled="!!syncBusy || !repo"
+                :title="`Fetch (${formatCombo(ui.getShortcut('fetch'))})`"
+                aria-label="Fetch"
+                @click="actFetch()">
+                <ThinkSpinner
+                    v-if="syncBusy === 'Fetch'"
+                    compact />
+                <i-lucide-arrow-down-to-line
+                    v-else
+                    width="15"
+                    height="15" />
+                <span class="sync-label">Fetch</span>
+            </button>
+            <span
+                class="sync-sep"
+                aria-hidden="true" />
+            <button
+                class="sync-chip action-stash"
+                :disabled="!repo || !repo.files.length"
+                :title="repo?.files.length ? 'Stashes' : 'No changes to stash'"
+                aria-label="Stashes"
+                @click="emit('create-stash')">
+                <i-lucide-archive
+                    width="15"
+                    height="15" />
+                <span class="sync-label">Stash</span>
+            </button>
         </div>
     </div>
 </template>

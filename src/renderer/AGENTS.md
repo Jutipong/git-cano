@@ -17,17 +17,22 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   set. Tabs have no fill at rest and the active one is not bold (a width change on every switch made
   the strip jump); inactive ones hover as a faint pill. light-retro and both Win9x themes
   hide the slider and keep the capsule with their bevelled active tab. The `Open in` trigger (`OpenInButton.vue`, icon-only lucide
-  `square-arrow-out-up-right`, teal tint) and the open-repo trigger (`OpenRepoButton.vue`, green
-  lucide `plus`, opens a `ContextMenu` like `OpenInButton`; the labelled empty-state variant in
-  `OpenRepoMenu.vue` keeps `folder-plus`) are round 28px chips in `.tab-group-actions`
+  `square-arrow-out-up-right`) and the open-repo trigger (`OpenRepoButton.vue`, lucide `plus`, opens a
+  `ContextMenu` like `OpenInButton`; the labelled empty-state variant in `OpenRepoMenu.vue` keeps
+  `folder-plus`) are neutral round 28px icons (`--text-muted`, no fill) behind a hairline in
+  `.tab-group-actions` — colour is reserved for the sync pill, so they only take their teal / green tint
+  on hover or while their menu is open. They sit
   at the right end of the tab strip, **outside** `.tab-scroll`, so many open repos scroll under a
   20px right-edge fade instead of pushing or covering them (the track carries matching end padding
   so the last tab scrolls clear of the fade). The open-repo menu lists Open from local / Clone from URL
   (catppuccin `folder` / `folder-git`, shortcut hints on the right). The `OpenRepoModal.vue` choice
   dialog is now only opened from the empty-state button.
-  The right pill shows the current branch (`BranchChip compact`), then four icon-only round
-  32px `.sync-chip`s (Push green, Pull blue, Fetch orange, Stashes purple; the name lives in `title` +
-  `aria-label`, ahead/behind ride a corner `.sync-badge`). Push/Pull/Fetch swap
+  The right pill has no branch chip: it is one segmented control spanning the column, four 28px
+  `.sync-chip` segments split by `.sync-sep` hairlines (Push green, Pull blue, Fetch orange, Stash purple —
+  icon + `.sync-label` + an inline `.sync-count` for ahead/behind). Push/Pull take `flex-grow: 3`, Fetch/Stash
+  2, so the two actions people reach for most are wider. Only the icon and count carry the action colour; the
+  label stays `--text-secondary` until the segment has a count (`.has-count`, 14% tint) or is hovered.
+  `title` keeps the shortcut and `aria-label` stays `Push` / `Pull` / `Fetch` / `Stashes` (e2e locators). Push/Pull/Fetch swap
   their icon for a compact `ThinkSpinner` (fixed 15px slot and 15px glyph, inherits
   the button color) while `syncStore.busy` is set. A tab whose repo owns live shells carries
   `TerminalCountIcon` (per-repo count) next to its name, even while that repo's panel is hidden —

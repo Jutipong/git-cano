@@ -53,9 +53,12 @@
         aria-haspopup="menu"
         :aria-expanded="!!openRepoMenu"
         @click="toggleOpenRepoMenu">
+        <!-- Drawn at the button's full 28px with a padded viewBox (a 16px glyph): a 16px box centred in 28px
+             lands on a half device pixel at 125% / 175% scaling and the plus snapped off-centre. -->
         <i-lucide-plus
-            width="16"
-            height="16" />
+            width="28"
+            height="28"
+            viewBox="-9 -9 42 42" />
     </button>
     <ContextMenu
         :menu="openRepoMenu"
