@@ -305,11 +305,6 @@
     box-shadow: 0 0 0 1px #ffffff;
 }
 
-:root[data-theme='win9x-opencode'] .node-avatar.selected {
-    transform: translate(-50%, -50%);
-    box-shadow: 0 0 0 1px var(--canvas);
-}
-
 /* raised bevel panes — outset edge, no soft shadow */
 :root[data-theme='win9x-opencode'] :is(.sidebar, .center-column, .right-pane, .tab-group, .tab-actions, .tab-sync-actions) {
     border: 0;
@@ -741,11 +736,6 @@
 :root[data-theme='win9x-dark'] .node-ring.selected {
     border: 2px dotted #e8eaf2;
     box-shadow: 0 0 0 1px #05060a;
-}
-
-:root[data-theme='win9x-dark'] .node-avatar.selected {
-    transform: translate(-50%, -50%);
-    box-shadow: 0 0 0 1px var(--canvas);
 }
 
 /* raised bevel panes — outset edge, no soft shadow */
@@ -3758,28 +3748,22 @@ body {
         box-shadow 0.15s ease;
 }
 
-.node-ring.selected,
 .node-ring.drop-target {
     opacity: 0.85;
 }
 
-/* selected: static double ring + glow, no animation */
+/* selected: one crisp lane-colored ring, no glow, no scale; the canvas fill
+   leaves a gap so edge lines stop short of the avatar */
 .node-ring.selected {
-    border-color: color-mix(in srgb, var(--node-color, var(--teal)) 75%, var(--text));
-    box-shadow:
-        0 0 0 3px color-mix(in srgb, var(--node-color, var(--teal)) 22%, transparent),
-        0 0 8px color-mix(in srgb, var(--node-color, var(--teal)) 40%, transparent);
+    width: 28px;
+    height: 28px;
+    opacity: 1;
+    border-color: var(--node-color, var(--teal));
+    background: var(--canvas);
 }
 
 .node-ring.drop-target {
     border-color: var(--teal);
-}
-
-.node-avatar.selected {
-    transform: translate(-50%, -50%) scale(1.12);
-    box-shadow:
-        0 0 0 1px var(--canvas),
-        0 0 6px color-mix(in srgb, var(--node-color, var(--teal)) 70%, transparent);
 }
 
 /* Avatar hover tooltip (ref chips / author / email / commit time), delayed 500ms */

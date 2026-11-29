@@ -283,9 +283,11 @@ Panel/modal component patterns. Loaded automatically when working under
   lane colour (`chipColor(commit, ref)`), tags keep `--orange`; HEAD is solid + bold, local is a
   tint, remote is outline only. Edges are a single 2px fully opaque `edge-core` path — no glow layer.
 - **Selected commit node** (`.node-ring.selected`, styles in `modern-ui.css`) is a
-  static double ring + soft glow in the lane color — deliberately no animation
-  (ripple/pulse/dot-orbit variants were tried and rejected as distracting at 20px).
-  Row hover does not zoom the avatar either; only selection scales it (1.12x).
+  "gap ring": one static 2px ring in the full lane color, 28px, filled with `--canvas`
+  so a gap separates it from the avatar and edge lines stop short of the node — no glow,
+  no scale, deliberately no animation (ripple/pulse/dot-orbit variants were tried and
+  rejected as distracting at 20px; the old double ring + glow + 1.12x scale was replaced
+  as too soft). Neither row hover nor selection zooms the avatar.
 - **Node hover tooltip** (`.avatar-tip`, 500ms delay, styles in `modern-ui.css`):
   shows ref chips on top (reusing `sortedRefs()` / `refKind()` / `chipColor()` so chips
   look identical to the row ones), then author with an avatar dot, email, and date.
