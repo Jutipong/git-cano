@@ -441,7 +441,7 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   low-clarity Windows displays (removed on purpose).
 - **Undo toasts**: the Undo button (`.toast-action` in `App.vue`) appears when `notifyUndoable`
   (`utils/undo.ts`) returns an entry; journalling rules live in `src/main/AGENTS.md`. Duration is
-  the shared `toastDurationSec` default (Settings → General → Notifications, default 10s; a
+  the shared `toastDurationSec` default (Settings → General → Notifications, default 5s; a
   per-toast `durationMs` can still override it).
 
 ## Updates UI (renderer)

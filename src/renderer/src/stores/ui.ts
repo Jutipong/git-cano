@@ -62,8 +62,8 @@ export const UPDATE_CHECK_HOURS_OPTIONS = [0, 1, 2, 4, 6, 12, 24]
 export const DEFAULT_UPDATE_CHECK_HOURS = 2
 
 /** Toast auto-dismiss options, in seconds. */
-export const TOAST_DURATION_OPTIONS = [10, 20, 30, 40, 50, 60]
-export const DEFAULT_TOAST_DURATION_SEC = 10
+export const TOAST_DURATION_OPTIONS = [5, 10, 20, 30, 40, 50, 60]
+export const DEFAULT_TOAST_DURATION_SEC = 5
 
 /** Run the repo formatter (when it has .oxfmtrc.json) before AI commit-message generation. */
 export const DEFAULT_FORMAT_BEFORE_GENERATE = false
