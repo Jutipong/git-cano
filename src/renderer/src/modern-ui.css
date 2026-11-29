@@ -1337,7 +1337,7 @@ body {
     background: var(--line-soft);
 }
 
-/* Neutral round icons: colour is reserved for the sync pill, these only tint on hover / while open */
+/* Round icons: only the glyph is coloured at rest (green +, teal open-in); hover / open adds the pill tint */
 .tab-group-actions .tab-new,
 .tab-group-actions .open-in-btn {
     flex: 0 0 var(--control-h-md);
@@ -1346,9 +1346,16 @@ body {
     height: var(--control-h-md);
     margin-left: 0;
     padding: 0;
-    color: var(--text-muted);
     background: transparent;
     border: 0;
+}
+
+.tab-group-actions .tab-new {
+    color: var(--green);
+}
+
+.tab-group-actions .open-in-btn {
+    color: var(--teal);
 }
 
 .tab-group-actions .tab-new:hover {
@@ -1472,8 +1479,13 @@ body {
     background: color-mix(in srgb, var(--sync-tone) 22%, transparent);
 }
 
-.sync-chip:is(.has-count, :hover:not(:disabled)) .sync-label {
+.sync-chip:hover:not(:disabled, .has-count) .sync-label {
     color: var(--text);
+}
+
+/* with a pending count the label takes the count's colour (the chip's), so the whole segment reads as one */
+.sync-chip.has-count .sync-label {
+    color: inherit;
 }
 
 .sync-sep {

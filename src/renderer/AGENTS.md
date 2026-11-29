@@ -19,9 +19,8 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   hide the slider and keep the capsule with their bevelled active tab. The `Open in` trigger (`OpenInButton.vue`, icon-only lucide
   `square-arrow-out-up-right`) and the open-repo trigger (`OpenRepoButton.vue`, lucide `plus`, opens a
   `ContextMenu` like `OpenInButton`; the labelled empty-state variant in `OpenRepoMenu.vue` keeps
-  `folder-plus`) are neutral round 28px icons (`--text-muted`, no fill) behind a hairline in
-  `.tab-group-actions` — colour is reserved for the sync pill, so they only take their teal / green tint
-  on hover or while their menu is open. They sit
+  `folder-plus`) are round 28px icons with no fill behind a hairline in `.tab-group-actions`. At rest only
+  the glyph is coloured (`+` green, open-in teal); the pill tint appears on hover or while their menu is open. They sit
   at the right end of the tab strip, **outside** `.tab-scroll`, so many open repos scroll under a
   20px right-edge fade instead of pushing or covering them (the track carries matching end padding
   so the last tab scrolls clear of the fade). The open-repo menu lists Open from local / Clone from URL
@@ -30,8 +29,9 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   The right pill has no branch chip: it is one segmented control spanning the column, four 28px
   `.sync-chip` segments split by `.sync-sep` hairlines (Push green, Pull blue, Fetch orange, Stash purple —
   icon + `.sync-label` + an inline `.sync-count` for ahead/behind). Push/Pull take `flex-grow: 3`, Fetch/Stash
-  2, so the two actions people reach for most are wider. Only the icon and count carry the action colour; the
-  label stays `--text-secondary` until the segment has a count (`.has-count`, 14% tint) or is hovered.
+  2, so the two actions people reach for most are wider. At rest only the icon and count carry the action colour;
+  the label stays `--text-secondary`, turns `--text` on hover, and takes the action colour too while the segment
+  has a count (`.has-count`, 14% tint).
   `title` keeps the shortcut and `aria-label` stays `Push` / `Pull` / `Fetch` / `Stashes` (e2e locators). Push/Pull/Fetch swap
   their icon for a compact `ThinkSpinner` (fixed 15px slot and 15px glyph, inherits
   the button color) while `syncStore.busy` is set. A tab whose repo owns live shells carries
