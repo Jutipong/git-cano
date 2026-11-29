@@ -10876,16 +10876,27 @@ body {
     padding: var(--space-2);
 }
 
-/* Plain small group label — no count, no divider; the gap above it does the separating. */
+/* Blue chip group label — a tinted pill with no count; the divider above it (when not first) separates groups. */
 .palette-section-header {
-    padding: var(--space-5) var(--space-5) var(--space-1);
-    color: var(--text-muted);
+    width: fit-content;
+    margin: var(--space-5) 0 var(--space-3) var(--space-4);
+    padding: 2px 9px;
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--teal) 14%, transparent);
+    color: var(--teal);
     font-size: var(--font-sm);
     font-weight: 600;
 }
 
 .palette-section-header:first-child {
-    padding-top: var(--space-1);
+    margin-top: var(--space-1);
+}
+
+/* Hairline between command groups; the header's top margin sits below it. */
+.palette-section-divider {
+    height: 1px;
+    margin: var(--space-4) var(--space-4) 0;
+    background: var(--line-soft);
 }
 
 .palette-more {

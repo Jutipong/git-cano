@@ -44,8 +44,9 @@ Panel/modal component patterns. Loaded automatically when working under
   and, at its end, `repo · branch` as muted text (`.palette-context`; branch dropped on a detached HEAD).
   Idle commands are grouped Sync / Go to / Actions / App (`group` on each base item; `Stash changes` is
   offered only while the tree has changes, it emits `create-stash` for App's `StashCreateModal`); typing
-  folds them back into one Commands section ahead of the query-driven ones. Section headers are plain
-  small muted text — no count, no divider. Rows are **one line**, 32px pills: a bare 15px muted icon (no
+  folds them back into one Commands section ahead of the query-driven ones. Section headers are small
+  blue chips (a 14% `--teal` pill with `--teal` text, `.palette-section-header`; `--teal` is the true blue in dark, `--blue` is sky) — no count. A 1px `--line-soft`
+  hairline (`.palette-section-divider`, rendered before every header except the first) separates the groups. Rows are **one line**, 32px pills: a bare 15px muted icon (no
   circle tile — only the Pull/Push/Fetch and AI-mode icons keep their toolbar colour via `accent`), the
   label (typed text in green via `splitLabelMatch` in `utils/palette.ts` — never the teal/blue the user
   found hard to read), and a muted end slot: green `current` text, `.palette-hint` (repo workspace — e2e

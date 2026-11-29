@@ -815,8 +815,12 @@
                     {{ emptyText }}
                 </div>
                 <template
-                    v-for="section in sections"
+                    v-for="(section, sectionIndex) in sections"
                     :key="section.title ?? 'all'">
+                    <div
+                        v-if="section.title && filtered.length > 0 && sectionIndex > 0"
+                        class="palette-section-divider"
+                        aria-hidden="true"></div>
                     <div
                         v-if="section.title && filtered.length > 0"
                         class="palette-section-header">
