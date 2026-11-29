@@ -37,8 +37,14 @@ export const SHORTCUTS: ShortcutDef[] = [
     { id: 'terminal', label: 'Toggle / focus terminal', group: 'terminal', mac: ['Ctrl+`'], win: ['Ctrl+`'] },
     // Labels inside the Terminal card drop the word "terminal" — the card title already says it.
     { id: 'terminalNewTab', label: 'New tab', group: 'terminal', mac: ['Ctrl+T'], win: ['Ctrl+T'] },
-    { id: 'terminalTabNext', label: 'Next tab', group: 'terminal', mac: ['Ctrl+Tab'], win: ['Ctrl+Tab'] },
-    { id: 'terminalTabPrev', label: 'Previous tab', group: 'terminal', mac: ['Ctrl+Shift+Tab'], win: ['Ctrl+Shift+Tab'] },
+    { id: 'terminalTabNext', label: 'Next tab', group: 'terminal', mac: ['Ctrl+Tab', 'Ctrl+Shift+→'], win: ['Ctrl+Tab', 'Ctrl+Shift+→'] },
+    {
+        id: 'terminalTabPrev',
+        label: 'Previous tab',
+        group: 'terminal',
+        mac: ['Ctrl+Shift+Tab', 'Ctrl+Shift+←'],
+        win: ['Ctrl+Shift+Tab', 'Ctrl+Shift+←'],
+    },
     {
         id: 'terminalPaneFocus',
         label: 'Move focus between panes',
@@ -122,10 +128,12 @@ const RESERVED_COMBOS = new Set([
     'Ctrl+W',
     // Mini sidebar (fixed; the shell keeps Ctrl+B while the terminal panel has focus).
     'Ctrl+B',
-    // Terminal tabs: Ctrl+T opens a shell, Ctrl+Tab / Ctrl+Shift+Tab cycle while the panel has focus (captured before xterm).
+    // Terminal tabs: Ctrl+T opens a shell, Ctrl+Tab / Ctrl+Shift+Tab and Ctrl+Shift+←/→ cycle while the panel has focus.
     'Ctrl+T',
     'Ctrl+Tab',
     'Ctrl+Shift+Tab',
+    'Ctrl+Shift+ArrowLeft',
+    'Ctrl+Shift+ArrowRight',
     'Alt+ArrowLeft',
     'Alt+ArrowRight',
     // Split panes: Alt+arrows move between the panes while the panel has focus and a split is on screen.

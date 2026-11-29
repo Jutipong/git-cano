@@ -48,7 +48,7 @@ Testing rules for the two layers. Overall architecture lives in the root `AGENTS
       the whole pill being the tab's click target (label, blank pill area and a ✕ that is only
       interactive while the pill is hovered),
       the four-shell default cap (raisable in Settings → Terminal → Tabs, and lowering it never kills an
-      open shell), `Ctrl+Tab`/`Ctrl+Shift+Tab` cycling while the panel is focused (wrap + outside-panel no-op),
+      open shell), `Ctrl+Tab`/`Ctrl+Shift+Tab` and `Ctrl+Shift+←/→` cycling while the panel is focused (wrap + outside-panel no-op),
       `Alt+↑↓←→` directional pane focus in a split only (including the [1 | 3 / 2] layout whose visual
       order differs from the tab order, and Alt+←/→ not switching tabs in a single pane), edge-zone drops (right half,
       bottom half), a tab already in the split staying put, and the pane-chip move/swap,

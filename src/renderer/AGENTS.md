@@ -338,7 +338,7 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   palette, Toggle / focus terminal. Click Change… under macOS or Windows then press keys
   (`Esc` cancels, capture listener while recording), combos must include `Ctrl`/`Cmd` (`isValidSyncCombo`),
   conflicts with fixed combos (`Ctrl+=, -, 0` zoom, `Ctrl+W` close tab / terminal tab,
-  terminal tabs `Ctrl+T` / `Ctrl+Tab` / `Ctrl+Shift+Tab`, split-pane focus `Alt+←→↑↓`, `Alt+Enter` terminal full height) or other customized ids
+  terminal tabs `Ctrl+T` / `Ctrl+Tab` / `Ctrl+Shift+Tab` / `Ctrl+Shift+←→`, split-pane focus `Alt+←→↑↓`, `Alt+Enter` terminal full height) or other customized ids
   on the same platform are rejected (`isReservedCombo`). `?` and zoom stay fixed.
   Overrides live in `ui.shortcutOverrides` as `{ [id]: { mac?, win? } }` (persisted, invalid or
   default-equal values are pruned, legacy single-string values migrate to both platforms) with `getShortcut(id, platform?)` /
@@ -361,7 +361,7 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   the repo tab menu owns the per-repo kill),
   New terminal tab `Ctrl+T` (fixed, capture-phase; the per-repo cap — Settings → Terminal → Tabs,
   default 4 — is a silent no-op),
-  Next terminal tab `Ctrl+Tab` / Previous `Ctrl+Shift+Tab` (fixed,
+  Next terminal tab `Ctrl+Tab` / `Ctrl+Shift+→` / Previous `Ctrl+Shift+Tab` / `Ctrl+Shift+←` (fixed,
   capture-phase; cycle with wrap only while the keyboard is inside a terminal panel, like Ctrl+W /
   Alt+Enter — a single tab is a silent no-op; outside the panel the combos are left untouched),
   Move focus between split panes `Alt+↑` `Alt+↓` `Alt+←` `Alt+→` (fixed, capture-phase; only while a
@@ -389,7 +389,7 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
 - **App shortcuts run twice on purpose**: `App.vue` registers the bubble-phase `keydown` handler and
   a capture-phase twin (`onKeyDownCapture`) that runs `handleAppShortcut()` for the app-level combos
   (open repo, clone, settings, palette, terminal toggle, terminal tabs, Ctrl+Tab / Ctrl+Shift+Tab /
-  Alt+arrows in a split / Ctrl+W / Alt+Enter / Alt+R / Alt+F4 into a focused terminal, commit search). The capture gate routes Ctrl/Cmd **and** Alt — only the exact app
+  Ctrl+Shift+←→ / Alt+arrows in a split / Ctrl+W / Alt+Enter / Alt+R / Alt+F4 into a focused terminal, commit search). The capture gate routes Ctrl/Cmd **and** Alt — only the exact app
   combos act, every other Alt key still reaches the shell. xterm stops
   propagation of character keys, so without the capture listener every one of those combos dies while
   a shell has the keyboard. The capture handler calls `stopPropagation()` after acting, so the bubble

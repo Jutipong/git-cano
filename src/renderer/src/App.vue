@@ -522,12 +522,11 @@
                 void newTerminalTab()
                 return true
             }
-            // Ctrl+Tab / Ctrl+Shift+Tab cycle the tabs of the repo on screen, but only while the keyboard
-            // is inside the terminal panel (like Ctrl+W / Alt+Enter) — the capture twin reaches it before
-            // xterm sees the key, and wrapping keeps every tab one press away. Fewer than two tabs is a
-            // silent no-op.
-            const nextTab = combos.includes('Ctrl+Tab')
-            const prevTab = combos.includes('Ctrl+Shift+Tab')
+            // Ctrl+Tab / Ctrl+Shift+Tab and their Ctrl+Shift+←/→ twins cycle the tabs of the repo on screen, but only
+            // while the keyboard is inside the terminal panel (like Ctrl+W / Alt+Enter) — the capture twin reaches it
+            // before xterm sees the key, and wrapping keeps every tab one press away. Fewer than two tabs is a no-op.
+            const nextTab = combos.includes('Ctrl+Tab') || combos.includes('Ctrl+Shift+ArrowRight')
+            const prevTab = combos.includes('Ctrl+Shift+Tab') || combos.includes('Ctrl+Shift+ArrowLeft')
             if ((nextTab || prevTab) && isTerminalPanelFocused()) {
                 event.preventDefault()
                 cycleTerminalTab(prevTab ? -1 : 1)

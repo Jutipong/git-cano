@@ -982,6 +982,13 @@ test('Ctrl+Tab and Ctrl+Shift+Tab cycle the focused terminal tabs and wrap aroun
     await expect(panel.locator('.terminal-tab').nth(2)).toHaveClass(/active/)
     await expect(shell).toBeFocused()
 
+    // Ctrl+Shift+→ / Ctrl+Shift+← are the arrow twins and wrap the same way.
+    await page.keyboard.press('Control+Shift+ArrowRight')
+    await expect(panel.locator('.terminal-tab').nth(0)).toHaveClass(/active/)
+    await page.keyboard.press('Control+Shift+ArrowLeft')
+    await expect(panel.locator('.terminal-tab').nth(2)).toHaveClass(/active/)
+    await expect(shell).toBeFocused()
+
     // Alt+arrows are split-pane navigation only: a single pane never switches tabs (the shell keeps the key).
     await page.keyboard.press('Alt+ArrowRight')
     await expect(panel.locator('.terminal-tab').nth(2)).toHaveClass(/active/)
@@ -994,6 +1001,8 @@ test('Ctrl+Tab and Ctrl+Shift+Tab cycle the focused terminal tabs and wrap aroun
     await page.locator('.commit-search-toggle').focus()
     await page.keyboard.press('Control+Tab')
     await page.keyboard.press('Control+Shift+Tab')
+    await page.keyboard.press('Control+Shift+ArrowRight')
+    await page.keyboard.press('Control+Shift+ArrowLeft')
     await page.keyboard.press('Alt+ArrowRight')
     await page.keyboard.press('Alt+ArrowLeft')
     await expect(panel.locator('.terminal-tab').nth(2)).toHaveClass(/active/)
@@ -1060,16 +1069,16 @@ test('Alt+arrows move between split panes in every direction, independent of the
     await expect(activePane).toHaveText(three)
     await expect(panes).toHaveCount(3)
 
-    // At the split's right edge Alt+→ stays in the split (tab 4 is outside it); Ctrl+Tab still cycles tabs.
+    // At the split's right edge Alt+→ stays in the split (tab 4 is outside it); Ctrl+Shift+→ still cycles tabs.
     await page.keyboard.press('Alt+ArrowRight')
     await expect(activePane).toHaveText(three)
     await expect(activeTab).toHaveText(three)
     await expect(panes).toHaveCount(3)
-    await page.keyboard.press('Control+Tab')
+    await page.keyboard.press('Control+Shift+ArrowRight')
     await expect(activeTab).toHaveText(four)
     await expect(panes).toHaveCount(1)
     // Going back to a split tab brings the split back.
-    await page.keyboard.press('Control+Shift+Tab')
+    await page.keyboard.press('Control+Shift+ArrowLeft')
     await expect(activeTab).toHaveText(three)
     await expect(panes).toHaveCount(3)
 
