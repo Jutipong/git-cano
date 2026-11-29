@@ -16,17 +16,18 @@ Renderer is plain HTML/CSS (no UI framework). Package manager: **pnpm**.
 - `pnpm typecheck` — `tsc` for both projects (web + node) only
 - `pnpm test:unit` — Vitest unit tests for pure logic (`tests/unit`)
 - `pnpm test:e2e` — Playwright Electron E2E; builds `out/` first (`tests/e2e`) — see `tests/AGENTS.md`
-- `pnpm test` — lint + typecheck + unit + e2e (release gate)
-- Verification workflow — test what you touched, run the full gate only before a push:
-  - **While working**, verify only the area you changed: `tsc` for the touched project
+- `pnpm test` — lint + typecheck + unit + e2e (push/release gate)
+- Verification workflow — batch testing at the commit/push gates, never at the end of a fix session:
+  - **A finished fix session runs no tests.** Verification waits for the gates below.
+  - **On `commit`, run only the checks for what changed**: `tsc` for the touched project
     (`pnpm exec tsc --noEmit --runExternalCode -p tsconfig.web.json` / `tsconfig.node.json`), the unit
     file(s) for the touched logic (`pnpm exec vitest run tests/unit/<file>.test.ts`), `pnpm check:styles`
     after CSS edits, and the matching e2e spec file (`pnpm exec playwright test tests/e2e/<spec>.spec.ts`
-    after `pnpm build` — run the whole spec file, specs are serial so one test alone with `-g` can fail).
-  - **Widen the scope only when the change can reach other areas** (a shared store/util/component,
+    after `pnpm build` — run the whole spec file; specs are serial, so one test alone with `-g` can fail).
+  - **Widen the commit checks only when the change can reach other areas** (a shared store/util/component,
     `styles.css` tokens, IPC/preload, the global keydown handler, build config) — then also run the specs
     that cover those areas (see `tests/AGENTS.md` for which spec covers what).
-  - **Commit needs no extra test run** — the targeted checks above already covered the change.
+  - **Docs-only commits need no checks.**
   - **Push runs `pnpm test` once** (lint + typecheck + unit + e2e). After a rebase that only touches docs,
     push without re-running; if it changes dependencies or tooling (`package.json`, lockfile, build config),
     re-run `pnpm test` on the rebased tree before pushing.
