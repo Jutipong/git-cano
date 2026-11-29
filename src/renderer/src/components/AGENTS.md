@@ -486,8 +486,13 @@ Panel/modal component patterns. Loaded automatically when working under
   treatment) and the active pill follows via `scrollIntoView` in the panel's activeId watcher.
 - **Split panes**: dragging a tab pill onto `.terminal-views` adds it to the on-screen grid
   (`RepoTerminals.paneIds`, up to `MAX_TERMINAL_PANES` = 4): 2 panes sit left | right, 3 put the third
-  across the bottom row, 4 make a 2×2 (`paneGridArea` in `utils/terminalTabs.ts`). A dashed
-  `.terminal-drop-hint` says whether the drop adds a pane (teal) or can't (already shown / grid full).
+  across the bottom row, 4 make a 2×2 (`paneGridArea` in `utils/terminalTabs.ts`). A dashed, striped
+  `.terminal-drop-hint` says whether the drop adds a pane (teal) or can't (already shown / grid full,
+  muted card centred over the faded panes). A droppable tab previews the layout after the drop (design A
+  "Ghost slot", picked from a mockup): `.terminal-drop-ghost` is a separate layer over the real grid, laid
+  out with the next grid (`ghostGridStyle`, same `paneGridArea` + stored ratios), showing the panes on
+  screen as name-only placeholders in their new places and the new pane as the striped slot. Never
+  reflow the real grid while dragging — that would resize the live shells; only the ghost moves.
   Every `TerminalView` is still rendered by `v-for="tab in tabs"` in tab order, wrapped in a
   `.terminal-pane` that only gets a `grid-area` — never reorder or re-key the views to lay out the grid.
   Clicking (or Ctrl+Tab-ing to, or opening) a tab outside the split shows it **alone, full size**, while

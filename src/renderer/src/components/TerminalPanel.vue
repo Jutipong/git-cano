@@ -245,8 +245,15 @@
         if (paneIds.value.length >= MAX_TERMINAL_PANES) {
             return { ok: false, text: `Up to ${MAX_TERMINAL_PANES} terminals side by side — remove one first` }
         }
-        return { ok: true, text: `Drop to show side by side (${paneIds.value.length + 1}/${MAX_TERMINAL_PANES})` }
+        return { ok: true, text: `Drop to show side by side · ${paneIds.value.length + 1}/${MAX_TERMINAL_PANES}` }
     }
+
+    /**
+     * A droppable tab previews the layout after the drop: the panes on screen in their new places and the new one (always last, as
+     * `addPane` does) as a striped slot. The preview is its own layer over the real grid, so the live shells never resize mid-drag.
+     */
+    const ghostCount = computed(() => paneIds.value.length + 1)
+    const ghostGridStyle = computed(() => gridTracks(ghostCount.value))
 
     function onViewsDragOver(event: DragEvent) {
         const check = checkDrop()
@@ -324,13 +331,14 @@
         return `minmax(0, ${first}fr) ${PANE_SPLITTER_PX}px minmax(0, ${1000 - first}fr)`
     }
 
-    const gridStyle = computed(() => {
-        if (!isSplit.value) return undefined
+    function gridTracks(count: number) {
         return {
             gridTemplateColumns: track(colRatio.value),
-            gridTemplateRows: paneIds.value.length >= 3 ? track(rowRatio.value) : 'minmax(0, 1fr)',
+            gridTemplateRows: count >= 3 ? track(rowRatio.value) : 'minmax(0, 1fr)',
         }
-    })
+    }
+
+    const gridStyle = computed(() => (isSplit.value ? gridTracks(paneIds.value.length) : undefined))
 
     /** The column splitter runs the full height only when both rows are split; with three panes the bottom one spans it. */
     const colSplitterArea = computed(() => (paneIds.value.length === 4 ? '1 / 2 / 4 / 3' : '1 / 2 / 2 / 3'))
@@ -588,8 +596,26 @@
                 @dblclick="terminalStore.setPaneRatio(repoPath, 'row', 0.5)"
                 @keydown="onPaneSplitterKeydown('row', $event)" />
             <div
-                v-if="dropHint"
-                class="terminal-drop-hint">
+                v-if="dropHint?.ok"
+                class="terminal-drop-ghost"
+                :style="ghostGridStyle">
+                <div
+                    v-for="(id, index) in paneIds"
+                    :key="id"
+                    class="terminal-drop-ghost-pane"
+                    :style="{ gridArea: paneGridArea(index, ghostCount) }">
+                    <span class="terminal-pane-label">{{ tabLabel(id) }}</span>
+                </div>
+                <div
+                    class="terminal-drop-hint"
+                    :style="{ gridArea: paneGridArea(paneIds.length, ghostCount) }">
+                    <strong>{{ draggingId ? tabLabel(draggingId) : '' }}</strong>
+                    <small>{{ dropHint.text }}</small>
+                </div>
+            </div>
+            <div
+                v-else-if="dropHint"
+                class="terminal-drop-hint blocked">
                 {{ dropHint.text }}
             </div>
         </div>

@@ -7725,27 +7725,80 @@ body {
     color: var(--text);
 }
 
-/* Drop target while a tab is dragged over the shells: teal when the drop adds a pane, muted when it can't. */
-.terminal-drop-hint {
+/* A droppable tab previews the layout after the drop (design A "Ghost slot", picked from a mockup): a layer
+   over the real grid, laid out with the grid the drop will produce, shows the panes on screen as name-only
+   placeholders in their new places and the new pane as a striped slot. The live shells underneath never
+   resize until the drop lands. */
+.terminal-drop-ghost {
     position: absolute;
-    inset: var(--space-3);
+    inset: 0;
     z-index: 5;
     display: grid;
-    place-items: center;
-    color: var(--teal);
-    background: color-mix(in srgb, var(--teal) 10%, transparent);
-    border: 2px dashed var(--teal);
-    border-radius: var(--radius-card);
-    font-family: var(--font-ui);
-    font-size: var(--font-md);
-    font-weight: 600;
+    background: var(--canvas);
+    border-radius: 0 0 calc(var(--radius-card) - 1px) calc(var(--radius-card) - 1px);
     pointer-events: none;
 }
 
-.terminal-views.drop-blocked .terminal-drop-hint {
+.terminal-drop-ghost-pane {
+    display: flex;
+    align-items: flex-start;
+    min-width: 0;
+    min-height: 0;
+    padding: var(--space-1) var(--space-2) 0;
+    background: color-mix(in srgb, var(--text) 4%, transparent);
+    box-shadow: inset 0 0 0 1px var(--line-soft);
+}
+
+/* The slot itself: teal when the drop adds a pane, muted (.blocked) when it can't. */
+.terminal-drop-hint {
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: var(--space-1);
+    min-width: 0;
+    min-height: 0;
+    padding: var(--space-2);
+    color: var(--teal);
+    background: repeating-linear-gradient(
+        135deg,
+        color-mix(in srgb, var(--teal) 22%, transparent) 0 8px,
+        color-mix(in srgb, var(--teal) 6%, transparent) 8px 16px
+    );
+    border: 2px dashed var(--teal);
+    border-radius: var(--radius-md);
+    font-family: var(--font-ui);
+    font-size: var(--font-md);
+    font-weight: 600;
+    text-align: center;
+}
+
+.terminal-drop-hint small {
+    font-size: var(--font-sm);
+    font-weight: 400;
+    opacity: 0.85;
+}
+
+/* Already on screen / grid full: a muted card over the faded shells, opaque underneath so the shell text
+   behind it doesn't show through the stripes. */
+.terminal-drop-hint.blocked {
+    position: absolute;
+    inset: 30% 15%;
+    z-index: 5;
     color: var(--text-muted);
-    background: color-mix(in srgb, var(--text-muted) 10%, transparent);
+    background:
+        repeating-linear-gradient(
+            135deg,
+            color-mix(in srgb, var(--text-muted) 16%, transparent) 0 8px,
+            transparent 8px 16px
+        ),
+        var(--canvas);
     border-color: var(--text-muted);
+    border-radius: var(--radius-card);
+    pointer-events: none;
+}
+
+.terminal-views.drop-blocked .terminal-pane {
+    opacity: 0.5;
 }
 
 .terminal-view {
