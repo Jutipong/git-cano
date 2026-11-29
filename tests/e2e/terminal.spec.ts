@@ -957,7 +957,7 @@ test('Ctrl+T opens a shell and adds terminal tabs', async () => {
     await expect(page.locator('.terminal-panel')).toHaveCount(0)
 })
 
-test('Ctrl+Tab and Ctrl+Shift+Tab cycle the focused terminal tabs and wrap around', async () => {
+test('terminal tab shortcuts cycle the focused tabs and wrap around', async () => {
     await page.locator('.graph-terminal-btn').click()
     const panel = page.locator('.terminal-panel:visible')
     await page.keyboard.press('Control+t')
@@ -983,10 +983,10 @@ test('Ctrl+Tab and Ctrl+Shift+Tab cycle the focused terminal tabs and wrap aroun
     await expect(panel.locator('.terminal-tab').nth(2)).toHaveClass(/active/)
     await expect(shell).toBeFocused()
 
-    // Ctrl+Shift+→ / Ctrl+Shift+← are the arrow twins and wrap the same way.
-    await page.keyboard.press('Control+Shift+ArrowRight')
+    // Alt+Shift+→ / Alt+Shift+← are the arrow twins and wrap the same way.
+    await page.keyboard.press('Alt+Shift+ArrowRight')
     await expect(panel.locator('.terminal-tab').nth(0)).toHaveClass(/active/)
-    await page.keyboard.press('Control+Shift+ArrowLeft')
+    await page.keyboard.press('Alt+Shift+ArrowLeft')
     await expect(panel.locator('.terminal-tab').nth(2)).toHaveClass(/active/)
     await expect(shell).toBeFocused()
 
@@ -1002,8 +1002,8 @@ test('Ctrl+Tab and Ctrl+Shift+Tab cycle the focused terminal tabs and wrap aroun
     await page.locator('.commit-search-toggle').focus()
     await page.keyboard.press('Control+Tab')
     await page.keyboard.press('Control+Shift+Tab')
-    await page.keyboard.press('Control+Shift+ArrowRight')
-    await page.keyboard.press('Control+Shift+ArrowLeft')
+    await page.keyboard.press('Alt+Shift+ArrowRight')
+    await page.keyboard.press('Alt+Shift+ArrowLeft')
     await page.keyboard.press('Alt+ArrowRight')
     await page.keyboard.press('Alt+ArrowLeft')
     await expect(panel.locator('.terminal-tab').nth(2)).toHaveClass(/active/)
@@ -1078,19 +1078,19 @@ test('Alt+arrows move between split panes in every direction, independent of the
     await expect(activePane).toHaveText(three)
     await expect(panes).toHaveCount(3)
 
-    // At the split's right edge Alt+→ stays in the split (tab 4 is outside it); Ctrl+Shift+→ still cycles tabs.
+    // At the split's right edge Alt+→ stays in the split (tab 4 is outside it); Alt+Shift+→ still cycles tabs.
     await page.keyboard.press('Alt+ArrowRight')
     await expect(activePane).toHaveText(three)
     await expect(activeTab).toHaveText(three)
     await expect(panes).toHaveCount(3)
-    await page.keyboard.press('Control+Shift+ArrowRight')
+    await page.keyboard.press('Alt+Shift+ArrowRight')
     await expect(activeTab).toHaveText(four)
     await expect(panes).toHaveCount(1)
     // The split is remembered: its three tabs keep the badge while the lone tab has none.
     await expect(panel.locator('.terminal-tab-split')).toHaveCount(3)
     await expect(panel.locator('.terminal-tab.active .terminal-tab-split')).toHaveCount(0)
     // Going back to a split tab brings the split back.
-    await page.keyboard.press('Control+Shift+ArrowLeft')
+    await page.keyboard.press('Alt+Shift+ArrowLeft')
     await expect(activeTab).toHaveText(three)
     await expect(panes).toHaveCount(3)
     await expect(panel.locator('.terminal-tab-split')).toHaveCount(3)

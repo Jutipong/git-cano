@@ -618,8 +618,8 @@ Panel/modal component patterns. Loaded automatically when working under
   because xterm otherwise sends a literal `^V` — cmd echoed it and PSReadLine never pasted the clipboard.
   Ctrl+Alt (AltGr) and macOS pass through; Cmd+V is the browser's own paste there.
 - **Terminal tab shortcuts are fixed and capture-phase**: `Ctrl+T` opens a shell (`newTerminalTab` in
-  `App.vue`, reached through `handleAppShortcut`), like Windows Terminal. `Ctrl+Tab` / `Ctrl+Shift+→`
-  cycle to the next tab and `Ctrl+Shift+Tab` / `Ctrl+Shift+←` to the previous one;
+  `App.vue`, reached through `handleAppShortcut`), like Windows Terminal. `Ctrl+Tab` / `Alt+Shift+→`
+  cycle to the next tab and `Ctrl+Shift+Tab` / `Alt+Shift+←` to the previous one;
   all wrap at either end — scoped to a focused panel (the same `isTerminalPanelFocused()` guard as
   Ctrl+W / Alt+Enter) so they never hijack the gesture outside the terminal; the panel's activeId
   watcher hands the keyboard to the new shell. They must stay in the capture handler — xterm
