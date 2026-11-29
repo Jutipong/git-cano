@@ -1690,8 +1690,8 @@
                         <!-- The countdown ring wraps the close button, so the X also shows the time left -->
                         <svg
                             class="toast-ring"
-                            width="24"
-                            height="24"
+                            width="20"
+                            height="20"
                             viewBox="0 0 28 28"
                             aria-hidden="true">
                             <circle
@@ -1708,8 +1708,9 @@
                                 :stroke-dashoffset="2 * Math.PI * 13 * (1 - t.progress)" />
                         </svg>
                         <i-lucide-x
-                            width="13"
-                            height="13"
+                            class="toast-close-x"
+                            width="11"
+                            height="11"
                             aria-hidden="true" />
                     </button>
                 </div>

@@ -6973,10 +6973,12 @@ body {
 .toast-close {
     position: relative;
     display: inline-grid;
-    flex: 0 0 24px;
+    flex: 0 0 20px;
     place-items: center;
-    width: 24px;
-    height: 24px;
+    width: 20px;
+    height: 20px;
+    /* the smaller ring would sit tight against the pill's end; this keeps its old inset */
+    margin-right: 2px;
     padding: 0;
     color: var(--text-muted);
     background: transparent;
@@ -6988,16 +6990,36 @@ body {
         background 0.15s ease;
 }
 
-.toast-close:hover {
-    color: var(--text);
-    background: color-mix(in srgb, var(--toast-accent, var(--teal)) 16%, transparent);
+/* At rest the X stays faint inside the countdown ring; hovering it brings the X up and turns the ring red. */
+.toast-close:is(:hover, :focus-visible) {
+    color: var(--red);
+    background: color-mix(in srgb, var(--red) 16%, transparent);
+}
+
+.toast-close-x {
+    opacity: 0.4;
+    transition: opacity 0.15s ease;
+}
+
+.toast-close:is(:hover, :focus-visible) .toast-close-x {
+    opacity: 1;
+}
+
+.toast-close:is(:hover, :focus-visible) .toast-ring-track {
+    stroke: color-mix(in srgb, var(--red) 30%, transparent);
+}
+
+/* `.toast` lifts this over the paused-countdown dimming below, so the red ring stays solid */
+.toast .toast-close:is(:hover, :focus-visible) .toast-ring-progress {
+    stroke: var(--red);
+    opacity: 1;
 }
 
 .toast-ring {
     position: absolute;
     inset: 0;
-    width: 24px;
-    height: 24px;
+    width: 20px;
+    height: 20px;
     pointer-events: none;
 }
 
@@ -7027,7 +7049,8 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .toast-close {
+    .toast-close,
+    .toast-close-x {
         transition: none;
     }
 }

@@ -442,8 +442,9 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   `.toast-action` keeps its pill. Do not bring back the icon chip or fill the whole toast with
   the kind colour (solid fill is unreadable on light's very dark accents).
 - **Countdown + pause** (`App.vue`, styles in `modern-ui.css`): the countdown ring
-  (`.toast-ring-progress`, dash offset from `t.progress`) wraps the 24px `.toast-close` X;
-  there is no seconds digit. The X is always visible. Hovering the toast pauses the countdown
+  (`.toast-ring-progress`, dash offset from `t.progress`) wraps the 20px `.toast-close` X;
+  there is no seconds digit. At rest the X (`.toast-close-x`) is faint (40% opacity); hovering the
+  ring itself (or keyboard focus) brings it to full and turns the ring, X and tint `--red`. Hovering the toast pauses the countdown
   (`pauseToast`/`resumeToast` shift the deadline) and dims the ring.
   Keep the ring upright by rotating only `.toast-ring-progress` (`transform-box: fill-box`),
   never the whole SVG.
