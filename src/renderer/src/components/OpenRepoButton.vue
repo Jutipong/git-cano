@@ -21,14 +21,12 @@
         return [
             {
                 label: 'Open from local',
-                description: 'Pick a folder from your disk',
                 icon: 'folder',
                 hint: formatCombo(ui.getShortcut('openRepo')),
                 action: () => emit('open-local'),
             },
             {
                 label: 'Clone from URL',
-                description: 'Download a remote repository',
                 icon: 'folder-git',
                 hint: formatCombo(ui.getShortcut('cloneRepo')),
                 action: () => emit('clone'),

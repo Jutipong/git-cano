@@ -4,7 +4,7 @@
     import { computed, inject, onMounted, ref, useTemplateRef, watch } from 'vue'
     import ILucideCheck from '~icons/lucide/check'
     import ILucideCircleAlert from '~icons/lucide/circle-alert'
-    import ILucideDownload from '~icons/lucide/download'
+    import ICodiconCloudDownload from '~icons/codicon/cloud-download'
     import ILucideFolderPlus from '~icons/lucide/folder-plus'
     import ILucideRotateCcw from '~icons/lucide/rotate-ccw'
 
@@ -129,7 +129,7 @@
             tabindex="-1">
             <div class="confirm-dialog-header flow prompt-header">
                 <div class="prompt-title-row">
-                    <i-lucide-download
+                    <i-codicon-cloud-download
                         width="17"
                         height="17"
                         aria-hidden="true" />
@@ -282,7 +282,7 @@
                     <ThinkSpinner
                         v-if="busy"
                         compact />
-                    <i-lucide-download
+                    <i-codicon-cloud-download
                         v-else
                         width="13"
                         height="13"

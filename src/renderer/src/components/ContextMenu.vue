@@ -2,7 +2,7 @@
     import { onBeforeUnmount, onMounted, ref, type FunctionalComponent } from 'vue'
     import TerminalIcon from '~icons/lucide/terminal'
     import Folder from '~icons/codicon/folder'
-    import FolderGit from '~icons/catppuccin/folder-git'
+    import CloudDownload from '~icons/codicon/cloud-download'
     import Rider from '~icons/devicon/rider'
     import VisualStudio from '~icons/devicon/visualstudio'
     import VisualStudioCode from '~icons/devicon/vscode'
@@ -49,7 +49,7 @@
         pencil: Pencil,
         copy: Copy,
         folder: Folder,
-        'folder-git': FolderGit,
+        'folder-git': CloudDownload,
         terminal: TerminalIcon,
         vscode: VisualStudioCode,
         kiro: Kiro,

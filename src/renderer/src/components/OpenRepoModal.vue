@@ -1,6 +1,6 @@
 <script setup lang="ts">
     import { useTemplateRef } from 'vue'
-    import ICatppuccinFolderGit from '~icons/catppuccin/folder-git'
+    import ICodiconCloudDownload from '~icons/codicon/cloud-download'
     import ICatppuccinFolderOpen from '~icons/catppuccin/folder-open'
     import ILucideFolderPlus from '~icons/lucide/folder-plus'
 
@@ -73,7 +73,7 @@
                     title="Clone a remote repository into a new folder"
                     @click="emit('clone')">
                     <span class="open-repo-icon">
-                        <i-catppuccin-folder-git
+                        <i-codicon-cloud-download
                             width="16"
                             height="16" />
                     </span>
