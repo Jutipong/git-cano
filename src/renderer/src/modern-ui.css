@@ -7657,6 +7657,23 @@ body {
     border-color: color-mix(in srgb, var(--green) 45%, transparent);
 }
 
+/* Keyboard elsewhere: the panel's state markers go neutral along with its edge, so only a focused panel
+   carries colour and an idle one reads as not taking input at a glance. */
+.terminal-panel:not(:focus-within) .terminal-views.split .terminal-pane.active-pane {
+    box-shadow: inset 0 0 0 1px var(--line-soft);
+}
+
+.terminal-panel:not(:focus-within) .terminal-pane.active-pane .terminal-pane-label {
+    color: var(--text-secondary);
+    background: var(--surface-hover);
+    border-color: var(--line-soft);
+}
+
+:root:not([data-theme='light-retro'], [data-theme^='win9x']) .terminal-panel:not(:focus-within) .tab-slider {
+    background: transparent;
+    border-color: color-mix(in srgb, var(--text-muted) 55%, transparent);
+}
+
 /* The chip is the pane's drag handle: drop it on another pane to swap the two. */
 .terminal-views.split .terminal-pane-label {
     cursor: grab;
