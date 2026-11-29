@@ -272,7 +272,8 @@ Panel/modal component patterns. Loaded automatically when working under
   While a diff overlay covers the graph (DiffView / ConflictView / FileHistoryModal /
   BlameModal / FilePreviewModal), App.vue passes `hide-to-top` to GraphView so the graph button hides:
   the overlay leaves a ~14px sliver on the right edge where it would otherwise peek
-  out beside the diff's own button.
+  out beside the diff's own button. While the docked terminal strip is visible, the graph's button
+  lifts above it (`.to-top-btn.above-terminal`, `bottom` from `--terminal-height`) instead of sitting under it.
 - **Lane colours** are a user pick: `LANE_PALETTES` in `utils/lanePalettes.ts` (Vivid — the default
   and `LANE_PALETTES[0]`, the fallback for an unknown persisted id — Classic, System, Pastel, Cool,
   Warm, Earth, Jewel, Colorblind-safe, Focus), chosen in Commit history settings → Lane colours and persisted as

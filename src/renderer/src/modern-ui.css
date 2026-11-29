@@ -8460,6 +8460,12 @@ body {
     bottom: 16px;
 }
 
+/* The docked terminal strip floats over the graph's bottom edge (same right-hand span), so lift
+   the button above it: the strip's top sits `--terminal-height` above the bottom inset. */
+.to-top-btn.above-terminal {
+    bottom: calc(var(--terminal-height) + 12px);
+}
+
 .diff-main .diff-body {
     min-width: 0;
 }

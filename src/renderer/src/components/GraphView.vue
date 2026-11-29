@@ -1318,6 +1318,7 @@
         <button
             v-if="showToTop && !props.hideToTop"
             class="to-top-btn"
+            :class="{ 'above-terminal': terminalVisible }"
             title="Back to top"
             @click="scrollToTop">
             <i-lucide-arrow-up
