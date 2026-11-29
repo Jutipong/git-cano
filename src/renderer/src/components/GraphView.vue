@@ -17,6 +17,7 @@
     import { useUiStore } from '../stores/ui'
     import { useUiTransientStore } from '../stores/uiTransient'
     import { formatDatePattern, formatShortDate } from '../utils/format'
+    import { isLightTheme, lanePaletteColors } from '../utils/lanePalettes'
     import { mainKeysOf } from '../utils/shortcuts'
     import { buildPrefix, indexAtOffset } from '../utils/virtual'
     import BranchChip from './BranchChip.vue'
@@ -53,15 +54,6 @@
         (e: 'toggle-terminal'): void
     }>()
 
-    /*
-     * Lane palettes: the same ten OKLCH hues (pink, green, blue, orange, teal, magenta, gold, violet, brick, cyan) in two soft
-     * tones — C ≈ 0.15 for dark themes (≥ 5.0:1 on every dark canvas), C ≈ 0.13 ink for light paper themes (≥ 3.15:1 on every light
-     * canvas); hues the sRGB gamut cannot carry that far stay at their gamut edge. Lightness alternates bright/deep around the hue wheel, so hue neighbours (orange/gold, teal/cyan) still differ.
-     * The first four (pink, green, blue, orange) are a product pick; the rest are ordered so every neighbouring lane — including
-     * the wrap from lane 9 back to lane 0 — stays at least 0.15 apart in OKLab. Branch chips take their commit's lane colour too.
-     */
-    const DARK_LANE_COLORS = ['#FF8FB4', '#7BD77F', '#529AF2', '#FFA650', '#00AA92', '#C36EC0', '#B09800', '#BFB0FF', '#DF6B53', '#00DBFF']
-    const LIGHT_LANE_COLORS = ['#882B4F', '#0E641D', '#003E7F', '#794400', '#00483D', '#5F1C5F', '#4B4000', '#564193', '#721502', '#005D6E']
     /* Vivid avatar colors: deliberately spaced apart and without yellow. */
     const AVATAR_COLORS = ['#FF4D6D', '#FF8A3D', '#58E06B', '#22D3A7', '#29A8FF', '#6B7CFF', '#A855F7', '#E879F9']
     const laneW = 32
@@ -540,12 +532,9 @@
         }
     }
 
-    function isLightTheme(): boolean {
-        return ui.theme === 'light' || ui.theme === 'light-retro' || ui.theme === 'win9x-opencode'
-    }
-
-    function lanePalette(): string[] {
-        return isLightTheme() ? LIGHT_LANE_COLORS : DARK_LANE_COLORS
+    /** The palette picked in Commit history settings (`utils/lanePalettes.ts`); branch chips take their commit's lane colour too. */
+    function lanePalette(): readonly string[] {
+        return lanePaletteColors(ui.lanePalette, isLightTheme(ui.theme))
     }
 
     function nodeColor(commit: CommitNode) {

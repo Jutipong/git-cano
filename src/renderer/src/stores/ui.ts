@@ -11,6 +11,7 @@ import {
     type ShortcutOverrideMap,
     type ShortcutPlatform,
 } from '../utils/shortcuts'
+import { DEFAULT_LANE_PALETTE, type LanePaletteId } from '../utils/lanePalettes'
 import { defaultTerminalFontFamily } from '../utils/terminalFont'
 
 import type { LocalChangesMode, TerminalShell } from '@shared/types'
@@ -301,6 +302,8 @@ export const useUiStore = defineStore(
             for (const stale of ['graph', 'message'] as const) delete (commitColumns.value as Record<string, boolean>)[stale]
         })
         const commitDateFormat = ref('dd/MM/yyyy HH:mm')
+        /** Commit-graph lane colours (Commit history settings). Persisted; an unknown id falls back in `lanePaletteColors`. */
+        const lanePalette = ref<LanePaletteId>(DEFAULT_LANE_PALETTE)
 
         /** Custom shortcuts (sync + app actions) per platform. Empty = use SHORTCUT_DEFAULTS. Persisted. */
         const shortcutOverrides = ref<ShortcutOverrideMap>({})
@@ -398,6 +401,7 @@ export const useUiStore = defineStore(
         function resetCommitColumns() {
             commitColumns.value = { ...COMMIT_COLUMN_DEFAULTS }
             commitDateFormat.value = 'dd/MM/yyyy HH:mm'
+            lanePalette.value = DEFAULT_LANE_PALETTE
         }
 
         function setTheme(value: Theme) {
@@ -483,6 +487,7 @@ export const useUiStore = defineStore(
             setSidebarSectionHeight,
             commitColumns,
             commitDateFormat,
+            lanePalette,
             shortcutOverrides,
             getShortcut,
             effectiveShortcuts,
@@ -534,6 +539,7 @@ export const useUiStore = defineStore(
                 'sidebarSectionHeights',
                 'commitColumns',
                 'commitDateFormat',
+                'lanePalette',
                 'shortcutOverrides',
             ],
             afterHydrate: context => {

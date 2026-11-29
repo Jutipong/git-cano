@@ -1,5 +1,6 @@
 <script setup lang="ts">
     import { computed, nextTick, ref, useTemplateRef } from 'vue'
+    import ILucideCheck from '~icons/lucide/check'
     import ILucideHistory from '~icons/lucide/history'
     import ILucideLock from '~icons/lucide/lock'
     import ILucidePencil from '~icons/lucide/pencil'
@@ -8,6 +9,7 @@
     import { useRepoStore } from '../stores/repo'
     import { useUiStore, type CommitColumn } from '../stores/ui'
     import { formatDatePattern } from '../utils/format'
+    import { LANE_PALETTES, isLightTheme, lanePaletteColors, type LanePaletteId } from '../utils/lanePalettes'
     import { useModalA11y } from '../utils/modalA11y'
     import CloseXIcon from './CloseXIcon.vue'
 
@@ -76,6 +78,25 @@
         const pattern = ui.commitDateFormat.trim()
         return pattern !== '' && !TOKEN_PATTERN.test(pattern)
     })
+
+    /** Swatches follow the open theme, so a light-theme user picks from the ink tones they will actually see. */
+    const lightTheme = computed(() => isLightTheme(ui.theme))
+
+    function paletteSwatches(id: LanePaletteId): readonly string[] {
+        return lanePaletteColors(id, lightTheme.value)
+    }
+
+    const activePalette = computed(() => LANE_PALETTES.find(palette => palette.id === ui.lanePalette) ?? LANE_PALETTES[0])
+
+    /* Tile thumbnail: ten short lane lines with a node each, like a slice of the real graph. */
+    const LANE_STEP = 12
+    const laneX = (index: number) => LANE_STEP / 2 + index * LANE_STEP
+    const nodeY = (index: number) => (index % 2 ? 19 : 11)
+
+    function previewNodeColor(lane: number): string {
+        const colors = lanePaletteColors(ui.lanePalette, lightTheme.value)
+        return colors[lane % colors.length]
+    }
 
     function toggleColumn(key: CommitColumn) {
         ui.commitColumns[key] = !ui.commitColumns[key]
@@ -255,6 +276,7 @@
                             :style="{ gridTemplateColumns: previewGrid }">
                             <span
                                 class="graph-settings-preview-node"
+                                :style="{ background: previewNodeColor(commit.lane) }"
                                 aria-hidden="true" />
                             <span class="subject">{{ commit.subject }}</span>
                             <span
@@ -279,12 +301,58 @@
                         class="graph-settings-preview-empty">
                         No commits to preview yet.
                     </p>
+                    <section class="graph-settings-lanes">
+                        <h3 class="graph-settings-section">
+                            Lane colours
+                            <small>{{ activePalette.description }}</small>
+                        </h3>
+                        <div class="graph-settings-palettes">
+                            <button
+                                v-for="palette in LANE_PALETTES"
+                                :key="palette.id"
+                                class="graph-settings-palette"
+                                :class="{ active: ui.lanePalette === palette.id }"
+                                :aria-pressed="ui.lanePalette === palette.id"
+                                :title="palette.description"
+                                @click="ui.lanePalette = palette.id">
+                                <svg
+                                    class="graph-settings-palette-lanes"
+                                    viewBox="0 0 120 30"
+                                    aria-hidden="true">
+                                    <g
+                                        v-for="(color, index) in paletteSwatches(palette.id)"
+                                        :key="index">
+                                        <line
+                                            :x1="laneX(index)"
+                                            :x2="laneX(index)"
+                                            y1="3"
+                                            y2="27"
+                                            :stroke="color" />
+                                        <circle
+                                            :cx="laneX(index)"
+                                            :cy="nodeY(index)"
+                                            r="3.6"
+                                            :fill="color" />
+                                    </g>
+                                </svg>
+                                <span class="graph-settings-palette-name">{{ palette.label }}</span>
+                                <span
+                                    v-if="ui.lanePalette === palette.id"
+                                    class="graph-settings-palette-check"
+                                    aria-hidden="true">
+                                    <i-lucide-check
+                                        width="10"
+                                        height="10" />
+                                </span>
+                            </button>
+                        </div>
+                    </section>
                 </div>
             </div>
             <div class="graph-settings-actions">
                 <button
                     class="btn"
-                    title="Restore default columns and date format"
+                    title="Restore default columns, date format and lane colours"
                     @click="resetToDefaults">
                     <i-lucide-rotate-ccw
                         width="13"

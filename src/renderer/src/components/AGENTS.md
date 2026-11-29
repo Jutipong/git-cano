@@ -270,14 +270,16 @@ Panel/modal component patterns. Loaded automatically when working under
   BlameModal / FilePreviewModal), App.vue passes `hide-to-top` to GraphView so the graph button hides:
   the overlay leaves a ~14px sliver on the right edge where it would otherwise peek
   out beside the diff's own button.
-- **Lane colours** (`DARK_LANE_COLORS` / `LIGHT_LANE_COLORS` in `GraphView.vue`, picked by
-  `isLightTheme()`): the same ten OKLCH hues in a dark-theme tone (C ≈ 0.15) and an ink tone for
-  the light paper themes (C ≈ 0.13) — raised from C 0.10 / 0.09 because the muted set read as faded;
-  hues the sRGB gamut cannot carry that far sit at their gamut edge — with lightness alternating
-  bright/deep so hue neighbours still differ. The first four (pink, green, blue, orange) are a
-  product pick; the rest are ordered so every neighbouring lane (wrap included) stays ≥ 0.15 apart
-  in OKLab — check
-  contrast against each theme's `--canvas` before changing a value. Branch chips take their commit's
+- **Lane colours** are a user pick: `LANE_PALETTES` in `utils/lanePalettes.ts` (Vivid — the default
+  and `LANE_PALETTES[0]`, the fallback for an unknown persisted id — Classic, System, Pastel, Cool,
+  Warm, Earth, Jewel, Colorblind-safe, Focus), chosen in Commit history settings → Lane colours and persisted as
+  `ui.lanePalette` (Reset to defaults restores Vivid). Each palette has ten dark-theme colours and ten
+  ink tones for the light paper themes (`isLightTheme()` in the same file). Vivid, Classic, System and
+  Pastel keep the product pick of pink, green, blue, orange first; the rest are ordered so every
+  neighbouring lane (wrap included) stays ≥ 0.15 apart in OKLab — except Focus, whose quiet lanes
+  blend on purpose so lane 0 stands out. `tests/unit/lanePalettes.test.ts` pins contrast against every
+  theme's `--canvas` (dark ≥ 4.5:1, light ≥ 3:1) and that spacing — keep it green when adding or
+  changing a palette. Branch chips take their commit's
   lane colour (`chipColor(commit, ref)`), tags keep `--orange`; HEAD is solid + bold, local is a
   tint, remote is outline only. Edges are a single 2px fully opaque `edge-core` path — no glow layer.
 - **Selected commit node** (`.node-ring.selected`, styles in `modern-ui.css`) is a
@@ -653,9 +655,11 @@ Panel/modal component patterns. Loaded automatically when working under
       disable its inputs (plus `AppCheckbox` via its `disabled` prop) — never raise the busy overlay,
       it would bury `ErrorDialog` (also z-90).
 - **Settings-family modals keep their own structure**: `ToolsModal.vue` and `GraphSettingsModal.vue`
-  (760px two-pane: column switches + date presets on the left, a live preview of the first 6 repo
-  commits on the right; presets only write `ui.commitDateFormat`, the active one is derived from the
-  string) stay on `.rebase-modal`/`.modal-overlay` — only the create forms use the confirm family.
+  (760px two-pane: column switches + date presets on the left; on the right a live preview of the first
+  6 repo commits whose nodes take the picked palette, then Lane colours — a two-column grid of tiles
+  (ten palettes fill five even rows), each a lane-line thumbnail in the open theme's tone plus the name,
+  the picked one teal-ringed with a round check, and its description on the section header; presets only
+  write `ui.commitDateFormat`, the active one is derived from the string) stay on `.rebase-modal`/`.modal-overlay` — only the create forms use the confirm family.
   Their text inputs/selects still speak the same pill language (`7px 12px`, `var(--radius-pill)`),
   header icons are `17px`, and the readonly column checks match the `18px` checkbox boxes.
 - **Settings (`ToolsModal.vue`) layout** (860px × 620px, teal identity): a 196px **left nav**

@@ -8015,6 +8015,102 @@ body {
     color: var(--orange);
 }
 
+/* Lane colours: a grid of tiles under the preview, each drawing the palette as a slice of graph lanes. */
+.graph-settings-lanes {
+    margin-top: 18px;
+}
+
+/* two columns so the ten palettes fill five even rows */
+.graph-settings-palettes {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.graph-settings-palette {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 8px 24px 8px 10px;
+    background: var(--surface-1);
+    border: 1px solid var(--line-soft);
+    border-radius: 9px;
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 550;
+    text-align: left;
+    cursor: pointer;
+}
+
+.graph-settings-palette:hover {
+    background: var(--surface-hover);
+    color: var(--text);
+}
+
+.graph-settings-palette.active {
+    background: color-mix(in srgb, var(--teal) 10%, var(--surface-1));
+    border-color: var(--teal);
+    box-shadow: inset 0 0 0 1px var(--teal);
+    color: var(--text);
+}
+
+.graph-settings-palette-lanes {
+    flex: none;
+    width: 104px;
+    height: 26px;
+}
+
+.graph-settings-palette-name {
+    min-width: 0;
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* the picked palette's description, in full on the section header (tiles show names only) */
+.graph-settings-lanes .graph-settings-section small {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.graph-settings-palette-lanes line {
+    stroke-width: 2.5;
+    stroke-linecap: round;
+}
+
+/* the node ring takes the tile colour so each dot reads as a commit sitting on its lane */
+.graph-settings-palette-lanes circle {
+    stroke: var(--surface-1);
+    stroke-width: 1.5;
+}
+
+.graph-settings-palette:hover .graph-settings-palette-lanes circle {
+    stroke: var(--surface-hover);
+}
+
+.graph-settings-palette.active .graph-settings-palette-lanes circle {
+    stroke: color-mix(in srgb, var(--teal) 10%, var(--surface-1));
+}
+
+/* top-right corner, inside the tile's right padding so it never covers the text */
+.graph-settings-palette-check {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    display: grid;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    background: var(--teal);
+    border-radius: 50%;
+    color: var(--surface-0);
+}
+
 .graph-settings-preview-pane {
     display: flex;
     flex-direction: column;
