@@ -29,8 +29,6 @@
     import Trash2 from '~icons/lucide/trash-2'
     import Kiro from '~icons/thesvg-color/kiro'
 
-    import BranchChip from './BranchChip.vue'
-
     import { useAiStore } from '../stores/ai'
     import { useRepoStore } from '../stores/repo'
     import { useSyncStore } from '../stores/sync'
@@ -92,9 +90,9 @@
     interface PaletteItem {
         id: string
         label: string
-        /** Second line under the label: what the command does, or a repo's path. */
+        /** What the command does, or a repo's path — shown in the detail bar while the row is active. */
         description?: string
-        /** Branch rows: tip hash plus ahead/behind its upstream, rendered as the second line. */
+        /** Branch rows: tip hash plus ahead/behind its upstream, shown in the detail bar while the row is active. */
         branch?: { hash: string; ahead: number; behind: number }
         /** Short muted text at the row's end (the workspace that opens a repo). */
         hint?: string
@@ -103,13 +101,13 @@
         /** Opens a drill-in list instead of acting — the row ends in a chevron. */
         drill?: boolean
         group?: CommandGroup
-        /** Marks the row that is already open/checked out — renders the green "Active" pill and icon. */
+        /** Marks the row that is already open/checked out — renders the green "current" text at the row's end. */
         current?: boolean
         /** Extra text folded into the filter match on top of `label` (e.g. a repo's full path). */
         search?: string
         icon: Component
-        /** Accent color matching the equivalent UI button (sync buttons / AI modes). */
-        accent?: 'green' | 'orange' | 'red' | 'blue' | 'purple'
+        /** Icon color matching the equivalent UI button (sync buttons / AI modes). */
+        accent?: 'green' | 'orange' | 'red' | 'blue'
         run: () => void
     }
 
@@ -364,7 +362,6 @@
                           label: 'Stash changes',
                           description: 'Save uncommitted work to a new stash',
                           group: 'Actions',
-                          accent: 'purple',
                           icon: Archive,
                           run: () => {
                               close()
@@ -718,9 +715,9 @@
         openin: { icon: ExternalLink, label: 'Open in' },
     }
 
-    /** Canonical combo → one key cap per key, in the platform's notation (`⌘` on macOS, like the Shortcuts modal). */
-    function shortcutKeys(combo: string): string[] {
-        return (isMac ? formatComboMac(combo) : formatCombo(combo)).split('+')
+    /** Canonical combo → plain muted text in the platform's notation (`⌘` on macOS, like the Shortcuts modal). */
+    function shortcutText(combo: string): string {
+        return (isMac ? formatComboMac(combo) : formatCombo(combo)).split('+').join(' ')
     }
 
     /** Each row's label split around the query (flat-list order), so the typed text can be highlighted. */
@@ -728,18 +725,15 @@
         filtered.value.map(item => splitLabelMatch(item.label, search.value) ?? { before: item.label, match: '', after: '' })
     )
 
-    /** Enter opens a list rather than acting — the footer says so. */
-    const activeIsDrill = computed(() => !!filtered.value[active.value]?.drill)
+    /** The row the cursor is on — the detail bar shows its description once, instead of a second line on every row. */
+    const activeItem = computed(() => filtered.value[active.value])
 
-    /** Context strip: the branch Pull/Push act on (hidden on a detached HEAD, like the graph header's chip). */
-    const currentBranch = computed(() => {
-        const branch = repoStore.repo?.branch ?? ''
-        return branch && branch !== 'HEAD (detached)' ? branch : ''
-    })
-    /** Repo tab session color for the branch chip, the same source as the graph header's copy. */
-    const branchColor = computed(() => {
-        const path = repoStore.tabs[repoStore.activeTab]?.path
-        return (path && ui.repoTabColors[path]) || null
+    /** What Pull/Push act on, as muted text at the end of the field: repo, then branch (dropped on a detached HEAD). */
+    const contextLabel = computed(() => {
+        const repo = repoStore.repo
+        if (!repo) return ''
+        const branch = repo.branch && repo.branch !== 'HEAD (detached)' ? repo.branch : ''
+        return branch ? `${repo.name} · ${branch}` : repo.name
     })
 
     function move(delta: number) {
@@ -779,37 +773,6 @@
             aria-modal="true"
             aria-label="Command palette"
             tabindex="-1">
-            <!-- What Pull/Push/Fetch act on: the active repo, its branch, the upstream drift and the workspace. -->
-            <div
-                v-if="repoStore.repo"
-                class="palette-context">
-                <span class="palette-context-repo">
-                    <FolderGit2
-                        width="12"
-                        height="12" />
-                    <span class="palette-context-name">{{ repoStore.repo.name }}</span>
-                </span>
-                <BranchChip
-                    v-if="currentBranch"
-                    :branch="currentBranch"
-                    :color="branchColor"
-                    compact />
-                <span
-                    v-if="repoStore.repo.tracking"
-                    class="palette-context-sync"
-                    :title="`Ahead/behind ${repoStore.repo.tracking}`">
-                    <span :class="{ 'palette-up': repoStore.repo.ahead > 0 }">↑{{ repoStore.repo.ahead }}</span>
-                    <span :class="{ 'palette-down': repoStore.repo.behind > 0 }">↓{{ repoStore.repo.behind }}</span>
-                </span>
-                <span
-                    v-if="ws.names.length > 1"
-                    class="palette-context-ws">
-                    <Layers
-                        width="11"
-                        height="11" />
-                    {{ ws.active }}
-                </span>
-            </div>
             <div class="palette-input-row">
                 <button
                     v-if="mode !== 'commands'"
@@ -839,6 +802,11 @@
                     :placeholder="placeholder"
                     spellcheck="false"
                     @keydown="onKey" />
+                <span
+                    v-if="contextLabel"
+                    class="palette-context"
+                    >{{ contextLabel }}</span
+                >
             </div>
             <div class="palette-list">
                 <div
@@ -853,7 +821,6 @@
                         v-if="section.title && filtered.length > 0"
                         class="palette-section-header">
                         {{ section.title }}
-                        <span class="palette-section-count">{{ section.items.length }}</span>
                     </div>
                     <button
                         v-for="(item, index) in section.items"
@@ -866,50 +833,26 @@
                         :aria-current="item.current ? 'true' : undefined"
                         @mousemove="active = section.offset + index"
                         @click="item.run()">
-                        <span class="palette-tile">
-                            <component
-                                :is="item.icon"
-                                class="palette-ic"
-                                width="15"
-                                height="15" />
-                        </span>
-                        <span class="palette-text">
-                            <span class="palette-label"
-                                >{{ labelParts[section.offset + index]?.before
-                                }}<mark
-                                    v-if="labelParts[section.offset + index]?.match"
-                                    class="palette-match"
-                                    >{{ labelParts[section.offset + index]?.match }}</mark
-                                >{{ labelParts[section.offset + index]?.after }}</span
-                            >
-                            <span
-                                v-if="item.branch"
-                                class="palette-desc">
-                                <span class="palette-hash">{{ item.branch.hash }}</span>
-                                <span
-                                    v-if="item.branch.ahead"
-                                    class="palette-up"
-                                    >↑{{ item.branch.ahead }}</span
-                                >
-                                <span
-                                    v-if="item.branch.behind"
-                                    class="palette-down"
-                                    >↓{{ item.branch.behind }}</span
-                                >
-                            </span>
-                            <span
-                                v-else-if="item.description"
-                                class="palette-desc"
-                                >{{ item.description }}</span
-                            >
-                        </span>
+                        <component
+                            :is="item.icon"
+                            class="palette-ic"
+                            width="15"
+                            height="15" />
+                        <span class="palette-label"
+                            >{{ labelParts[section.offset + index]?.before
+                            }}<mark
+                                v-if="labelParts[section.offset + index]?.match"
+                                class="palette-match"
+                                >{{ labelParts[section.offset + index]?.match }}</mark
+                            >{{ labelParts[section.offset + index]?.after }}</span
+                        >
                         <span
                             v-if="item.current || item.hint || item.shortcut || item.drill"
                             class="palette-meta">
                             <span
                                 v-if="item.current"
                                 class="palette-badge"
-                                >Active</span
+                                >current</span
                             >
                             <span
                                 v-if="item.hint"
@@ -918,13 +861,9 @@
                             >
                             <span
                                 v-if="item.shortcut"
-                                class="palette-keys">
-                                <kbd
-                                    v-for="key in shortcutKeys(item.shortcut)"
-                                    :key="key"
-                                    >{{ key }}</kbd
-                                >
-                            </span>
+                                class="palette-keys"
+                                >{{ shortcutText(item.shortcut) }}</span
+                            >
                             <ChevronRight
                                 v-if="item.drill"
                                 class="palette-chev"
@@ -944,11 +883,33 @@
                     +{{ hiddenBranchCount }} more — enter Branch… to see all
                 </div>
             </div>
-            <div class="palette-footer">
-                <span><kbd>↑</kbd><kbd>↓</kbd> navigate</span>
-                <span><kbd>↵</kbd> {{ activeIsDrill ? 'open' : 'select' }}</span>
-                <span v-if="mode !== 'commands'"><kbd>⌫</kbd> back</span>
-                <span class="palette-footer-end"><kbd>Esc</kbd> {{ mode === 'commands' ? 'close' : 'back' }}</span>
+            <!-- One line about the active row only, so the list itself stays one line per row. -->
+            <div class="palette-detail">
+                <span
+                    v-if="activeItem?.branch"
+                    class="palette-detail-text">
+                    <span class="palette-hash">{{ activeItem.branch.hash }}</span>
+                    <span
+                        v-if="activeItem.branch.ahead"
+                        class="palette-up"
+                        >↑{{ activeItem.branch.ahead }}</span
+                    >
+                    <span
+                        v-if="activeItem.branch.behind"
+                        class="palette-down"
+                        >↓{{ activeItem.branch.behind }}</span
+                    >
+                </span>
+                <span
+                    v-else
+                    class="palette-detail-text"
+                    >{{ activeItem?.description }}</span
+                >
+                <span
+                    v-if="activeItem"
+                    class="palette-detail-key"
+                    >↵ {{ activeItem.drill ? 'open' : 'run' }}</span
+                >
             </div>
         </div>
     </div>

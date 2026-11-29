@@ -92,11 +92,11 @@ test('outer search finds branches and checks out the picked one', async () => {
 })
 
 test('palette marks the active repo, branch and workspace', async () => {
-    // Repo: the tab that is open carries the Active pill.
+    // Repo: the tab that is open carries the "current" mark.
     await page.keyboard.press('Control+p')
     await page.locator('.palette-item', { hasText: 'Repo…' }).click()
     const activeRepo = page.locator('.palette-item.current', { hasText: 'ops-repo' })
-    await expect(activeRepo.locator('.palette-badge')).toHaveText('Active')
+    await expect(activeRepo.locator('.palette-badge')).toHaveText('current')
 
     // Branch: the checked-out branch is listed (it used to be filtered out), leads the list, and picking
     // it only closes the palette instead of checking it out again.
@@ -105,7 +105,7 @@ test('palette marks the active repo, branch and workspace', async () => {
     const activeBranch = page.locator('.palette-item.current')
     await expect(activeBranch).toHaveCount(1)
     await expect(activeBranch).toContainText('feature-palette')
-    await expect(activeBranch.locator('.palette-badge')).toHaveText('Active')
+    await expect(activeBranch.locator('.palette-badge')).toHaveText('current')
     await expect(page.locator('.palette-item').first()).toHaveClass(/current/)
     await activeBranch.click()
     await expect(page.locator('.palette')).toBeHidden()
@@ -114,13 +114,13 @@ test('palette marks the active repo, branch and workspace', async () => {
     )
     expect(current).toBe('feature-palette')
 
-    // Workspace: the one in use shows the same pill, not a muted hint.
+    // Workspace: the one in use shows the same mark, not a muted hint.
     await page.keyboard.press('Control+p')
     await page.locator('.palette-item', { hasText: 'Workspace…' }).click()
     const activeWorkspace = page.locator('.palette-item.current')
     await expect(activeWorkspace).toHaveCount(1)
     await expect(activeWorkspace).toContainText('Main')
-    await expect(activeWorkspace.locator('.palette-badge')).toHaveText('Active')
+    await expect(activeWorkspace.locator('.palette-badge')).toHaveText('current')
     await page.keyboard.press('Escape')
     await page.keyboard.press('Escape')
     await expect(page.locator('.palette')).toBeHidden()

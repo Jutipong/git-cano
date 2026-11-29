@@ -291,7 +291,7 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   `:focus-within` teal edge. Never reintroduce a global `*:focus-visible` outline.
   Chromeless inputs inside a styled field (`.palette-input`, `.commit-search input`,
   `.workspace-add-input`, `.terminal-tab-rename`) suppress the outline and use the field
-  border instead; the command palette's field is a pill like the create-branch prompt input.
+  border instead; the command palette's field is a borderless filled pill (`--surface-2`).
 
 ## Keyboard shortcuts
 

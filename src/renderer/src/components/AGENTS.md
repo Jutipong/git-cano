@@ -32,25 +32,29 @@ Panel/modal component patterns. Loaded automatically when working under
   Typing at the outermost level additionally surfaces query-driven `Open in` / `Repositories` /
   `Branches` / `Workspaces` / `AI` / `Settings` sections (top hits only — the full lists stay in
   their drill-in modes; Settings is flat by design). The repo, branch and workspace rows mark the one
-  already in use with the green `Active` pill plus a green icon (`current` flag) — the checked-out
+  already in use with green `current` text at the row's end (`.palette-badge`, `current` flag) — the checked-out
   branch is included in the list, leads it, and picking it only closes the palette (never re-checkouts);
   detached HEAD stays out. The Settings rows are the Tools modal's tabs
   by name (`SETTINGS_TABS` in `utils/settingsTabs.ts`) and open it straight on the picked tab — the
   modal watches `props.initialTab` so an already-open modal follows a palette pick (the palette z-95
   opens over the modal). Each row also carries a `search: 'settings'` text, so typing setting(s)
   lists every tab.
-  **Palette layout**: a context strip on top (active repo, `BranchChip` compact in the repo tab colour,
-  ↑↓ against `tracking`, workspace name once there is more than one), then the pill input with the
-  drill-in breadcrumb (`.palette-chip`, `‹ <icon> <mode>`). Idle commands are grouped Sync / Go to /
-  Actions / App (`group` on each base item; Actions' purple `Stash changes` mirrors the toolbar's Stashes
-  button — offered only while the tree has changes, it emits `create-stash` for App's `StashCreateModal`); typing folds them back into one Commands section ahead of
-  the query-driven ones. Rows are 36px pills: a round 30px `.palette-tile` (accent / current green tint),
-  label (typed text highlighted via `splitLabelMatch` in `utils/palette.ts`) over a muted
-  `description` line (branch rows: short hash + ↑↓ from `BranchInfo`), and an end slot with the Active
-  badge, `.palette-hint` (repo workspace — e2e asserts its exact text), shortcut key caps
-  (`ui.getShortcut`, `⌘` on macOS) or a chevron for drill-in rows. Descriptions are static text: keep
-  them free of the labels e2e locates by `hasText` (case-insensitive substring — e.g. never write
-  "pull" or "reflog" into another row's description), or those locators match two rows.
+  **Palette layout (design B "detail on focus", picked from a mockup — keep it quiet)**: a borderless
+  filled pill field on top (`--surface-2`, design C's field), holding the drill-in breadcrumb (`.palette-chip`, `‹ <icon> <mode>`)
+  and, at its end, `repo · branch` as muted text (`.palette-context`; branch dropped on a detached HEAD).
+  Idle commands are grouped Sync / Go to / Actions / App (`group` on each base item; `Stash changes` is
+  offered only while the tree has changes, it emits `create-stash` for App's `StashCreateModal`); typing
+  folds them back into one Commands section ahead of the query-driven ones. Section headers are plain
+  small muted text — no count, no divider. Rows are **one line**, 32px pills: a bare 15px muted icon (no
+  circle tile — only the Pull/Push/Fetch and AI-mode icons keep their toolbar colour via `accent`), the
+  label (typed text in green via `splitLabelMatch` in `utils/palette.ts` — never the teal/blue the user
+  found hard to read), and a muted end slot: green `current` text, `.palette-hint` (repo workspace — e2e
+  asserts its exact text), the shortcut as plain text (`ui.getShortcut`, `⌘` on macOS, no key caps) or
+  a chevron for drill-in rows. Hover and the active row share one faint tint (35% `--surface-selected`).
+  The `description` (branch rows: short hash + ↑↓ from `BranchInfo`; repo rows: the path) is shown
+  **only for the active row**, in the `.palette-detail` bar at the bottom with `↵ open` / `↵ run` — do not
+  bring back a second line on every row, the context strip, key caps or the footer. Descriptions are
+  static text: keep them free of the labels e2e locates by `hasText` on `.palette-item`.
   Follow the stash pattern: export a `*MenuState` interface from the component, pass it
   through a single `menu` prop, emit a typed event per action, and import icons directly
   inside the SFC — never grow `ContextMenu.vue`'s icon registry for feature-specific items.

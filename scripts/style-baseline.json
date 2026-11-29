@@ -6,9 +6,9 @@
             "fontSize": 1
         },
         "src/renderer/src/modern-ui.css": {
-            "hex": 191,
+            "hex": 188,
             "colorFn": 10,
-            "fontSize": 13
+            "fontSize": 9
         },
         "src/renderer/src/styles.css": {
             "hex": 13,

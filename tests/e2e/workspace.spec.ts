@@ -88,7 +88,7 @@ test.describe('cross-workspace repo search', () => {
         await altPage.keyboard.press('Control+p')
         await altPage.locator('.palette-item', { hasText: 'Repo…' }).click()
         await expect(altPage.locator('.palette-badge')).toHaveCount(1)
-        await expect(altPage.locator('.palette-item', { hasText: 'ops-repo' }).locator('.palette-badge')).toHaveText('Active')
+        await expect(altPage.locator('.palette-item', { hasText: 'ops-repo' }).locator('.palette-badge')).toHaveText('current')
 
         // The workspace name finds everything inside it, even though neither repo is named after it.
         // Asserted per row rather than by count: the fixture paths live in a random temp dir that could
