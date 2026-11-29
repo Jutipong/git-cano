@@ -131,10 +131,13 @@ Panel/modal component patterns. Loaded automatically when working under
   two sides (`.compare-ribbon.change/.add/.del`, red→green gradient for a modification). Highlighting is
   hover-only (product decision — a permanent highlight on the counter's change was rejected): the
   segment under the pointer (`hoveredSegment`, set by a changed row on either side or its ribbon,
-  cleared on a context row or leaving `.compare-stage`) gets `.compare-ribbon.hovered`, a teal bar
+  cleared on a context row or leaving `.compare-stage`) gets `.compare-ribbon.hovered`, a bar
   on its rows (`.diff-line.change-hovered`) and an outline per pane (`hoverScopes` → `.compare-scope`,
   absolute in `.compare-stage` from the ribbons' coordinates; a side with no lines gets a dashed
-  `.empty` line where the block would sit). Rows come from `buildComparePlan` /
+  `.empty` line where the block would sit). The hover colours follow the side, not teal: red on the old
+  pane, green on the new, and the ribbon edge blends red→green (`#compare-ribbon-change-edge`). The
+  outline is the "halo" design — a 1px line, 7px radius, 2px in from the pane edges, with a soft ring
+  and glow drawn on `.compare-scope::before`. Rows come from `buildComparePlan` /
   `compareRowAt` / `compareSideOffset` in `utils/diffPlan.ts`: the body still scrolls over the **split
   plan's rows** (a viewport-tall sticky `.compare-stage` + a spacer), and inside a change segment each
   side advances in proportion to its own line count, so the panes never drift apart. Change

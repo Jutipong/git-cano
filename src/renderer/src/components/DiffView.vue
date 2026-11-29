@@ -874,7 +874,7 @@
     })
 
     /**
-     * Teal outline around the hovered change block on each pane, in the ribbons' coordinates (relative to `.compare-stage`). A side with
+     * Outline (red old side, green new side) around the hovered change block on each pane, in the ribbons' coordinates (relative to `.compare-stage`). A side with
      * no lines in the block (pure add/delete) gets a zero-height line where the block would sit.
      */
     const hoverScopes = computed(() => {
@@ -1969,6 +1969,19 @@
                                         <stop
                                             offset="1"
                                             class="compare-stop-add hovered" />
+                                    </linearGradient>
+                                    <linearGradient
+                                        id="compare-ribbon-change-edge"
+                                        x1="0"
+                                        x2="1"
+                                        y1="0"
+                                        y2="0">
+                                        <stop
+                                            offset="0"
+                                            class="compare-stop-del edge" />
+                                        <stop
+                                            offset="1"
+                                            class="compare-stop-add edge" />
                                     </linearGradient>
                                 </defs>
                                 <path

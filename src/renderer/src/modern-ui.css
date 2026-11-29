@@ -2759,21 +2759,24 @@ body {
     stroke: color-mix(in srgb, var(--red) 55%, transparent);
 }
 
+/* The hovered ribbon's edge carries each side's colour: red from the old pane, green into the new one, blended across a modification. */
 .compare-ribbon.hovered {
-    stroke: var(--teal);
     stroke-width: 1.5;
 }
 
 .compare-ribbon.change.hovered {
     fill: url('#compare-ribbon-change-hovered');
+    stroke: url('#compare-ribbon-change-edge');
 }
 
 .compare-ribbon.add.hovered {
     fill: color-mix(in srgb, var(--green) 40%, transparent);
+    stroke: var(--green);
 }
 
 .compare-ribbon.del.hovered {
     fill: color-mix(in srgb, var(--red) 40%, transparent);
+    stroke: var(--red);
 }
 
 .compare-stop-del {
@@ -2791,26 +2794,50 @@ body {
     stop-opacity: 0.45;
 }
 
-/* The change block under the pointer: a teal bar on its rows on both sides, matching its highlighted ribbon. */
-.diff-line.change-hovered .ln {
-    box-shadow: inset 3px 0 0 var(--teal);
+.compare-stop-del.edge,
+.compare-stop-add.edge {
+    stop-opacity: 1;
 }
 
-/* Outline of the hovered change block on each pane (above the rows, never catching the pointer). A side with no lines in the block
-   gets a dashed line where the block would sit. */
+/* The change block under the pointer: a bar on its rows in the side's colour, matching its highlighted ribbon. */
+.diff-line.del.change-hovered .ln {
+    box-shadow: inset 3px 0 0 var(--red);
+}
+
+.diff-line.add.change-hovered .ln {
+    box-shadow: inset 3px 0 0 var(--green);
+}
+
+/* Outline of the hovered change block on each pane (above the rows, never catching the pointer): a thin line with a soft halo in the
+   side's colour, drawn 2px in from the pane edges. A side with no lines in the block gets a dashed line where the block would sit. */
 .compare-scope {
+    --scope-color: var(--red);
     position: absolute;
     z-index: 4;
-    box-sizing: border-box;
-    border: 1.5px solid var(--teal);
-    border-radius: var(--radius-xs);
     pointer-events: none;
 }
 
-.compare-scope.empty {
+.compare-scope.right {
+    --scope-color: var(--green);
+}
+
+.compare-scope::before {
+    content: '';
+    position: absolute;
+    inset: 0 2px;
+    border: 1px solid color-mix(in srgb, var(--scope-color) 85%, transparent);
+    border-radius: 7px;
+    box-shadow:
+        0 0 0 3px color-mix(in srgb, var(--scope-color) 16%, transparent),
+        0 0 16px color-mix(in srgb, var(--scope-color) 22%, transparent);
+}
+
+.compare-scope.empty::before {
     border-width: 1.5px 0 0;
     border-style: dashed;
+    border-color: var(--scope-color);
     border-radius: 0;
+    box-shadow: none;
 }
 
 /* The change the counter just jumped to flashes once and fades, so the eye finds it without a permanent highlight. */
