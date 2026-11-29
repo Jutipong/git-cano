@@ -7516,6 +7516,23 @@ body {
     white-space: nowrap;
 }
 
+/* A tab that owns a pane in the split: the pane grid's badge. Sits before the label and tightens the label gap beside it. */
+.terminal-tab-split {
+    display: grid;
+    flex: 0 0 auto;
+    place-items: center;
+    margin-left: 9px;
+    color: var(--teal);
+}
+
+.terminal-tab-split + .terminal-tab-label {
+    padding-left: 4px;
+}
+
+.terminal-tab.renaming .terminal-tab-split {
+    visibility: hidden;
+}
+
 .terminal-tab-close {
     position: relative;
     display: grid;
@@ -7750,7 +7767,7 @@ body {
     outline: none;
 }
 
-.terminal-tab.in-view:not(.active) {
+.terminal-tab.split-member:not(.active) {
     color: var(--text);
 }
 

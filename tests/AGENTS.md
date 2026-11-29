@@ -51,7 +51,8 @@ Testing rules for the two layers. Overall architecture lives in the root `AGENTS
       open shell), `Ctrl+Tab`/`Ctrl+Shift+Tab` and `Ctrl+Shift+←/→` cycling while the panel is focused (wrap + outside-panel no-op),
       `Alt+↑↓←→` directional pane focus in a split only (including the [1 | 3 / 2] layout whose visual
       order differs from the tab order, and Alt+←/→ not switching tabs in a single pane), edge-zone drops (right half,
-      bottom half), a tab already in the split staying put, and the pane-chip move/swap,
+      bottom half), a tab already in the split staying put, the split badge on every layout tab
+      (persisting while a lone tab is active and clearing when a pane is removed), and the pane-chip move/swap,
       splitter drag-resize, repo-close (confirm + cancel), repo-tab-menu per-repo kill (scoped to
       that tab's shells, hidden without one) and kill-all lifecycles,`Ctrl+`` toggle
       (a visible panel takes the keyboard back from another pane, and hides only from inside itself),

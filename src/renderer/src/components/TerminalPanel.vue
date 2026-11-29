@@ -1,6 +1,7 @@
 <script setup lang="ts">
     import { computed, nextTick, ref, watch } from 'vue'
     import ILucideChevronDown from '~icons/lucide/chevron-down'
+    import ILucideColumns2 from '~icons/lucide/columns2'
     import ILucideMaximize from '~icons/lucide/maximize'
     import ILucideMinimize from '~icons/lucide/minimize'
     import ILucideMinimize2 from '~icons/lucide/minimize-2'
@@ -60,6 +61,8 @@
      */
     const layout = computed(() => state.value?.layout ?? null)
     const layoutIds = computed(() => paneLayoutIds(layout.value))
+    /** Tabs that own a pane in the split — the badge stays on them while a tab outside the split is shown alone. */
+    const splitIds = computed(() => (layout.value?.kind === 'split' ? layoutIds.value : []))
     const paneIds = computed(() => visiblePanes(layoutIds.value, activeId.value))
     const isSplit = computed(() => paneIds.value.length > 1)
     const rects = computed(() => (isSplit.value && layout.value ? layoutRects(layout.value) : []))
@@ -558,6 +561,7 @@
                         active: tab.id === activeId,
                         dragging: tab.id === draggingId,
                         'in-view': isSplit && paneIds.includes(tab.id),
+                        'split-member': splitIds.includes(tab.id),
                         renaming: renamingId === tab.id,
                     }"
                     :title="`${tabLabel(tab.id)} — double-click or Alt+R to rename`"
@@ -581,6 +585,14 @@
                         @keydown.enter.prevent="onRenameEnter"
                         @keydown.esc.prevent="onRenameEscape"
                         @blur="commitRename" />
+                    <span
+                        v-if="splitIds.includes(tab.id)"
+                        class="terminal-tab-split"
+                        aria-hidden="true">
+                        <i-lucide-columns2
+                            width="12"
+                            height="12" />
+                    </span>
                     <!-- Stays rendered under the rename field so the pill keeps its width while renaming. -->
                     <span class="terminal-tab-label">
                         {{ tabLabel(tab.id) }}

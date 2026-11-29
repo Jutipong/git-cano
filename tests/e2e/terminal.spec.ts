@@ -617,6 +617,7 @@ test('edge drops split or move a pane, and a pane chip moves to an edge or swaps
     await paneOf(second).locator('.terminal-pane-unsplit').click()
     await expect(panes).toHaveCount(1)
     await expect(tabs).toHaveCount(2)
+    await expect(panel.locator('.terminal-tab-split')).toHaveCount(0)
     await runInTerminal('echo after-unsplit-ok', 'after-unsplit-ok')
 })
 
@@ -1032,6 +1033,7 @@ test('Alt+arrows move between split panes in every direction, independent of the
         string,
     ]
     const paneOf = (name: string) => panel.locator('.terminal-pane', { has: page.locator('.terminal-pane-label', { hasText: name }) })
+    const tabOf = (name: string) => panel.locator('.terminal-tab', { has: page.locator('.terminal-tab-label', { hasText: name }) })
     const activePane = panel.locator('.terminal-pane.active-pane .terminal-pane-label')
     const activeTab = panel.locator('.terminal-tab.active .terminal-tab-label')
 
@@ -1048,6 +1050,13 @@ test('Alt+arrows move between split panes in every direction, independent of the
     await tabs.nth(1).dragTo(paneOf(three), { targetPosition: { x: threeBox.width / 2, y: threeBox.height * 0.85 } })
     await expect(panes).toHaveCount(3)
     await expect(activePane).toHaveText(two)
+
+    // Every tab that owns a pane carries the split badge; tab 4 (outside the split) does not.
+    await expect(panel.locator('.terminal-tab-split')).toHaveCount(3)
+    await expect(tabOf(one).locator('.terminal-tab-split')).toHaveCount(1)
+    await expect(tabOf(two).locator('.terminal-tab-split')).toHaveCount(1)
+    await expect(tabOf(three).locator('.terminal-tab-split')).toHaveCount(1)
+    await expect(tabOf(four).locator('.terminal-tab-split')).toHaveCount(0)
 
     // Left from the bottom-right pane reaches the tall left pane instead of cycling to another tab.
     await page.keyboard.press('Alt+ArrowLeft')
@@ -1077,10 +1086,14 @@ test('Alt+arrows move between split panes in every direction, independent of the
     await page.keyboard.press('Control+Shift+ArrowRight')
     await expect(activeTab).toHaveText(four)
     await expect(panes).toHaveCount(1)
+    // The split is remembered: its three tabs keep the badge while the lone tab has none.
+    await expect(panel.locator('.terminal-tab-split')).toHaveCount(3)
+    await expect(panel.locator('.terminal-tab.active .terminal-tab-split')).toHaveCount(0)
     // Going back to a split tab brings the split back.
     await page.keyboard.press('Control+Shift+ArrowLeft')
     await expect(activeTab).toHaveText(three)
     await expect(panes).toHaveCount(3)
+    await expect(panel.locator('.terminal-tab-split')).toHaveCount(3)
 
     await panel.locator('.diff-close-btn').click()
     await page.locator('.confirm-dialog button', { hasText: 'Close 4 terminals' }).click()

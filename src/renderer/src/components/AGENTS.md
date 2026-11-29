@@ -541,7 +541,11 @@ Panel/modal component patterns. Loaded automatically when working under
   whole split back, and closing the lone tab returns to it too. The panel renders
   `visiblePanes(paneLayoutIds(layout), activeId)`, never the raw leaves. The split's members only change
   through a drop (dropped while a lone tab is shown, it starts a new split with that tab), the pane bar's
-  "Remove from split" (the shell keeps running) or closing a shell. The active pane follows the keyboard
+  "Remove from split" (the shell keeps running) or closing a shell. Every tab that owns a pane carries the
+  12px `columns-2` badge (`.terminal-tab-split`, teal) before its label; membership is `splitIds` from
+  `paneLayoutIds(layout)`, never the visible pane list, so the badge stays while a tab outside the split is
+  shown alone and disappears when the shell leaves the layout. Hide it during rename and keep its label gap
+  in `.terminal-tab-split + .terminal-tab-label`. The active pane follows the keyboard
   (`@focusin` → `setActiveTerminal`), so Ctrl+W / ✕ close the pane being typed into; it carries a thin
   teal ring and a green name chip (`--green` text on a 20% tint with a 45% green edge; every chip is
   20px tall, 11px semibold uppercase, matching the "Remove from split" button beside it). Dragging a
