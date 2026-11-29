@@ -8,6 +8,7 @@
     import ILucideArrowUp from '~icons/lucide/arrow-up'
     import ILucideChevronLeft from '~icons/lucide/chevron-left'
     import ILucideUndo2 from '~icons/lucide/undo-2'
+    import ILucideX from '~icons/lucide/x'
 
     import canoIcon from './assets/cano.png'
     import CloneRepoModal from './components/CloneRepoModal.vue'
@@ -175,11 +176,6 @@
         await nextTick()
         terminalPanels.value[path]?.focusActive()
     })
-
-    /** Whole seconds left on a toast, shown as the countdown badge on its close button. */
-    function countdownSeconds(t: { progress: number; durationMs: number }) {
-        return Math.ceil((t.progress * t.durationMs) / 1000)
-    }
 
     if (ui.rightPanelWidth < RIGHT_PANEL_MIN_WIDTH) ui.rightPanelWidth = RIGHT_PANEL_MIN_WIDTH
 
@@ -1663,28 +1659,49 @@
                     role="status"
                     @mouseenter="uiTransient.pauseToast(t.id)"
                     @mouseleave="uiTransient.resumeToast(t.id)">
+                    <!-- The countdown ring wraps the kind icon, so one round chip carries both kind and time left -->
                     <span
                         class="toast-icon"
                         aria-hidden="true">
-                        <i-lucide-arrow-down-to-line
-                            v-if="t.type === 'fetch'"
-                            width="13"
-                            height="13" />
-                        <i-lucide-arrow-down
-                            v-else-if="t.type === 'pull'"
-                            width="13"
-                            height="13" />
-                        <i-lucide-arrow-up
-                            v-else-if="t.type === 'push'"
-                            width="13"
-                            height="13" />
-                        <i-lucide-archive
-                            v-else-if="t.type === 'stash'"
-                            width="13"
-                            height="13" />
-                        <template v-else>
-                            {{ t.type === 'error' ? '×' : t.type === 'warning' ? '!' : t.type === 'info' ? 'i' : '✓' }}
-                        </template>
+                        <svg
+                            class="toast-ring"
+                            width="28"
+                            height="28"
+                            viewBox="0 0 28 28">
+                            <circle
+                                class="toast-ring-track"
+                                cx="14"
+                                cy="14"
+                                r="12.5" />
+                            <circle
+                                class="toast-ring-progress"
+                                cx="14"
+                                cy="14"
+                                r="12.5"
+                                :stroke-dasharray="2 * Math.PI * 12.5"
+                                :stroke-dashoffset="2 * Math.PI * 12.5 * (1 - t.progress)" />
+                        </svg>
+                        <span class="toast-icon-chip">
+                            <i-lucide-arrow-down-to-line
+                                v-if="t.type === 'fetch'"
+                                width="12"
+                                height="12" />
+                            <i-lucide-arrow-down
+                                v-else-if="t.type === 'pull'"
+                                width="12"
+                                height="12" />
+                            <i-lucide-arrow-up
+                                v-else-if="t.type === 'push'"
+                                width="12"
+                                height="12" />
+                            <i-lucide-archive
+                                v-else-if="t.type === 'stash'"
+                                width="12"
+                                height="12" />
+                            <template v-else>
+                                {{ t.type === 'error' ? '×' : t.type === 'warning' ? '!' : t.type === 'info' ? 'i' : '✓' }}
+                            </template>
+                        </span>
                     </span>
                     <span class="toast-message">{{ t.message }}</span>
                     <button
@@ -1700,43 +1717,10 @@
                         class="toast-close"
                         title="Dismiss"
                         @click="uiTransient.dismissToast(t.id)">
-                        <svg
-                            class="toast-ring"
-                            width="22"
-                            height="22"
-                            viewBox="0 0 22 22"
-                            aria-hidden="true">
-                            <circle
-                                class="toast-ring-track"
-                                cx="11"
-                                cy="11"
-                                r="9" />
-                            <circle
-                                class="toast-ring-progress"
-                                cx="11"
-                                cy="11"
-                                r="9"
-                                :stroke-dasharray="2 * Math.PI * 9"
-                                :stroke-dashoffset="2 * Math.PI * 9 * (1 - t.progress)" />
-                            <!-- Countdown digit lives in the same SVG as the ring so both share one coordinate system -->
-                            <Transition
-                                name="toast-count"
-                                mode="out-in">
-                                <text
-                                    :key="countdownSeconds(t)"
-                                    class="toast-close-count"
-                                    x="11"
-                                    y="11"
-                                    text-anchor="middle"
-                                    dominant-baseline="central">
-                                    {{ countdownSeconds(t) }}
-                                </text>
-                            </Transition>
-                            <!-- X lives in the same SVG as the ring so both stay exactly concentric -->
-                            <path
-                                class="toast-close-x"
-                                d="M14.5 7.5L7.5 14.5M7.5 7.5l7 7" />
-                        </svg>
+                        <i-lucide-x
+                            width="13"
+                            height="13"
+                            aria-hidden="true" />
                     </button>
                 </div>
             </TransitionGroup>

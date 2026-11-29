@@ -32,7 +32,8 @@
     backdrop-filter: blur(24px) saturate(180%);
 }
 :root[data-theme='dark'] .toast {
-    background: color-mix(in srgb, var(--toast-accent, var(--teal)) 10%, var(--glass-bg));
+    background: var(--glass-bg);
+    border-color: var(--glass-border);
     box-shadow:
         inset 0 1px 0 var(--glass-highlight),
         0 12px 40px var(--shadow);
@@ -6881,12 +6882,13 @@ body {
     gap: 10px;
     width: max-content;
     max-width: min(400px, calc(100vw - 32px));
-    min-height: 44px;
-    padding: 10px 12px;
+    min-height: 40px;
+    padding: 6px;
     overflow: hidden;
     color: var(--text);
-    background: color-mix(in srgb, var(--toast-accent, var(--teal)) 10%, var(--surface-2));
-    border: 1px solid color-mix(in srgb, var(--toast-accent, var(--teal)) 40%, transparent);
+    /* Neutral surface: the kind colour lives only in the icon chip, its ring and the action. */
+    background: var(--surface-2);
+    border: 1px solid var(--line-soft);
 
     border-radius: 22px;
     box-shadow: 0 12px 40px var(--shadow);
@@ -6920,16 +6922,23 @@ body {
 }
 
 .toast-icon {
+    position: relative;
     display: inline-grid;
-    flex: 0 0 22px;
+    flex: 0 0 28px;
     place-items: center;
-    width: 22px;
-    height: 22px;
+    width: 28px;
+    height: 28px;
+}
+
+.toast-icon-chip {
+    display: inline-grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
     color: var(--toast-accent);
-    background: color-mix(in srgb, var(--toast-accent) 14%, transparent);
-    border: 1px solid color-mix(in srgb, var(--toast-accent) 45%, transparent);
+    background: color-mix(in srgb, var(--toast-accent) 16%, transparent);
     border-radius: 50%;
-    font-size: 12px;
+    font-size: 11px;
     font-weight: 800;
     line-height: 1;
 }
@@ -6944,9 +6953,10 @@ body {
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    padding: 4px 13px;
-    color: #fff;
-    background: color-mix(in srgb, var(--toast-accent, var(--teal)) 62%, #0b0f14);
+    height: var(--control-h-sm);
+    padding: 0 12px;
+    color: var(--toast-accent, var(--teal));
+    background: color-mix(in srgb, var(--toast-accent, var(--teal)) 14%, transparent);
     border: 1px solid transparent;
     border-radius: var(--radius-pill);
     font-size: 12px;
@@ -6958,7 +6968,7 @@ body {
 }
 
 .toast-action:hover {
-    background: color-mix(in srgb, var(--toast-accent, var(--teal)) 78%, #0b0f14);
+    background: color-mix(in srgb, var(--toast-accent, var(--teal)) 24%, transparent);
 }
 
 .toast-action:active {
@@ -6979,9 +6989,17 @@ body {
     border: none;
     border-radius: 50%;
     cursor: pointer;
+    /* Hidden until the toast is hovered; its slot stays reserved so the toast never changes width. */
+    opacity: 0;
     transition:
+        opacity 0.15s ease,
         color 0.15s ease,
         background 0.15s ease;
+}
+
+.toast:hover .toast-close,
+.toast-close:focus-visible {
+    opacity: 1;
 }
 
 .toast-close:hover {
@@ -6989,60 +7007,11 @@ body {
     background: var(--surface-hover);
 }
 
-.toast-close-x {
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1;
-    stroke-linecap: round;
-    vector-effect: non-scaling-stroke;
-    opacity: 0;
-    transition: opacity 0.15s ease;
-}
-
-.toast-close-count {
-    font-size: 10px;
-    font-weight: 700;
-    fill: currentColor;
-    text-anchor: middle;
-    dominant-baseline: central;
-    font-variant-numeric: tabular-nums;
-    pointer-events: none;
-}
-
-/* Countdown digit swap: soft fade between seconds. */
-.toast-count-enter-active,
-.toast-count-leave-active {
-    transition: opacity 160ms ease;
-}
-
-.toast-count-enter-from,
-.toast-count-leave-to {
-    opacity: 0;
-}
-
-/* Hovering the close button swaps the countdown digit for the X. */
-.toast-close:hover .toast-close-count {
-    opacity: 0;
-}
-
-.toast-close:hover .toast-close-x {
-    opacity: 1;
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .toast-count-enter-active,
-    .toast-count-leave-active,
-    .toast-close-x {
-        transition: none;
-    }
-}
-
 .toast-ring {
     position: absolute;
     inset: 0;
-    margin: auto;
-    width: 22px;
-    height: 22px;
+    width: 28px;
+    height: 28px;
 }
 
 .toast-ring circle {
@@ -7051,7 +7020,7 @@ body {
 }
 
 .toast-ring-track {
-    stroke: color-mix(in srgb, var(--toast-accent, var(--teal)) 22%, transparent);
+    stroke: color-mix(in srgb, var(--toast-accent, var(--teal)) 18%, transparent);
 }
 
 .toast-ring-progress {
@@ -7060,7 +7029,20 @@ body {
     transform: rotate(-90deg);
     transform-box: fill-box;
     transform-origin: center;
-    transition: stroke-dashoffset 50ms linear;
+    transition:
+        stroke-dashoffset 50ms linear,
+        opacity 0.15s ease;
+}
+
+/* Hover pauses the countdown; the dimmed ring shows it. */
+.toast:hover .toast-ring-progress {
+    opacity: 0.55;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .toast-close {
+        transition: none;
+    }
 }
 
 .toast-success {

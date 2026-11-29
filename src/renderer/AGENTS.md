@@ -427,18 +427,18 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   AI commit-message generation failures in `FilePanel.vue` use `notify(msg, 'error')`.
 - Toasts carry kinds (`success | error | warning | info | fetch | pull | push | stash`); the
   `push`/`pull`/`fetch`/`stash` kinds are action-accent colors for the sidebar sync card.
-- **Countdown + pause** (toast close button in `App.vue`, styles in `modern-ui.css`): the
-  `.toast-close` button draws a progress ring (`.toast-ring-progress`, dash offset from
-  `t.progress`) with the remaining whole seconds (`.toast-close-count`, `countdownSeconds()` =
-  `ceil(progress * durationMs / 1000)`) centered over it; hovering the toast pauses the
-  countdown (`pauseToast`/`resumeToast` shift the deadline) and hovering the close button swaps
-  the digit for the X. The digit is an SVG `<text>` inside the same `.toast-ring`
-  (`x/y=11`, `text-anchor=middle`, `dominant-baseline=central`) so it shares one
-  coordinate system with the ring — the old HTML absolute overlay drifted on macOS
-  because SF vs Segoe UI line-box metrics differ. Keep the ring upright by rotating
-  only `.toast-ring-progress` (`transform-box: fill-box`), never the whole SVG.
-  Keep its swap as a plain opacity fade; a blur filter made the digit look soft on
-  low-clarity Windows displays (removed on purpose).
+- **Look (design B "Quiet pill", picked from a mockup)**: the toast surface is neutral
+  (`--surface-2` + `--line-soft`, dark uses `--glass-bg` + `--glass-border`); the kind colour
+  (`--toast-accent`) appears only in the round icon chip, its countdown ring and the tinted
+  `.toast-action`. Do not tint the whole toast again.
+- **Countdown + pause** (`App.vue`, styles in `modern-ui.css`): the countdown ring
+  (`.toast-ring-progress`, dash offset from `t.progress`) wraps the kind icon inside
+  `.toast-icon` (28px ring around the 20px `.toast-icon-chip`); there is no seconds digit.
+  Hovering the toast pauses the countdown (`pauseToast`/`resumeToast` shift the deadline) and
+  dims the ring. The `.toast-close` X is `opacity: 0` until the toast is hovered (or the button
+  has `:focus-visible`); its slot stays reserved so the toast never changes width on hover.
+  Keep the ring upright by rotating only `.toast-ring-progress` (`transform-box: fill-box`),
+  never the whole SVG.
 - **Undo toasts**: the Undo button (`.toast-action` in `App.vue`) appears when `notifyUndoable`
   (`utils/undo.ts`) returns an entry; journalling rules live in `src/main/AGENTS.md`. Duration is
   the shared `toastDurationSec` default (Settings → General → Notifications, default 5s; a
