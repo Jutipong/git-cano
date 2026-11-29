@@ -300,9 +300,15 @@ Panel/modal component patterns. Loaded automatically when working under
   is listed only when its local branch is missing and goes through `checkoutRemote` (label
   `Checkout <name> (track <remote>)`), so the menu works whether the click lands on the row
   or a chip.
-- **Full-message popover** (`.commit-msg-popover`, styles in `modern-ui.css`): header row
-  is author (bold) / date / mono hash chip with a separator line, then the subject
-  (bold) and the body as a `<pre>` (shown only when `commit.body`/the lazy fetch has one).
+- **Full-message popover** (`.commit-msg-popover`, styles in `modern-ui.css`, design B): a
+  lane-coloured left edge (`--row-color`), the commit's ref chips (same markup as the row),
+  the subject as the title, then a meta row — author avatar dot + name · `formatCommitDate`
+  (full `commitDatePattern` date in the title) and a yellow hash chip that copies the full
+  hash. The body sits in a tinted `<pre class="cmp-message">` (e2e asserts on it; shown only
+  when text remains). `Co-authored-by` trailers are pulled out of the last paragraph by
+  `splitCoAuthors()` (`utils/commitMessage.ts`, unit-tested — other trailers stay in the text)
+  and shown as people in the footer next to `Copy message` (subject + untouched body).
+  Both buttons stay `tabindex="-1"` so the graph remains one tab stop.
   The body is lazy by design: the log ships only `hasBody` (`%<(1,trunc)%b`), and
   `bodies`/`loadBody()` fetch `%b` through `commitBody(hash, repoPath)` on expand —
   never add `%b` back to the log payload. Flips above

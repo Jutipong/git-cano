@@ -1,22 +1,25 @@
 <script setup lang="ts">
-    import { nextTick, watch, computed, onBeforeUnmount, onMounted, ref } from 'vue'
+    import { inject, nextTick, watch, computed, onBeforeUnmount, onMounted, ref } from 'vue'
     import ILucideArrowUp from '~icons/lucide/arrow-up'
     import ILucideChevronDown from '~icons/lucide/chevron-down'
     import ILucideChevronRight from '~icons/lucide/chevron-right'
     import ILucideCombine from '~icons/lucide/combine'
+    import ILucideCopy from '~icons/lucide/copy'
     import ILucideCrosshair from '~icons/lucide/crosshair'
     import ILucideGitBranch from '~icons/lucide/git-branch'
     import ILucideGlobe2 from '~icons/lucide/globe2'
     import ILucideSearch from '~icons/lucide/search'
     import ILucideSettings2 from '~icons/lucide/settings-2'
     import ILucideTag from '~icons/lucide/tag'
+    import ILucideUsers from '~icons/lucide/users'
 
     import { useAuthStore } from '../stores/auth'
     import { useRepoStore } from '../stores/repo'
     import { useTerminalStore } from '../stores/terminal'
     import { useUiStore } from '../stores/ui'
-    import { useUiTransientStore } from '../stores/uiTransient'
-    import { formatDatePattern, formatShortDate } from '../utils/format'
+    import { useUiTransientStore, type ToastKind } from '../stores/uiTransient'
+    import { splitCoAuthors } from '../utils/commitMessage'
+    import { formatCommitDate, formatDatePattern } from '../utils/format'
     import { isLightTheme, lanePaletteColors } from '../utils/lanePalettes'
     import { mainKeysOf } from '../utils/shortcuts'
     import { buildPrefix, indexAtOffset } from '../utils/virtual'
@@ -39,6 +42,7 @@
 
     const props = defineProps<Props>()
     const auth = useAuthStore()
+    const notify = inject<(m: string, t?: ToastKind) => void>('notify', () => {})
     const emit = defineEmits<{
         (e: 'select-commit', commit: CommitNode): void
         (e: 'load-more'): void
@@ -125,7 +129,8 @@
             const spaceBelow = rect.bottom - rowRect.bottom
             const spaceAbove = rowRect.top - rect.top
             expandedAbove.value = spaceBelow < spaceAbove
-            expandedMaxH.value = Math.round(Math.max(96, Math.min(240, Math.max(spaceBelow, spaceAbove) - 44)))
+            // 140px ≈ the popover's chrome around the body: ref chips, subject, meta row and the footer
+            expandedMaxH.value = Math.round(Math.max(96, Math.min(240, Math.max(spaceBelow, spaceAbove) - 140)))
         }
         expandedHash.value = commit.hash
         void loadBody(commit)
@@ -599,9 +604,6 @@
         const parentCommit = parentIndex === undefined ? undefined : visibleCommits.value[parentIndex]
         return isMergeEdge(commit, parent) && parentCommit ? nodeColor(parentCommit) : nodeColor(commit)
     }
-    function formatDate(iso: string): string {
-        return formatShortDate(iso)
-    }
     const commitDatePattern = computed(() => ui.commitDateFormat.trim() || 'dd/MM/yyyy HH:mm')
 
     /** The toolbar button spawns the first shell, then just shows/hides — only ✕ ever kills. */
@@ -755,6 +757,23 @@
     /** Body shown in the popover: eager `body` (squash/legacy paths) or the lazily fetched `%b`. */
     function bodyOf(commit: CommitNode): string {
         return commit.body ?? bodies.value[commit.hash] ?? ''
+    }
+
+    /** Popover parts: the body text plus its `Co-authored-by` trailers, shown as people in the footer. */
+    function bodyParts(commit: CommitNode) {
+        return splitCoAuthors(bodyOf(commit))
+    }
+
+    function copyToClipboard(text: string, done: string) {
+        navigator.clipboard
+            .writeText(text)
+            .then(() => notify(done, 'success'))
+            .catch(() => notify('Copy failed', 'error'))
+    }
+
+    function copyMessage(commit: CommitNode) {
+        const body = bodyOf(commit).trim()
+        copyToClipboard(body ? `${commit.subject}\n\n${body}` : commit.subject, 'Message copied')
     }
 
     async function loadBody(commit: CommitNode): Promise<void> {
@@ -1169,17 +1188,111 @@
                         class="commit-msg-popover"
                         :class="{ above: expandedAbove }"
                         @click.stop>
-                        <div class="cmp-meta">
-                            <strong class="cmp-author">{{ commit.author }}</strong>
-                            <span class="cmp-date">{{ formatDate(commit.date) }}</span>
-                            <span class="cmp-hash">{{ commit.shortHash }}</span>
+                        <div class="cmp-top">
+                            <span
+                                v-if="commit.refs.length"
+                                class="subject-chips cmp-refs">
+                                <span
+                                    v-for="ref in sortedRefs(commit)"
+                                    :key="ref"
+                                    class="ref-chip"
+                                    :class="refKind(ref)"
+                                    :title="refLabel(ref)"
+                                    :style="{
+                                        '--chip-color': chipColor(commit, ref),
+                                        '--chip-fg': contrastText(chipColor(commit, ref)),
+                                    }">
+                                    <i-lucide-git-branch
+                                        v-if="refKind(ref) === 'head' || refKind(ref) === 'local'"
+                                        width="9"
+                                        height="9" />
+                                    <i-lucide-globe2
+                                        v-else-if="refKind(ref) === 'remote'"
+                                        width="9"
+                                        height="9" />
+                                    <i-lucide-tag
+                                        v-else
+                                        width="9"
+                                        height="9" />
+                                    {{ refLabel(ref) }}
+                                </span>
+                            </span>
+                            <div class="cmp-subject">{{ commit.subject }}</div>
+                            <div class="cmp-meta">
+                                <span
+                                    class="cmp-avatar"
+                                    :style="{
+                                        background: avatarColor(avatarKey(commit)),
+                                        color: contrastText(avatarColor(avatarKey(commit))),
+                                    }"
+                                    >{{ avatarInitial(commit) }}</span
+                                >
+                                <strong
+                                    class="cmp-author"
+                                    :title="commit.authorEmail || commit.author"
+                                    >{{ commit.author }}</strong
+                                >
+                                <span
+                                    class="cmp-sep"
+                                    aria-hidden="true"
+                                    >·</span
+                                >
+                                <span
+                                    class="cmp-date"
+                                    :title="formatDatePattern(commit.date, commitDatePattern)"
+                                    >{{ formatCommitDate(commit.date) }}</span
+                                >
+                                <button
+                                    class="cmp-hash"
+                                    tabindex="-1"
+                                    :title="`Copy ${commit.hash}`"
+                                    @click="copyToClipboard(commit.hash, 'Hash copied')">
+                                    {{ commit.shortHash }}
+                                    <i-lucide-copy
+                                        width="11"
+                                        height="11" />
+                                </button>
+                            </div>
                         </div>
-                        <div class="cmp-subject">{{ commit.subject }}</div>
                         <pre
-                            v-if="bodyOf(commit)"
+                            v-if="bodyParts(commit).text"
                             class="cmp-message"
                             :style="{ maxHeight: `${expandedMaxH}px` }"
-                            >{{ bodyOf(commit) }}</pre>
+                            >{{ bodyParts(commit).text }}</pre>
+                        <div class="cmp-foot">
+                            <span
+                                v-if="bodyParts(commit).coAuthors.length"
+                                class="cmp-coauthors">
+                                <i-lucide-users
+                                    width="13"
+                                    height="13" />
+                                with
+                                <span
+                                    v-for="person in bodyParts(commit).coAuthors"
+                                    :key="person.name + person.email"
+                                    class="cmp-person"
+                                    :title="person.email || person.name">
+                                    <span
+                                        class="cmp-avatar"
+                                        :style="{
+                                            background: avatarColor(person.name),
+                                            color: contrastText(avatarColor(person.name)),
+                                        }"
+                                        >{{ person.name.trim().slice(0, 1).toUpperCase() }}</span
+                                    >{{ person.name }}
+                                </span>
+                            </span>
+                            <button
+                                class="cmp-copy"
+                                tabindex="-1"
+                                title="Copy the full commit message"
+                                @click="copyMessage(commit)">
+                                <i-lucide-copy
+                                    width="12"
+                                    height="12" />
+                                Copy message
+                            </button>
+                        </div>
                     </div>
                 </div>
                 <div
