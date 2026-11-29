@@ -5070,7 +5070,7 @@ body {
     color: var(--text-secondary);
     background: transparent;
     border: 0;
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-pill);
     cursor: pointer;
     font-size: var(--font-base);
     text-align: left;

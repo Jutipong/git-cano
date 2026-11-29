@@ -63,8 +63,8 @@ Panel/modal component patterns. Loaded automatically when working under
   classes (`.commit-menu-item`, `.file-context-menu-item`, … — e2e locators and theme overrides hook
   on them) and adds the shared ones: `.ctx-menu` root, `MenuHeader.vue` identity row (round tone
   chip + title + subtitle: hash/subject, branch + ↑↓, file + folder, tag, stash), `.ctx-label`
-  section labels (CHECKOUT / SYNC / …), `.ctx-item` rows (30px, **8px radius, not pills** — product
-  decision), `.ctx-hint` muted right-edge text, `.ctx-desc` second line for risky actions, a
+  section labels (CHECKOUT / SYNC / …), `.ctx-item` rows (30px, **pill radius** like every other row —
+  user decision), `.ctx-hint` muted right-edge text, `.ctx-desc` second line for risky actions, a
   `.ctx-danger` zone (red-tinted top rule + DANGER label) holding destructive rows above the copy
   row, `.ctx-wrap`/`.ctx-sub` submenus and the file menu's `.ctx-strip` of round Open-in buttons
   (the real editor icons from `EDITOR_ICONS`, never letter badges). Do not add new per-menu
