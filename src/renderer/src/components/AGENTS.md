@@ -75,6 +75,14 @@ Panel/modal component patterns. Loaded automatically when working under
   (the real editor icons from `EDITOR_ICONS`, never letter badges). Do not add new per-menu
   item/separator/submenu CSS — extend `.ctx-*`. Hints are `aria-hidden="true"` so accessible names
   stay the plain label (e2e matches `Checkout dev` exactly).
+- **Tab color menu** (`RepoTabContextMenu.vue`, design A "Swatch grid", picked from a mockup): the
+  `.ctx-menu` shell with a `MenuHeader` whose chip takes the tab's color (`--tone`), an 8×2 grid of 24px
+  round swatches from `REPO_TAB_COLOR_OPTIONS` (16 colors, green and pink first; the original seven keep
+  their hex so earlier picks still show as active), a caption naming the hovered/focused or picked color
+  with its hex, then `Custom color…` (a hidden native `input[type=color]` inside a `ctx-item` label),
+  `Clear color`, and `Kill all terminals` in `.ctx-danger`. Light swatches take a dark check
+  (`--on-accent-dark`). e2e locates `.repo-tab-color-option[title=…]`, `.repo-tab-menu-clear` and
+  `.repo-tab-menu-action` — keep those classes.
 - **Icons sit in circles; labels are hover-only**: `.ctx-ic` is a 22px circle (`border-radius: 50%`)
   tinted with the row's tone at rest — semantic classes (`.green`, `.orange`, `.blue`, `.pink`,
   `.purple`, `.accent` teal, `.danger` red) set `--tone`. The label stays neutral

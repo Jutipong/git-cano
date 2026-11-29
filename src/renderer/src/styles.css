@@ -281,6 +281,8 @@
 
     /* Text/icon on a filled accent surface (primary buttons, the sidebar mini toggle). */
     --on-accent: #fff;
+    /* Same role on a light swatch (yellow, lime, rose…) where white would vanish — the tab color menu's check. */
+    --on-accent-dark: #111114;
 
     --duration-fast: 120ms;
     --duration: 150ms;

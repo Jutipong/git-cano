@@ -20,14 +20,25 @@ export type Theme = 'dark' | 'light' | 'dark-modern' | 'light-retro' | 'win9x-op
 
 export type AiCommitMode = 'off' | 'commit' | 'commit-push'
 
+// Green and pink lead (product pick); the first row is vivid, the second soft/neutral. The original seven
+// keep their hex so tabs colored before the palette grew still show as picked.
 export const REPO_TAB_COLOR_OPTIONS = [
-    { value: 'red', label: 'Red', hex: '#ff3b30' },
-    { value: 'orange', label: 'Orange', hex: '#ff9f0a' },
-    { value: 'yellow', label: 'Yellow', hex: '#ffd60a' },
     { value: 'green', label: 'Green', hex: '#32d74b' },
-    { value: 'blue', label: 'Blue', hex: '#0a84ff' },
     { value: 'pink', label: 'Pink', hex: '#ff2d92' },
+    { value: 'blue', label: 'Blue', hex: '#0a84ff' },
+    { value: 'orange', label: 'Orange', hex: '#ff9f0a' },
     { value: 'purple', label: 'Purple', hex: '#bf5af2' },
+    { value: 'teal', label: 'Teal', hex: '#00c7be' },
+    { value: 'yellow', label: 'Yellow', hex: '#ffd60a' },
+    { value: 'red', label: 'Red', hex: '#ff3b30' },
+    { value: 'lime', label: 'Lime', hex: '#a3e635' },
+    { value: 'rose', label: 'Rose', hex: '#ff8fab' },
+    { value: 'sky', label: 'Sky', hex: '#5ac8fa' },
+    { value: 'coral', label: 'Coral', hex: '#ff7a45' },
+    { value: 'indigo', label: 'Indigo', hex: '#5e5ce6' },
+    { value: 'lavender', label: 'Lavender', hex: '#c3a6ff' },
+    { value: 'brown', label: 'Brown', hex: '#ac8e68' },
+    { value: 'gray', label: 'Gray', hex: '#8e8e93' },
 ] as const
 
 export type CommitColumn = 'author' | 'hash' | 'date'

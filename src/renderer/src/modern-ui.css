@@ -1653,154 +1653,114 @@ body {
     box-shadow: none;
 }
 
-.repo-tab-menu {
-    position: fixed;
+/* Tab color menu (design A "Swatch grid", picked from a mockup): the shared .ctx-* shell with a
+   MenuHeader whose chip takes the tab's color, an 8×2 grid of round swatches, a caption naming the
+   hovered (or picked) color, then Custom / Clear rows and the per-repo kill in the danger zone. */
+.repo-tab-menu.ctx-menu {
     z-index: var(--z-fixed-menu);
-    width: 220px;
-    padding: 10px;
-    color: var(--text);
-    background: var(--surface-1);
-    border: 1px solid var(--line-soft);
-    border-radius: var(--radius-card);
-    box-shadow: 0 12px 30px var(--shadow);
-}
-
-.repo-tab-menu-title {
-    padding: 2px 4px 1px;
-    color: var(--text-muted);
-    font-size: 11px;
-    font-weight: 650;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-}
-
-.repo-tab-menu-repo {
-    overflow: hidden;
-    padding: 0 4px 8px;
-    color: var(--text);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: 12px;
+    width: 250px;
+    min-width: 0;
 }
 
 .repo-tab-color-grid {
     display: grid;
-    grid-template-columns: repeat(7, 1fr);
-    gap: 4px;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: var(--space-2);
+    justify-items: center;
+    padding: var(--space-2) var(--space-2) var(--space-1);
 }
 
 .repo-tab-color-option {
-    position: relative;
     display: grid;
     place-items: center;
-    width: 25px;
-    height: 28px;
+    width: 24px;
+    height: 24px;
     padding: 0;
-    color: var(--text);
-    background: transparent;
-    border: 1px solid transparent;
-    border-radius: 7px;
+    color: var(--on-accent);
+    background: var(--swatch);
+    border: 0;
+    border-radius: 50%;
     cursor: pointer;
+    transition: transform var(--duration-fast) ease;
+}
+
+.repo-tab-color-option.light-swatch {
+    color: var(--on-accent-dark);
 }
 
 .repo-tab-color-option:hover,
-.repo-tab-color-option.active {
-    background: var(--surface-hover);
-    border-color: var(--line-soft);
+.repo-tab-color-option:focus-visible {
+    outline: none;
+    transform: scale(1.12);
 }
 
-.repo-tab-color-swatch {
-    width: 11px;
-    height: 11px;
-    border-radius: 50%;
+.repo-tab-color-option.active {
+    box-shadow:
+        0 0 0 2px var(--surface-2),
+        0 0 0 4px var(--swatch);
 }
 
 .repo-tab-color-check {
-    position: absolute;
-    color: var(--text);
+    stroke-width: 3.2;
 }
 
-.repo-tab-menu-clear {
-    width: 100%;
-    margin-top: 8px;
-    padding: 7px 8px;
-    color: var(--text-muted);
-    text-align: left;
-    background: transparent;
-    border: 1px solid transparent;
-    border-radius: 7px;
-    cursor: pointer;
-    font-size: 12px;
-}
-
-.repo-tab-menu-clear:hover,
-.repo-tab-menu-clear.active {
-    color: var(--text);
-    background: var(--surface-hover);
-    border-color: var(--line-soft);
-}
-
-.repo-tab-menu-separator {
-    height: 1px;
-    margin: 8px 4px;
-    background: var(--line-soft);
-}
-
-/* Per-repo "Kill all terminals" — only rendered while that tab owns live shells, so it sits apart
-   from the color controls with the same red treatment as the other destructive menu items. */
-.repo-tab-menu-action {
+.repo-tab-color-caption {
     display: flex;
-    width: 100%;
-    align-items: center;
-    gap: 8px;
-    padding: 7px 8px;
-    color: var(--text-muted);
-    font-size: 12px;
-    text-align: left;
-    background: transparent;
-    border: 1px solid transparent;
-    border-radius: 7px;
-    cursor: pointer;
-}
-
-.repo-tab-menu-action:hover,
-.repo-tab-menu-action:focus-visible {
-    color: var(--text);
-    background: var(--surface-hover);
-    border-color: var(--line-soft);
-}
-
-.repo-tab-menu-action.danger:hover,
-.repo-tab-menu-action.danger:focus-visible {
-    color: var(--red);
-    background: color-mix(in srgb, var(--red) 12%, transparent);
-    border-color: color-mix(in srgb, var(--red) 30%, transparent);
-}
-
-.repo-tab-color-picker-row {
-    display: flex;
-    align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    margin-top: 8px;
-    padding: 0 8px;
+    gap: var(--space-3);
+    padding: var(--space-1) 10px var(--space-3);
     color: var(--text-muted);
-    font-size: 12px;
-    background: var(--surface-hover);
-    border: 1px solid var(--line-soft);
-    border-radius: 7px;
-    cursor: pointer;
+    font-size: var(--font-sm);
+}
+
+.repo-tab-color-caption-hex {
+    font-family: var(--font-mono);
+}
+
+/* The native picker stays in the row (keyboard reachable, opens on a label click) but out of sight. */
+.repo-tab-color-custom {
+    position: relative;
+}
+
+.repo-tab-color-custom:focus-within {
+    color: var(--text);
+    background: color-mix(in srgb, var(--text-muted) 12%, transparent);
 }
 
 .repo-tab-color-picker {
-    width: 34px;
-    height: 20px;
-    margin: 4px 0;
+    position: absolute;
+    left: 5px;
+    width: 1px;
+    height: 1px;
     padding: 0;
-    border: none;
-    border-radius: 5px;
-    background: transparent;
-    cursor: pointer;
+    border: 0;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.ctx-ic.repo-tab-color-rainbow {
+    background: conic-gradient(
+        var(--red),
+        var(--orange),
+        var(--yellow),
+        var(--green),
+        var(--blue),
+        var(--teal),
+        var(--purple),
+        var(--pink),
+        var(--red)
+    );
+}
+
+.repo-tab-menu-clear.active {
+    color: var(--text);
+}
+
+/* TerminalCountIcon sits in the round chip; its count badge rides the chip's corner. */
+.ctx-ic.repo-tab-menu-action-ic {
+    display: grid;
+    place-items: center;
+    padding: 0;
 }
 
 .tab-new {
