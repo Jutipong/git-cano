@@ -6,6 +6,8 @@
  *
  * Paste follows Windows Terminal too: xterm turns Ctrl+V into a literal `^V` for the shell (cmd echoes it, PSReadLine does not paste the
  * clipboard either), so Ctrl+V and Ctrl+Shift+V paste on Windows/Linux. macOS needs nothing — Cmd+V is the browser's own paste.
+ * An image-only clipboard has no text to paste, so `TerminalView` forwards the key to the PTY and lets a TUI (opencode, Claude Code)
+ * read the screenshot from the OS clipboard itself.
  */
 
 import { mainKeysOf } from './shortcuts'

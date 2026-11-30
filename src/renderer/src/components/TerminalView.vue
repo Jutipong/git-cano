@@ -448,18 +448,24 @@
         // style: Ctrl+Shift+C always copies, a plain Ctrl+C copies only while text is selected, and
         // macOS keeps Cmd+C. Returning false stops xterm from also sending 0x03 on a copy press.
         // Ctrl+V / Ctrl+Shift+V paste the same way (xterm would send a literal ^V); `term.paste()` keeps bracketed paste.
+        // An image-only clipboard (a screenshot) has no text to paste: TUIs such as opencode and Claude Code read the
+        // image from the OS clipboard themselves when they receive Ctrl+V, so forward the key instead of swallowing it.
+        async function pasteClipboard(): Promise<void> {
+            const text = await navigator.clipboard.readText().catch(() => '')
+            if (text) {
+                term?.paste(text)
+                return
+            }
+            const hasImage = await window.api.clipboardHasImage().catch(() => false)
+            if (hasImage && !disposed) void window.api.terminalWrite(props.terminalId, '\x16').catch(() => {})
+        }
         term.attachCustomKeyEventHandler(event => {
             if (!term) return true
             const action = terminalCopyDecision(event, term.hasSelection(), isMac)
             if (action === 'pass') return true
             event.preventDefault()
             if (action === 'paste') {
-                void navigator.clipboard
-                    .readText()
-                    .then(text => {
-                        if (text) term?.paste(text)
-                    })
-                    .catch(() => {})
+                void pasteClipboard()
             } else if (action === 'copy') {
                 void navigator.clipboard.writeText(term.getSelection()).catch(() => {})
                 // Clear after copying so the next Ctrl+C goes back to interrupting a running command.

@@ -616,7 +616,13 @@ Panel/modal component patterns. Loaded automatically when working under
   that takes the interrupt away from the shell. **Paste** goes through the same decision: Ctrl+V and
   Ctrl+Shift+V on Windows/Linux return `'paste'` (clipboard → `term.paste()`, which keeps bracketed paste),
   because xterm otherwise sends a literal `^V` — cmd echoed it and PSReadLine never pasted the clipboard.
-  Ctrl+Alt (AltGr) and macOS pass through; Cmd+V is the browser's own paste there.
+  When the clipboard holds **only an image** (a screenshot) `readText()` is empty, so the branch checks
+  `window.api.clipboardHasImage()` (`app:clipboardHasImage` → Electron 45's async `clipboard.read()`, any
+  `image/*` MIME type; the old `readImage()` was removed) and writes `\x16` to the PTY instead of swallowing
+  the key — TUIs (opencode, Claude Code) read the image from the OS clipboard themselves on Ctrl+V, which is
+  how image paste worked before v1.9.0's paste handler.
+  Text still wins when both exist (Excel/table copies carry text plus a bitmap). Ctrl+Alt (AltGr) and macOS
+  pass through; Cmd+V is the browser's own paste there.
 - **Terminal tab shortcuts are fixed and capture-phase**: `Ctrl+T` opens a shell (`newTerminalTab` in
   `App.vue`, reached through `handleAppShortcut`), like Windows Terminal. `Ctrl+Tab` / `Alt+Shift+→`
   cycle to the next tab and `Ctrl+Shift+Tab` / `Alt+Shift+←` to the previous one;

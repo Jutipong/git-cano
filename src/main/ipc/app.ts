@@ -1,7 +1,7 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 
-import { app, ipcMain, shell } from 'electron'
+import { app, clipboard, ipcMain, shell } from 'electron'
 
 import { getStatusAccelerators, setStatusAccelerators } from '../git'
 import { log, summarize } from '../logger'
@@ -127,6 +127,12 @@ export function registerAppIpc(): void {
     handle('app:openInRider', (dir: string) => openRider(dir as string))
     handle('app:openInVisualStudio', (dir: string) => openVisualStudio(dir as string))
     handle('app:getVersion', () => app.getVersion())
+    // Electron 44+ exposes the W3C-style async clipboard — the old synchronous `readImage()` is gone, so
+    // enumerate the MIME types instead (a Windows screenshot shows up as `image/png`).
+    handle('app:clipboardHasImage', async () => {
+        const items = await clipboard.read()
+        return items.some(item => item.types.some(type => type.startsWith('image/')))
+    })
     handle('recent:list', () => {
         try {
             return JSON.parse(fs.readFileSync(recentFilePath(), 'utf8')) as string[]

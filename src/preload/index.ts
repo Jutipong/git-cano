@@ -86,6 +86,7 @@ const api = {
     openInRider: (dir: string): Promise<void> => call('app:openInRider', dir),
     openInVisualStudio: (dir: string): Promise<void> => call('app:openInVisualStudio', dir),
     getVersion: (): Promise<string> => call('app:getVersion'),
+    clipboardHasImage: (): Promise<boolean> => call('app:clipboardHasImage'),
     getStatusAccelerators: (): Promise<boolean> => call('app:getStatusAccelerators'),
     setStatusAccelerators: (enabled: boolean): Promise<boolean> => call('app:setStatusAccelerators', enabled),
     getLastCloneRoot: (): Promise<string> => call('app:getLastCloneRoot'),
