@@ -3444,6 +3444,14 @@ body {
     text-box: trim-both cap alphabetic;
 }
 
+/* the trim ends the box at the baseline, so names ellipsized by `overflow: hidden`
+   would lose their p/g/y tails — let that ink paint without moving the layout */
+.file-row > .file-path,
+.dir-row .dir-name {
+    overflow: clip;
+    overflow-clip-margin: 0.3em;
+}
+
 /* folder rows share the file rows' pill so chevrons and badges line up (the indent stays inline) */
 .dir-row {
     min-height: 26px;
