@@ -49,6 +49,7 @@ const SAFE_UNSAFE_OPTIONS = {
         'GIT_CONFIG_VALUE_0',
         'GIT_EDITOR',
         'GIT_SEQUENCE_EDITOR',
+        'GIT_OPTIONAL_LOCKS',
     ],
 } as unknown as Partial<SimpleGitOptions>
 
@@ -102,6 +103,10 @@ export function baseEnv(): NodeJS.ProcessEnv {
     for (const key of Object.keys(env)) {
         if (/^git/i.test(key)) delete env[key]
     }
+    // Read-only commands (`status`, `diff`) must never take `index.lock` for an optional index refresh: the watcher's
+    // refresh runs concurrently with pull/merge/abort, and on a slow disk the two collided as
+    // "Unable to create '…/.git/index.lock': File exists". Mutations still take their required locks.
+    env.GIT_OPTIONAL_LOCKS = '0'
     return env
 }
 

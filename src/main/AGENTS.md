@@ -28,8 +28,13 @@ adds an environment guard that rejects any injected `git_*` key not listed in
 `SAFE_UNSAFE_OPTIONS.allowEnvironment` ("blocked by the environment guard") — the older `unsafe.*` flags
 cover a different check and are not a substitute. Current keys: `GIT_SSH_COMMAND`,
 `GIT_CONFIG_COUNT` / `GIT_CONFIG_KEY_0` / `GIT_CONFIG_VALUE_0`, `GIT_EDITOR`,
-`GIT_SEQUENCE_EDITOR` (the interactive-rebase helper). Both `createGit()` and
+`GIT_SEQUENCE_EDITOR` (the interactive-rebase helper), `GIT_OPTIONAL_LOCKS`. Both `createGit()` and
 `plainGit()` share `SAFE_UNSAFE_OPTIONS`; when adding a new injected env var, add it there too.
+
+`baseEnv()` forces `GIT_OPTIONAL_LOCKS=0`: the watcher's read-only refresh (`git status`, diffs) must
+never take `index.lock` just to refresh the index, because it runs concurrently with pull / merge /
+merge-abort. On a slow disk the two collided and the mutation failed with
+`Unable to create '.git/index.lock': File exists`; required locks of real mutations are unaffected.
 
 The guard also blocks guarded **ambient** vars (EDITOR, VISUAL, PAGER, PREFIX, GIT_CONFIG*…), and
 `baseEnv()` injects the whole process env — so any of them present on the user's machine makes
