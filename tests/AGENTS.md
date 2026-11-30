@@ -73,6 +73,9 @@ Testing rules for the two layers. Overall architecture lives in the root `AGENTS
   overwrite the real `%APPDATA%\git-cano` profile (recent.json + workspace localStorage).
 - Specs are `serial` and each spec file launches its own app; fixtures are shared per run, so do not commit in a
   repo another spec asserts on unless the spec owns that repo. Add new fixture repos in `fixtures.ts` instead.
+- `playwright.config.ts` deliberately keeps `workers: 1` / `fullyParallel: false`: all specs read one shared
+  fixture set and several mutate repos in it (stage/unstage, merge, pick, resolve), so parallel workers would
+  race. Raising the worker count needs a per-worker copy of `fixtures.root` first.
 - `terminal.spec.ts` is Windows-only: it pins Command Prompt and asserts PowerShell tab labels. It calls
   `test.skip(process.platform !== 'win32', …)` so local macOS/Linux runs skip the whole suite; CI still runs it
   on Windows. Keep that guard unless the shell assertions are made cross-platform first.
@@ -105,5 +108,6 @@ Testing rules for the two layers. Overall architecture lives in the root `AGENTS
 
 - `pnpm test:unit` / `pnpm test:unit:watch`
 - `pnpm test:e2e` (builds first; ~25s locally)
-- `pnpm test` — full gate before a push/release
+- `pnpm test` — full gate before a push/release; oxlint, styles, typecheck, unit and e2e run concurrently
+  (the e2e run itself stays serial)
 - Full-gate policy (when to run `pnpm test` vs unit/typecheck only) lives in the root `AGENTS.md` → Commands.

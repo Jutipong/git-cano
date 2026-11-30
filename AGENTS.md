@@ -16,7 +16,9 @@ Renderer is plain HTML/CSS (no UI framework). Package manager: **pnpm**.
 - `pnpm typecheck` — `tsc` for both projects (web + node) only
 - `pnpm test:unit` — Vitest unit tests for pure logic (`tests/unit`)
 - `pnpm test:e2e` — Playwright Electron E2E; builds `out/` first (`tests/e2e`) — see `tests/AGENTS.md`
-- `pnpm test` — lint + typecheck + unit + e2e (push/release gate)
+- `pnpm test` — lint + typecheck + unit + e2e (push/release gate), run concurrently by
+  `scripts/test-all.mjs`: oxlint, the style guard, typecheck, unit and e2e each get their own process.
+  E2E itself stays single-worker because every spec shares one fixture set — see `tests/AGENTS.md`.
 - Verification workflow — batch testing at the commit/push gates, never at the end of a fix session:
   - **A finished fix session runs no tests.** Verification waits for the gates below.
   - **On `commit`, run only the checks for what changed**: `tsc` for the touched project
