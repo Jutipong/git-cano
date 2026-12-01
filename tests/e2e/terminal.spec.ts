@@ -786,6 +786,35 @@ test('Ctrl+` hands the keyboard back to a panel that is already on screen', asyn
     await expect(page.locator('.terminal-panel:visible')).toHaveCount(0)
 })
 
+test('a press on the panel header hands the keyboard back to the shell', async () => {
+    await page.keyboard.press('Control+`')
+    const panel = page.locator('.terminal-panel:visible')
+    const shell = panel.locator('.terminal-view:visible .xterm-helper-textarea')
+    await expect(shell).toBeFocused({ timeout: 30_000 })
+
+    // Keyboard elsewhere in the app: the panel reads as unfocused (no teal edge, the shortcuts belong to the app).
+    await page.locator('.commit-search-toggle').focus()
+    expect(await panel.evaluate(el => el.matches(':focus-within'))).toBe(false)
+
+    // The header's plain areas are not dead zones — the branch chip hands the keyboard back to the shell.
+    await panel.locator('.branch-chip').click()
+    await expect(shell).toBeFocused()
+    expect(await panel.evaluate(el => el.matches(':focus-within'))).toBe(true)
+
+    // A control keeps its own press: the font stepper must not pass the keyboard on (Tab through the header
+    // would jump into a shell otherwise). A+ / A− cancel out, so the persisted size is left as it was.
+    const [shrink, grow] = [panel.locator('.terminal-font-btn').first(), panel.locator('.terminal-font-btn').nth(1)]
+    await grow.click()
+    await expect(grow).toBeFocused()
+    await shrink.click()
+    await expect(shrink).toBeFocused()
+    expect(await panel.evaluate(el => el.matches(':focus-within'))).toBe(true)
+
+    // Leave the serial flow below where it expects it: the panel hidden, the shell still running.
+    await page.keyboard.press('Control+`')
+    await expect(page.locator('.terminal-panel:visible')).toHaveCount(0)
+})
+
 test('the header hide button hides the panel without killing the shell', async () => {
     await page.locator('.graph-terminal-btn').click()
     const panel = page.locator('.terminal-panel:visible')

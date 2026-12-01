@@ -356,6 +356,16 @@ Panel/modal component patterns. Loaded automatically when working under
   too whenever the target repo's panel is already visible — even when the repo being left had no
   terminal open. A hidden panel is never shown for this, and the tab strip's own Arrow/Home/End
   navigation keeps focus on the pills instead of handing it to a shell.
+- **A press on the panel's own furniture returns the keyboard to a shell** (`onPanelMouseDown` on
+  `.terminal-panel`). The header's empty space, the branch chip, the strip's background and the pane bars
+  used to drop focus to `<body>`, so the panel read as "outside" — the teal `:focus-within` edge went off and
+  `App.vue`'s shortcuts that check `document.activeElement` (`Ctrl+W`, `Alt+Enter`, `Ctrl+Tab`, `Alt+F4`) no
+  longer targeted the terminal, after a press that plainly landed in the panel. The handler skips xterm's own
+  screen (selection + TUI mouse reporting), controls (`button`, `input`, `textarea`, `select`, `a[href]`) so
+  Tab through the header still works, the pane splitter (`[role="separator"]`, it owns the arrow keys) and any
+  `[draggable="true"]` chip (`preventDefault` would swallow its `dragstart`), then `preventDefault`s the press
+  (the browser's default action would move focus back to `<body>`) and focuses the pane under the pointer,
+  else the active shell.
 - **Thai rendering is the whole point of this panel** — do not “optimise” it away:
   xterm 6's DOM renderer (never `addon-canvas`/`addon-webgl`, which do no Thai shaping),
   `Unicode11Addon` with `unicode.activeVersion = '11'` (needs `allowProposedApi: true` in xterm 6),

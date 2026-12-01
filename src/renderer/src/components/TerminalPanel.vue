@@ -176,6 +176,26 @@
         if (id) views.value[id]?.focus()
     }
 
+    /**
+     * A press anywhere on the panel that is not a control hands the keyboard back to a shell. The header's empty space, the branch
+     * chip, the strip's background and the pane bars used to drop focus to `<body>`, so the teal `:focus-within` edge and the
+     * shortcuts it scopes in `App.vue` (Ctrl+W, Alt+Enter, Ctrl+Tab, Alt+F4) read as "outside" after a press that plainly landed in
+     * the panel. Left alone: xterm's own screen (it handles the press, from text selection to TUI mouse reporting), controls (a press
+     * there must keep its own focus, or Tab through the header would jump into a shell), a pane splitter (it owns the arrow keys) and a
+     * draggable chip (`preventDefault` would swallow its dragstart). `preventDefault()` here stops the browser's default press action
+     * from moving focus to `<body>` right after the `focus()` call. In a split, the pane under the pointer wins; otherwise the active
+     * shell takes the keyboard.
+     */
+    function onPanelMouseDown(event: MouseEvent) {
+        if (event.button !== 0) return
+        const target = event.target
+        if (!(target instanceof Element)) return
+        if (target.closest('.xterm, button, input, textarea, select, a[href], [role="separator"], [role="tab"], [draggable="true"]')) return
+        event.preventDefault()
+        const paneId = target.closest('.terminal-pane')?.getAttribute('data-pane-id') ?? activeId.value
+        if (paneId) views.value[paneId]?.focus()
+    }
+
     /** Double-click a tab label to rename it; Enter/blur confirms, Esc restores the derived name. */
     const renamingId = ref<string | null>(null)
     const renameValue = ref('')
@@ -539,7 +559,8 @@
 <template>
     <section
         class="terminal-panel"
-        aria-label="Terminal">
+        aria-label="Terminal"
+        @mousedown="onPanelMouseDown">
         <header class="terminal-header">
             <span
                 ref="tabStrip"

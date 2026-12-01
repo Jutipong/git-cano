@@ -111,7 +111,9 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   overlay hides the graph) shows it back exactly as it was; only the header's minimize button leaves
   full mode. Showing the panel (`Ctrl+` / palette / toolbar) and the maximize/restore toggle
   always hand the keyboard back to the active shell (`TerminalPanel.focusActive()` — the teleport
-  move would otherwise drop focus to `<body>`). **`Ctrl+` is the one “take me to the terminal”
+  move would otherwise drop focus to `<body>`), and so does a plain press on the panel's own furniture
+  (header, branch chip, strip background, pane bars) — only xterm, controls, the pane splitter and a
+  drag chip keep their press. **`Ctrl+` is the one “take me to the terminal”
   gesture**: when the panel is already on screen but the keyboard sits outside it (commit textarea,
   graph, sidebar), the press focuses the active shell instead of hiding, so it never needs two
   presses; the toolbar button and the palette entry keep the plain show/hide toggle (the docked
