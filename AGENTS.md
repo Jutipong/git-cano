@@ -72,8 +72,18 @@ Follow this checklist in order:
    and `latest.yml` (the electron-updater feed — it must be attached).
 5. Write `release/v<version>-release-notes.md` in the opencode release-note
    style: area sections (`## Core`, `## UI`, …) with `### Improvements` /
-   `### Bugfixes` bullets — no emoji sections, no Install section. The GitHub
-   release title is `v<version> — <short description>`.
+   `### Bugfixes` bullets — no emoji sections, no Install section. Keep it
+   concise and non-redundant:
+   - One bullet = one user-visible change, one short line (aim ≤ 100 chars).
+   - Say what changed and what it means for the user; drop implementation
+     asides (file names, APIs, flags, parenthetical explanations).
+   - Don't repeat the area name in every bullet — the `##` heading already
+     scopes it. Don't restate that a change is an improvement or a fix — the
+     `###` heading already says so.
+   - Merge bullets for the same change, and list a change under one heading
+     only.
+   The GitHub release title is `v<version> — <short description>`, naming only
+   the headline change.
 6. `git tag v<version>`, then push `main` and the tag.
 7. Create the GitHub release from that tag with the release notes and the three
    files from step 4 attached. Drive the GitHub REST API straight from the shell
