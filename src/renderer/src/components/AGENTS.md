@@ -578,6 +578,14 @@ Panel/modal component patterns. Loaded automatically when working under
   applied on drop so the shells resize once. Every split draws its own `.terminal-pane-splitter` line
   (`splitHandles`: the node's box, direction and ratio; 10px / Shift 40px arrows, Home/End, double-click = 50%) and keeps its ratio per
   repo in memory (0.2–0.8) while the layout lives — panel geometry never persists.
+- **Every drag ends with the keyboard back in a shell.** A drag starts on a pill or a pane chip — non-focusable
+  spans — so the browser moves focus to `<body>` and the xterm textarea loses it, while the `activeId` watcher
+  only fires when the active shell *changes*: a reorder, a pane move of the already-active shell and a swap all
+  keep the id, and "Remove from split" unmounts its own button. Those gestures therefore restore focus themselves
+  through `focusActiveAfterLayout()` (`onDragEnd`, `onPaneChipDragEnd` — `dragend` fires after `drop` — and
+  `removeFromSplit()` for the button; the `nextTick` inside it waits out the store's layout change). Without that
+  the panel reads as unfocused after a move: no teal edge, and Ctrl+W / Alt+Enter / Ctrl+Tab / Alt+F4 fall back to
+  the app.
 - **The whole pill is the tab's click target, not its label** (as with the repo tabs): the label is a
   plain span, `@click`/`@dblclick`/`:title` sit on `.terminal-tab`, and `onTabClick`/`onTabDblClick`
   bail while that tab is being renamed — an unguarded `activate()` would pull the caret out of the

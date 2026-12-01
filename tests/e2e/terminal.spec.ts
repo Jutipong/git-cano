@@ -458,6 +458,9 @@ test('terminal tabs rename on double-click and keep their number through a reord
             targetPosition: { x: 2, y: 8 },
         })
     await expect(panel.locator('.terminal-tab-label')).toHaveText(['serve', 'build'])
+    // The drag started on a pill, which took the keyboard away from the shell; a reorder keeps `activeId`, so the
+    // drop has to hand it back (previously the panel stayed "unfocused" after this gesture).
+    await expect(panel.locator('.terminal-view:visible .xterm-helper-textarea')).toBeFocused()
 
     // Reordering moved the labels, not the shells: the tab on screen is still a live shell.
     await runInTerminal('echo after-reorder-ok', 'after-reorder-ok')
@@ -595,6 +598,8 @@ test('edge drops split or move a pane, and a pane chip moves to an edge or swaps
     await tabs.nth(1).dragTo(views, { targetPosition: { x: viewsBox.width * 0.85, y: viewsBox.height / 2 } })
     await expect(panes).toHaveCount(2)
     await expect(panel.locator('.terminal-tab.in-view')).toHaveCount(2)
+    // The shell that just landed in the new half has the keyboard.
+    await expect(panel.locator('.terminal-pane.active-pane .xterm-helper-textarea')).toBeFocused()
 
     // Panes stay in tab order in the DOM, so read their on-screen order from x instead of nth().
     const [first, second] = await panel.locator('.terminal-tab-label').allTextContents()
@@ -605,6 +610,9 @@ test('edge drops split or move a pane, and a pane chip moves to an edge or swaps
 
     await paneOf(first).locator('.terminal-pane-label').dragTo(paneOf(second))
     await expect.poll(async () => (await xOf(second)) < (await xOf(first))).toBe(true)
+    // A drag ends in the shell: the press landed on a non-focusable chip (focus to <body>) and a swap never changes
+    // `activeId`, so the drop itself has to hand the keyboard back.
+    await expect(panel.locator('.terminal-pane.active-pane .xterm-helper-textarea')).toBeFocused()
 
     // The active pane's name chip is the green one.
     await paneOf(first).locator('.terminal-view').click()
@@ -667,18 +675,22 @@ test('edge drops split or move a pane, and a pane chip moves to an edge or swaps
     await expect(panes).toHaveCount(3)
     await expect.poll(async () => (await xOf(third)) > (await xOf(second))).toBe(true)
     await expect(activePaneLabel).toHaveText(third)
+    // The moved shell was already the active one, so the `activeId` watcher never fires — the drop restores the keyboard.
+    await expect(panel.locator('.terminal-pane.active-pane .xterm-helper-textarea')).toBeFocused()
     // Close the third shell so the rest of the test sees the two-pane split again.
     await panel.locator('.terminal-tab.active .terminal-tab-close').click()
     await page.locator('.confirm-dialog button', { hasText: 'Close terminal' }).click()
     await expect(tabs).toHaveCount(2)
     await expect(panes).toHaveCount(2)
 
-    // Taking a pane off the split leaves its shell running as a plain tab.
+    // Taking a pane off the split leaves its shell running as a plain tab — and the button vanishes with its bar,
+    // so the keyboard has to land back in a shell (this pane is not the active one, so `activeId` does not change).
     await paneOf(second).hover()
     await paneOf(second).locator('.terminal-pane-unsplit').click()
     await expect(panes).toHaveCount(1)
     await expect(tabs).toHaveCount(2)
     await expect(panel.locator('.terminal-tab-split')).toHaveCount(0)
+    await expect(panel.locator('.terminal-view:visible .xterm-helper-textarea')).toBeFocused()
     await runInTerminal('echo after-unsplit-ok', 'after-unsplit-ok')
 })
 

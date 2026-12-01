@@ -269,10 +269,23 @@
         if (to !== from && to >= 0 && to < tabs.value.length) terminalStore.reorderTerminals(props.repoPath, from, to)
     }
 
+    /**
+     * Hand the keyboard back to the active shell after a gesture that moved the layout out from under it. Two cases need it: a drag
+     * always ends outside any shell — the press landed on a pill/chip (a non-focusable span), so the browser moved focus to `<body>` —
+     * and "Remove from split" unmounts its own button. The `activeId` watcher cannot be relied on either: it only fires when the active
+     * shell *changes*, while a reorder, a pane move of the active shell and a swap keep the same id. `nextTick` runs after the store's
+     * new layout and the DOM update (a drag's `dragend` fires after its `drop`), so the active shell — the moved one, after
+     * `dropTerminalPane` — takes the keyboard.
+     */
+    function focusActiveAfterLayout() {
+        void nextTick(() => focusActive())
+    }
+
     function onDragEnd() {
         draggingId.value = null
         dropHint.value = null
         dropTarget.value = null
+        focusActiveAfterLayout()
     }
 
     /** Dropping an off-screen tab on a shell edge splits that pane; a tab already in the split is blocked (its pane name owns moves). */
@@ -430,7 +443,6 @@
         const target = dropTarget.value
         const check = checkDrop(target)
         onDragEnd()
-        // The activeId watcher hands the keyboard to the dropped shell.
         if (check?.ok && target) terminalStore.dropTerminalPane(props.repoPath, id, target.id, target.edge)
     }
 
@@ -453,11 +465,18 @@
         draggingPaneId.value = null
         paneDropTarget.value = null
         dropTarget.value = null
+        focusActiveAfterLayout()
     }
 
     /** A click or keystroke into a pane makes it the active one, so Ctrl+W and the tab strip follow what the user is typing into. */
     function onPaneFocus(id: string) {
         if (id !== activeId.value) terminalStore.setActiveTerminal(props.repoPath, id)
+    }
+
+    /** Take a shell off the split — it keeps running as a plain tab; the button unmounts, so the keyboard goes back to a shell. */
+    function removeFromSplit(id: string) {
+        terminalStore.removeTerminalPane(props.repoPath, id)
+        focusActiveAfterLayout()
     }
 
     const PANE_SPLITTER_PX = 6
@@ -732,7 +751,7 @@
                         class="terminal-pane-unsplit"
                         tabindex="-1"
                         title="Remove from split — the shell keeps running"
-                        @click="terminalStore.removeTerminalPane(repoPath, tab.id)">
+                        @click="removeFromSplit(tab.id)">
                         <i-lucide-minimize-2
                             width="12"
                             height="12" />
