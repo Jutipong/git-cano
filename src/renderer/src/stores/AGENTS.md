@@ -30,7 +30,7 @@ app-level UI rules live in `src/renderer/AGENTS.md`.
   bearing: closing the REPO TAB always asks through`ConfirmDialog`first (the ✕ and Ctrl+W share`repo.ts closeTab`), then kills that repo's shells (`closeRepoTerminals`); a workspace switch must
   not confirm or kill — it only recycles git instances.
   Terminal preferences (`ui.terminalShell`, `ui.terminalFontSize`, `ui.terminalFontFamily`, `ui.terminalMaxTabs`,
-  `ui.terminalFullWidth`) are persisted in `ui.ts`, but
+  `ui.terminalFullWidth`, `ui.terminalBackground` + `ui.terminalBackgroundColor`) are persisted in `ui.ts`, but
   live terminal sessions are not.
 
 ## Repository loading and performance

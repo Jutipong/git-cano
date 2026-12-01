@@ -13,6 +13,13 @@ import {
 } from '../utils/shortcuts'
 import { DEFAULT_LANE_PALETTE, type LanePaletteId } from '../utils/lanePalettes'
 import { defaultTerminalFontFamily } from '../utils/terminalFont'
+import {
+    DEFAULT_TERMINAL_BACKGROUND,
+    DEFAULT_TERMINAL_BACKGROUND_COLOR,
+    isHexColor,
+    isTerminalBackgroundScheme,
+    type TerminalBackgroundScheme,
+} from '../utils/terminalSchemes'
 
 import type { LocalChangesMode, TerminalShell } from '@shared/types'
 
@@ -247,6 +254,19 @@ export const useUiStore = defineStore(
          * overlay stays under the tab bar, clear of the right pane.
          */
         const terminalFullWidth = ref(false)
+        /**
+         * Settings → Terminal → Background: the body colour of the terminal itself (`theme` keeps the old look, `soft` steps one surface
+         * lighter, `paper` is a fixed light body, `custom` takes `terminalBackgroundColor`). Only the four theme colours xterm accepts are
+         * affected — the ANSI palette stays xterm's and `minimumContrastRatio` keeps text legible on a lighter body.
+         */
+        const terminalBackground = ref<TerminalBackgroundScheme>(DEFAULT_TERMINAL_BACKGROUND)
+        watchEffect(() => {
+            if (!isTerminalBackgroundScheme(terminalBackground.value)) terminalBackground.value = DEFAULT_TERMINAL_BACKGROUND
+        })
+        const terminalBackgroundColor = ref(DEFAULT_TERMINAL_BACKGROUND_COLOR)
+        watchEffect(() => {
+            if (!isHexColor(terminalBackgroundColor.value)) terminalBackgroundColor.value = DEFAULT_TERMINAL_BACKGROUND_COLOR
+        })
 
         /** Header A− / A+ in the terminal panel — steps the terminal scale only. */
         function stepTerminalFontSize(direction: number) {
@@ -444,6 +464,8 @@ export const useUiStore = defineStore(
             terminalFontFamily.value = DEFAULT_TERMINAL_FONT_FAMILY
             terminalMaxTabs.value = DEFAULT_TERMINAL_MAX_TABS
             terminalFullWidth.value = false
+            terminalBackground.value = DEFAULT_TERMINAL_BACKGROUND
+            terminalBackgroundColor.value = DEFAULT_TERMINAL_BACKGROUND_COLOR
         }
 
         watchEffect(() => {
@@ -490,6 +512,8 @@ export const useUiStore = defineStore(
             terminalShell,
             terminalMaxTabs,
             terminalFullWidth,
+            terminalBackground,
+            terminalBackgroundColor,
             codeFontSize,
             zoomCodeFontSize,
             repoTabColors,
@@ -544,6 +568,8 @@ export const useUiStore = defineStore(
                 'terminalShell',
                 'terminalMaxTabs',
                 'terminalFullWidth',
+                'terminalBackground',
+                'terminalBackgroundColor',
                 'codeFontSize',
                 'repoTabColors',
                 'sidebarSections',

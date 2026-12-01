@@ -8,6 +8,7 @@
     import { blockArtBackground, blockArtRects, fullBlockCells, verticalRuleRun } from '../utils/terminalBars'
     import { terminalCopyDecision } from '../utils/terminalCopy'
     import { primaryFontFamily, resolveTerminalFontFamily, terminalFontPx } from '../utils/terminalFont'
+    import { resolveTerminalColors, type TerminalThemeTokens } from '../utils/terminalSchemes'
     import { shouldActivateTerminalLink } from '../utils/terminalLinks'
     import { thaiClusterJoins } from '../utils/terminalThai'
 
@@ -75,16 +76,21 @@
         return terminalFontPx(ui.terminalFontSize, ui.fontScale)
     }
 
-    /** Reads the app's live theme tokens so xterm matches whichever theme is active. */
+    /**
+     * Reads the app's live theme tokens and hands them to the picked Settings → Terminal → Background scheme, so xterm follows both the
+     * theme and the body choice (`resolveTerminalColors` in `utils/terminalSchemes.ts`).
+     */
     function themeColors() {
         const styles = getComputedStyle(document.documentElement)
         const read = (name: string, fallback: string) => styles.getPropertyValue(name).trim() || fallback
-        return {
-            background: read('--canvas', '#101014'),
-            foreground: read('--text', '#e8e8f0'),
-            cursor: read('--green', '#63d272'),
-            selectionBackground: read('--surface-hover', '#2d2d40'),
+        const tokens: TerminalThemeTokens = {
+            canvas: read('--canvas', '#101014'),
+            surface1: read('--surface-1', '#16161d'),
+            text: read('--text', '#e8e8f0'),
+            green: read('--green', '#63d272'),
+            surfaceHover: read('--surface-hover', '#2d2d40'),
         }
+        return resolveTerminalColors(ui.terminalBackground, ui.terminalBackgroundColor, tokens)
     }
 
     /**
@@ -403,7 +409,8 @@
             lineHeight: 1.0,
             scrollback: 5000,
             // The theme only hands xterm bg/fg/cursor/selection, so the 16 ANSI colours stay xterm's dark-background defaults —
-            // yellow/white/cyan output is unreadable on the light themes. Lift only the cells that fall below WCAG AA.
+            // yellow/white/cyan output is unreadable on the light themes and on a light body picked in Settings → Terminal →
+            // Background. Lift only the cells that fall below WCAG AA (this covers the default foreground too).
             minimumContrastRatio: 4.5,
             // xterm 6 moved Unicode11Addon behind the proposed API.
             allowProposedApi: true,
@@ -518,13 +525,15 @@
             })
         }
     )
-    // Re-tint when the theme changes while the panel is open. `flush: 'post'` because the store writes `data-theme` from a
-    // component-less `watchEffect`, which Vue queues after this component's pre-flush watchers — reading the tokens earlier
-    // returns the previous theme's colours and the terminal stays on the old background.
+    // Re-tint when the theme or the Background scheme changes while the panel is open. `flush: 'post'` because the store writes
+    // `data-theme` from a component-less `watchEffect`, which Vue queues after this component's pre-flush watchers — reading the tokens
+    // earlier returns the previous theme's colours and the terminal stays on the old background.
     watch(
-        () => ui.theme,
+        () => [ui.theme, ui.terminalBackground, ui.terminalBackgroundColor] as const,
         () => {
-            if (term) term.options.theme = { ...term.options.theme, ...themeColors() }
+            if (!term) return
+            // Replace the whole theme: a scheme switch can change every colour, and xterm merges the object over its own defaults.
+            term.options.theme = themeColors()
             resizePty()
         },
         { flush: 'post' }

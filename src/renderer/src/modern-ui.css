@@ -9387,6 +9387,38 @@ body {
     color: var(--orange);
 }
 
+/* Settings → Terminal → Background → Custom: native colour well plus the hex it holds. */
+.settings-color-field {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.settings-color-field input[type='color'] {
+    width: 40px;
+    height: var(--control-h-sm);
+    padding: 0;
+    background: none;
+    border: 1px solid var(--line-soft);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+}
+
+.settings-color-field input[type='color']::-webkit-color-swatch-wrapper {
+    padding: 2px;
+}
+
+.settings-color-field input[type='color']::-webkit-color-swatch {
+    border: 0;
+    border-radius: calc(var(--radius-sm) - 2px);
+}
+
+.settings-color-field code {
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: var(--font-sm);
+}
+
 /* Shortcuts table: click a key to record a new combo. */
 .settings-shortcut-table {
     width: 100%;

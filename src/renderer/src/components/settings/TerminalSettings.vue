@@ -13,6 +13,7 @@
     } from '../../stores/ui'
     import { confirmDialog } from '../../utils/confirm'
     import { isWindows } from '../../utils/shortcuts'
+    import { TERMINAL_BACKGROUND_OPTIONS } from '../../utils/terminalSchemes'
     import {
         buildTerminalFontFamily,
         isFontInstalled,
@@ -71,6 +72,11 @@
         syncTerminalFontInput()
     }
     onMounted(syncTerminalFontInput)
+
+    /** What the picked body scheme does, shown under the label like the other option rows. */
+    const backgroundHint = computed(
+        () => TERMINAL_BACKGROUND_OPTIONS.find(option => option.value === ui.terminalBackground)?.hint ?? ''
+    )
 
     async function resetTerminal() {
         const ok = await confirmDialog({
@@ -217,6 +223,57 @@
                     <span class="settings-terminal-preview-prompt">PS D:\code\git-cano&gt;</span> git status<br />
                     On branch <span class="settings-terminal-preview-branch">main</span> · ภาษาไทย น้ำ ที่ จำ<br />
                     <span class="settings-terminal-preview-modified">modified:</span> src/renderer/src/App.vue
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="settings-group">
+        <h3 class="settings-group-label">Appearance</h3>
+        <div class="settings-card">
+            <div class="settings-row">
+                <div class="settings-row-text">
+                    <span
+                        id="terminal-background-label"
+                        class="settings-row-label"
+                        >Background</span
+                    >
+                    <span class="settings-row-hint">{{ backgroundHint }}</span>
+                </div>
+                <div
+                    class="segmented settings-segmented"
+                    role="group"
+                    aria-labelledby="terminal-background-label">
+                    <button
+                        v-for="option in TERMINAL_BACKGROUND_OPTIONS"
+                        :key="option.value"
+                        type="button"
+                        class="segmented-btn labeled"
+                        :class="{ active: ui.terminalBackground === option.value }"
+                        :aria-pressed="ui.terminalBackground === option.value"
+                        @click="ui.terminalBackground = option.value">
+                        {{ option.label }}
+                    </button>
+                </div>
+            </div>
+            <div
+                v-if="ui.terminalBackground === 'custom'"
+                class="settings-row">
+                <div class="settings-row-text">
+                    <span
+                        id="terminal-background-color-label"
+                        class="settings-row-label"
+                        >Background colour</span
+                    >
+                    <span class="settings-row-hint">Text and cursor follow it — a light colour gets dark ink. Open terminals update as you
+                        pick.</span>
+                </div>
+                <div class="settings-color-field">
+                    <input
+                        v-model="ui.terminalBackgroundColor"
+                        type="color"
+                        aria-labelledby="terminal-background-color-label" />
+                    <code>{{ ui.terminalBackgroundColor }}</code>
                 </div>
             </div>
         </div>

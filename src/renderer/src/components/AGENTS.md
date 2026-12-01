@@ -487,11 +487,19 @@ Panel/modal component patterns. Loaded automatically when working under
   it: LF-only output still lands in one column (no staircase) and opencode's box/logo stay intact.
   Keep every xterm option identical to the POC unless the POC changes first. The two deliberate additions:
   `minimumContrastRatio: 4.5` — the theme hands xterm only bg/fg/cursor/selection, so the 16 ANSI colours stay
-  xterm's dark-background defaults and yellow/white output vanished on `light` / `light-retro`; xterm lifts only the
-  cells below that ratio, so dark themes are untouched — and `scrollback: 5000` (was 1000).
+  xterm's dark-background defaults and yellow/white output vanished on `light` / `light-retro` (it also lifts the
+  default foreground, which is what keeps a light background picked in Settings → Terminal → Background readable);
+  xterm lifts only the cells below that ratio, so dark themes are untouched — and `scrollback: 5000` (was 1000).
+- **The terminal's body colour is the `Background` setting.** `themeColors()` (`TerminalView.vue`) reads the live
+  tokens and hands them to `resolveTerminalColors()` (`utils/terminalSchemes.ts`): `theme` = `--canvas` (the old
+  look, and the default), `soft` = `--surface-1`, `paper` = a fixed warm body with dark ink, `custom` =
+  `ui.terminalBackgroundColor` with the ink picked by relative luminance. Only those four theme colours change —
+  never inject an ANSI palette here. The catalog/persistence lives in `ui.terminalBackground` +
+  `ui.terminalBackgroundColor` (invalid values snap back in the store), and the watcher below re-tints open shells.
 - **The theme watcher must stay `flush: 'post'`.** `ui.ts` writes `data-theme` from a component-less `watchEffect`,
   which Vue queues after component pre-flush watchers, so a default watcher read the previous theme's tokens and the
-  terminal kept the old background after a theme switch (dark terminal inside the light chrome).
+  terminal kept the old background after a theme switch (dark terminal inside the light chrome). It watches the
+  background scheme/colour too, and replaces the whole theme object — a scheme switch can change every colour.
 - A panel that mounts while hidden has no box: fitting or resizing it then reports 0 cols/rows. Guard
   on `clientWidth/clientHeight` and re-fit when `visible` turns true. The view also re-fits for the
   first ~2s because Chromium measures the cell height again when a fallback font lands.
