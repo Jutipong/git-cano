@@ -81,7 +81,7 @@ test('graph toolbar button spawns one shell, then toggles the panel', async () =
 })
 
 test('the grid fills the panel width instead of leaving a scrollbar-sized dead band', async () => {
-    // FitAddon's proposeDimensions keeps DEFAULT_SCROLL_BAR_WIDTH (14px) out of the width it solves for even though
+    // FitAddon's proposeDimensions kept DEFAULT_SCROLL_BAR_WIDTH (14px) out of the width it solved for even though
     // modern-ui.css hides the viewport scrollbar; sizing the grid from that alone left a dead band along the panel's
     // right edge (a TUI painting its own background shows it as a differently-coloured strip). The gap must stay
     // below one cell (8.4px at the default 14px terminal font) — 14-22px means the allowance leaked back in.
@@ -139,6 +139,67 @@ test('the second repo owns its own panel and keeps its shell while the first is 
     // The panel was on screen when the tab was clicked and the target panel is visible too, so the
     // returning repo's shell takes the keyboard without another click.
     await expect(page.locator('.terminal-view:visible .xterm-helper-textarea')).toBeFocused()
+})
+
+/**
+ * Gaps (px) between the painted grid and the box the panel gives it, per axis, plus the painted cell
+ * height. A grid that was solved from a box it no longer has shows up as a gap of one cell or more.
+ */
+function gridGaps(): Promise<{ x: number; y: number; cellY: number } | null> {
+    return page.evaluate(() => {
+        const panel = [...document.querySelectorAll<HTMLElement>('.terminal-panel')].find(el => el.offsetParent !== null)
+        const host = panel?.querySelector<HTMLElement>('.terminal-host')
+        const xterm = panel?.querySelector<HTMLElement>('.xterm')
+        const screen = panel?.querySelector<HTMLElement>('.xterm-screen')
+        const rows = panel?.querySelectorAll<HTMLElement>('.xterm-rows > div').length ?? 0
+        if (!host || !xterm || !screen || rows === 0) return null
+        const style = getComputedStyle(xterm)
+        const padX = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0)
+        const padY = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0)
+        return {
+            x: host.clientWidth - padX - screen.offsetWidth,
+            y: host.clientHeight - padY - screen.offsetHeight,
+            cellY: screen.offsetHeight / rows,
+        }
+    })
+}
+
+test('the grid re-fills the panel after a repo switch and after a hide/show', async () => {
+    // A reveal stops painting the panel (display: none) and teleports it back into the graph column, so it comes back at the box
+    // of the docked/expanded layout rather than the one it was fitted for. A single fit measured the teleported layout mid-frame
+    // and the grid then stayed short of the panel until something else forced a resize — nudging the font size "cured" it. The
+    // reveal now re-solves until the grid stops moving, so both axes stay within one untouched cell.
+    const expectFullGrid = (when: string) =>
+        expect
+            .poll(
+                async () => {
+                    const gaps = await gridGaps()
+                    if (!gaps) return 'no panel'
+                    const full = gaps.x > -2 && gaps.x < 12 && gaps.y > -2 && gaps.y < gaps.cellY - 1
+                    return full ? 'full' : `x=${gaps.x.toFixed(1)} y=${gaps.y.toFixed(1)} cell=${gaps.cellY.toFixed(1)}`
+                },
+                { message: when, timeout: 5000 }
+            )
+            .toBe('full')
+
+    await expect(page.locator('.terminal-panel:visible')).toHaveCount(1)
+    await expectFullGrid('before any switch')
+
+    // Repo switch: the leaving panel hides, the returning one is teleported back into the docked strip.
+    await page.locator('.repo-tab').nth(1).click()
+    await expect(page.locator('.terminal-panel:visible .terminal-tab-label')).toHaveText('cmd 1')
+    await expectFullGrid('after a repo switch')
+
+    await page.locator('.repo-tab').nth(0).click()
+    await expect(page.locator('.terminal-view:visible .xterm-helper-textarea')).toBeFocused()
+    await expectFullGrid('after switching back')
+
+    // Same repo, panel hidden and shown again — the box is unchanged, so only the reveal path can repair a stale grid.
+    await page.keyboard.press('Control+`')
+    await expect(page.locator('.terminal-panel:visible')).toHaveCount(0)
+    await page.keyboard.press('Control+`')
+    await expect(page.locator('.terminal-panel:visible')).toHaveCount(1)
+    await expectFullGrid('after hiding and showing the panel')
 })
 
 test('the repo tab menu kills only that repo’s shells, and only while it owns one', async () => {

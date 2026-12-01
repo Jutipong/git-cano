@@ -7973,8 +7973,8 @@ body {
     letter-spacing: 0;
 }
 
-/* No padding on the container: FitAddon measures the parent height and subtracts .xterm's own
-   padding, so padding here would be counted twice and the last row would be clipped. */
+/* No padding on the container: `fitGrid()` measures the host box and subtracts `.xterm`'s own padding,
+   so padding here would be counted twice and the last row would be clipped. */
 .terminal-host {
     flex: 1;
     min-height: 0;

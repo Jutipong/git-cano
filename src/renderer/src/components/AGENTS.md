@@ -365,8 +365,8 @@ Panel/modal component patterns. Loaded automatically when working under
   installed/missing dot per preset, and an uninstalled pick resolves back to this stack), and a
   `waitForFonts()` step before constructing the `Terminal` (xterm caches the cell size measured
   during construction, and a wrong cell size pushes every combining mark off its column). The
-  `.xterm` padding lives on `.xterm`, never on `.terminal-host` — FitAddon subtracts `.xterm`'s own
-  padding from the parent's height, so padding on the container clips the last row.
+  `.xterm` padding lives on `.xterm`, never on `.terminal-host` — `fitGrid()` subtracts `.xterm`'s own
+  padding from the host's box, so padding on the container would be counted twice and clips the last row.
   xterm's DOM renderer puts an inline `overflow: hidden` on every row; `modern-ui.css` overrides it
   (`.xterm-rows > div` → `overflow-x: clip; overflow-y: visible`, `!important`) because a Thai tone
   mark stacked over an upper vowel (`ที่`, `น้ำ`) rises above the 1.0 cell and the clip erased it.
@@ -383,16 +383,23 @@ Panel/modal component patterns. Loaded automatically when working under
   would then be one column narrower than zsh/readline thinks. xterm only runs joiners inside one
   same-fg/bg run, so a cluster whose colour changes across the pair (or one the cursor sits on)
   stays split for that frame — a known, transient limit.
-- **The grid is solved by `fitGrid()`, never by `fit.fit()` directly.** FitAddon keeps a scrollbar
-  column set (`DEFAULT_SCROLL_BAR_WIDTH`, 14px) out of the width it proposes even though
-  `modern-ui.css` hides the viewport scrollbar, so `fit.fit()` alone left the grid up to two columns
-  short of the panel with a dead band along its right edge — a TUI that paints its own background
-  (opencode's sidebar) shows that band as a differently-coloured strip and reads as a cut-off layout.
-  `fitGrid()` keeps the addon's `rows` (its height maths has no such allowance) but derives `cols`
-  from the painted `.xterm-screen` cell width, then forces a full repaint with the public `refresh()`
-  (replacing the addon's private `_renderService.clear()`). Do not call `fit.fit()` as well: it
-  proposes the 14px-narrower grid again on every refit, so the two would flip-flop — resizing and
-  repainting the screen twice per fit.
+- **The grid is solved by `fitGrid()`, from the painted box, on both axes.** FitAddon is gone: it kept a
+  scrollbar column set (`DEFAULT_SCROLL_BAR_WIDTH`, 14px) out of the width it proposed even though
+  `modern-ui.css` hides the viewport scrollbar, so its grid sat up to two columns short of the panel with a
+  dead band along the right edge — a TUI that paints its own background (opencode's sidebar) shows that band
+  as a differently-coloured strip — and it read the parent height through `parseInt`, which is `NaN` while
+  the panel has no box (hidden, or a reveal before the teleported layout settles), so the fallback silently
+  kept the previous `term.rows` and the grid stayed row-short. `fitGrid()` therefore derives both `cols` and
+  `rows` from the painted `.xterm-screen` cell box (its `offsetHeight` is a whole-pixel rounding, hence the
+  0.05-row tolerance that stops a fit flipping between n and n − 1 rows) and forces a full repaint with the
+  public `refresh()`.
+- **A reveal re-solves the grid until it stops moving, then repaints.** A panel comes back from another repo,
+  another workspace or the show/hide toggle at whatever box the docked/expanded layout gives it now, and it is
+  teleported back into `.app` in that same frame — one fit measured the layout mid-frame and the grid stayed
+  short of the panel until something else forced a resize (nudging the font size "cured" it). The `visible`
+  watcher therefore calls `fitUntilStable()` — the same settle loop the font change uses, two stable solves
+  ~100ms apart — and then `term.refresh(0, term.rows - 1)`. Never go back to a single `resizePty()` there, and
+  keep `e2e/terminal.spec.ts`'s grid-gap test (repo switch + hide/show) green.
 - **Terminal text size is absolute against the UI font size, but still follows the app zoom.** Electron page
   zoom carries both the UI font scale and the explicit zoom, and xterm's cell metrics and mouse coordinates stay
   in the same CSS-pixel space. `TerminalView` therefore passes `terminalFontPx(ui.terminalFontSize, ui.fontScale)`

@@ -12,7 +12,6 @@
     import { thaiClusterJoins } from '../utils/terminalThai'
 
     import type { TerminalData, TerminalExit } from '@shared/types'
-    import type { FitAddon } from '@xterm/addon-fit'
     import type { IDisposable, Terminal } from '@xterm/xterm'
 
     import '@xterm/xterm/css/xterm.css'
@@ -50,7 +49,6 @@
     }
 
     let term: Terminal | null = null
-    let fit: FitAddon | null = null
     let resizeObserver: ResizeObserver | null = null
     let settleTimer: ReturnType<typeof setInterval> | null = null
     let fontRefitSeq = 0
@@ -100,38 +98,40 @@
     }
 
     /**
-     * Solve the grid from the box the terminal actually paints into. FitAddon keeps a scrollbar column set (`DEFAULT_SCROLL_BAR_WIDTH`,
-     * 14px) out of the width it proposes even though `modern-ui.css` hides the viewport scrollbar, so the grid always stopped up to two
-     * columns short of the panel and left a dead band along its right edge — a TUI that paints its own background (opencode's sidebar)
-     * shows that band as a differently-coloured strip. `rows` still comes from the addon (its height maths has no such allowance); `cols`
-     * is solved here from the painted screen's own cell width, so there is no xterm internals dependency and no flip-flop against the
-     * addon's conservative width guess. The public refresh after a resize replaces the full clear the addon used to force.
+     * Solve the grid from the box the terminal actually paints into. Both axes come from the painted screen's own cell size:
+     * `cols` this way because FitAddon keeps a scrollbar column set (`DEFAULT_SCROLL_BAR_WIDTH`, 14px) out of the width it
+     * proposes even though `modern-ui.css` hides the viewport scrollbar — the grid then stopped up to two columns short and left
+     * a dead band along its right edge (a TUI that paints its own background, opencode's sidebar, shows that band as a
+     * differently-coloured strip). `rows` this way because the addon reads the parent's computed height through `parseInt`, which
+     * yields `NaN` while the panel has no box yet (hidden, or a reveal before the teleported layout settles) — the old fallback
+     * silently kept the previous `term.rows`, so a grid solved too early stayed row-short until a font change forced another fit.
+     * The public `refresh` after a resize replaces the full clear the addon used to force.
      */
-    function fitGrid() {
-        if (!term || !fit || !term.cols || !term.rows) return
+    function fitGrid(): void {
+        if (!term || !term.cols || !term.rows) return
         const hostEl = host.value
         const element = term.element
         const screen = element?.querySelector<HTMLElement>('.xterm-screen')
-        if (!hostEl || !element || !screen || screen.offsetWidth === 0) return
-        let rows = term.rows
-        try {
-            const proposed = fit.proposeDimensions()
-            if (proposed && Number.isFinite(proposed.rows) && proposed.rows > 0) rows = proposed.rows
-        } catch {
-            // The addon cannot measure yet (hidden/collapsed box) — keep the current rows.
-        }
+        if (!hostEl || !element || !screen) return
+        if (hostEl.clientWidth === 0 || hostEl.clientHeight === 0) return
+        if (screen.offsetWidth === 0 || screen.offsetHeight === 0) return
         const style = getComputedStyle(element)
-        const padding = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0)
+        const paddingX = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0)
+        const paddingY = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0)
         const cellWidth = screen.offsetWidth / term.cols
-        if (cellWidth <= 0) return
-        const cols = Math.max(2, Math.floor((hostEl.clientWidth - padding) / cellWidth))
+        const cellHeight = screen.offsetHeight / term.rows
+        if (cellWidth <= 0 || cellHeight <= 0) return
+        const cols = Math.max(2, Math.floor((hostEl.clientWidth - paddingX) / cellWidth))
+        // `offsetHeight` is a whole-pixel rounding of the cell box, so dividing it out lands a hair off a clean row count. The
+        // tolerance keeps a fit from flipping between n and n - 1 rows instead of settling (a fifth of a pixel at the default size).
+        const rows = Math.max(1, Math.floor((hostEl.clientHeight - paddingY) / cellHeight + 0.05))
         if (cols === term.cols && rows === term.rows) return
         term.resize(cols, rows)
         term.refresh(0, term.rows - 1)
     }
 
     function resizePty() {
-        if (!term || !fit) return
+        if (!term) return
         // A hidden view (a sibling tab is showing, or the whole panel is toggled away) has no box —
         // fitting it would report 0 cols/rows.
         if (!host.value || host.value.clientWidth === 0 || host.value.clientHeight === 0) return
@@ -139,9 +139,15 @@
         void window.api.terminalResize(props.terminalId, term.cols, term.rows).catch(() => {})
     }
 
+    function stopSettle() {
+        if (!settleTimer) return
+        clearInterval(settleTimer)
+        settleTimer = null
+    }
+
     /** Re-fit briefly until the grid settles — covers fallback-font landings and debounced cell measure. */
     function startSettleRefits(durationMs: number) {
-        if (settleTimer) clearInterval(settleTimer)
+        stopSettle()
         settleTimer = setInterval(resizePty, 100)
         setTimeout(() => {
             if (settleTimer) clearInterval(settleTimer)
@@ -154,10 +160,40 @@
     }
 
     /**
-     * Re-solve the grid after a font change. xterm re-measures the cell box on a later task (debounced CharSizeService.measure), so fitting
-     * immediately reuses the stale cell size and the last row/column clips for some sizes. Wait for the new face, let two frames pass for
-     * the re-measure, fit, then burst refits until fallback fonts settle. Refits until cols/rows stop changing so every size in
-     * TERMINAL_FONT_SIZE_OPTIONS lands on a full grid.
+     * Fit until the grid stops moving. One fit is not enough in two places: a reveal measures the panel while the teleported
+     * layout is still settling, and a font change measures xterm's cell box before its debounced `CharSizeService.measure` runs, so
+     * both can land on a stale box and clip a row or column. The loop stops after two stable solves (or `maxAttempts`), so every
+     * size in TERMINAL_FONT_SIZE_OPTIONS ends on a full grid. `stillCurrent` lets the font path drop its run when a newer pick lands.
+     */
+    function fitUntilStable(stillCurrent: () => boolean = () => true, maxAttempts = 10) {
+        stopSettle()
+        resizePty()
+        if (!term) return
+        let lastCols = term.cols
+        let lastRows = term.rows
+        let stable = 0
+        let attempts = 0
+        settleTimer = setInterval(() => {
+            if (disposed || !term || !stillCurrent()) {
+                stopSettle()
+                return
+            }
+            resizePty()
+            attempts += 1
+            if (term.cols === lastCols && term.rows === lastRows) stable += 1
+            else {
+                stable = 0
+                lastCols = term.cols
+                lastRows = term.rows
+            }
+            if (stable >= 2 || attempts >= maxAttempts) stopSettle()
+        }, 100)
+    }
+
+    /**
+     * Re-solve the grid after a font change. xterm re-measures the cell box on a later task (debounced CharSizeService.measure), so
+     * fitting immediately reuses the stale cell size and the last row/column clips for some sizes. Wait for the new face, let two
+     * frames pass for the re-measure, fit, then burst refits until fallback fonts settle.
      */
     async function refitAfterFontChange(seq: number, familyStack: string, size: number) {
         try {
@@ -170,37 +206,11 @@
         await nextFrame()
         if (disposed || seq !== fontRefitSeq) return
         await nextFrame()
-        if (disposed || seq !== fontRefitSeq || !term || !fit) return
+        if (disposed || seq !== fontRefitSeq || !term) return
         // Measure the rule stripes from the loaded face — a probe before `document.fonts.load`
         // resolves would read the fallback's stroke widths.
         measureRuleWidths(familyStack, size)
-        // Fit until the grid stops moving: fractional cell sizes round differently per size, so a
-        // single fit can leave the pty one row/column off and clip x/y.
-        resizePty()
-        if (settleTimer) clearInterval(settleTimer)
-        let lastCols = term.cols
-        let lastRows = term.rows
-        let stable = 0
-        let attempts = 0
-        settleTimer = setInterval(() => {
-            if (disposed || seq !== fontRefitSeq || !term) {
-                if (settleTimer) clearInterval(settleTimer)
-                settleTimer = null
-                return
-            }
-            resizePty()
-            attempts += 1
-            if (term.cols === lastCols && term.rows === lastRows) stable += 1
-            else {
-                stable = 0
-                lastCols = term.cols
-                lastRows = term.rows
-            }
-            if (stable >= 2 || attempts >= 10) {
-                if (settleTimer) clearInterval(settleTimer)
-                settleTimer = null
-            }
-        }, 100)
+        fitUntilStable(() => seq === fontRefitSeq && !disposed)
     }
 
     /**
@@ -372,9 +382,8 @@
         if (disposed || !host.value) return
         measureRuleWidths(family, fontSizePx())
         // Loaded lazily so the terminal chunk (xterm) only ships when a panel actually opens.
-        const [{ Terminal }, { FitAddon }, { Unicode11Addon }, { WebLinksAddon }, { ImageAddon }] = await Promise.all([
+        const [{ Terminal }, { Unicode11Addon }, { WebLinksAddon }, { ImageAddon }] = await Promise.all([
             import('@xterm/xterm'),
-            import('@xterm/addon-fit'),
             import('@xterm/addon-unicode11'),
             import('@xterm/addon-web-links'),
             import('@xterm/addon-image'),
@@ -412,8 +421,6 @@
                 selectionBackground: colors.selectionBackground,
             },
         })
-        fit = new FitAddon()
-        term.loadAddon(fit)
         // Unicode 11 widths match what the pi TUI assumes; xterm 6's DOM renderer does the shaping.
         const unicode11 = new Unicode11Addon()
         term.loadAddon(unicode11)
@@ -493,11 +500,22 @@
     // component scope, so Vue never stops it on unmount and every closed terminal would leak its closure. All callbacks no-op until
     // `term` exists.
 
-    // A hidden view reports no box, so refit explicitly when it becomes the showing tab again.
+    // A hidden view reports no box, so re-solve the grid when it becomes the showing tab again. The reveal also repaints: the
+    // panel comes back at whatever size the docked/expanded layout gives it now, and a grid solved from the box it had before
+    // being hidden (repo switch, workspace switch, the panel toggle) would leave it short of the panel until something else forced
+    // a resize — which is why nudging the font size used to "fix" it. Fitting until the grid stops covers the frame where the
+    // teleported layout has not settled yet.
     watch(
         () => props.visible,
         shown => {
-            if (shown) nextTick(() => resizePty())
+            if (!shown) {
+                stopSettle()
+                return
+            }
+            void nextTick(() => {
+                fitUntilStable()
+                if (term) term.refresh(0, term.rows - 1)
+            })
         }
     )
     // Re-tint when the theme changes while the panel is open. `flush: 'post'` because the store writes `data-theme` from a
@@ -544,8 +562,7 @@
 
     onBeforeUnmount(() => {
         disposed = true
-        if (settleTimer) clearInterval(settleTimer)
-        settleTimer = null
+        stopSettle()
         resizeObserver?.disconnect()
         resizeObserver = null
         dataDisposer?.()
@@ -558,7 +575,6 @@
         // close, kill all) and by the app-quit cleanup — a panel unmounting means "hidden", not "dead".
         term?.dispose()
         term = null
-        fit = null
     })
 
     /** Called by the panel when its tab is clicked — a shell you can't type into is useless. */
