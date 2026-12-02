@@ -1,5 +1,5 @@
 <script setup lang="ts">
-    import { inject } from 'vue'
+    import { computed, inject } from 'vue'
     import ILucideCheck from '~icons/lucide/check'
     import Moon from '~icons/lucide/moon'
     import ILucideRotateCcw from '~icons/lucide/rotate-ccw'
@@ -7,6 +7,7 @@
 
     import { FONT_SIZE_OPTIONS, useUiStore, type ThemeOption } from '../../stores/ui'
     import { confirmDialog } from '../../utils/confirm'
+    import { isFontInstalled } from '../../utils/terminalFont'
 
     import type { ToastKind } from '../../stores/uiTransient'
 
@@ -15,6 +16,20 @@
 
     /** Appearance → Font size segments (px labels). */
     const FONT_OPTIONS = FONT_SIZE_OPTIONS.map(value => ({ value, label: `${value}px` }))
+    /**
+     * Appearance → Font family: the interface font is its own setting, separate from the terminal's. Default keeps the theme's `--font-ui`
+     * stack; OpenMono Nerd (the terminal cut) is the one opt-in face and falls back to the default when it is not installed.
+     */
+    const FONT_FAMILY_OPTIONS = [
+        { value: '', label: 'Default' },
+        { value: 'OpenMono Nerd', label: 'OpenMono Nerd' },
+    ]
+    const uiFontHint = computed(() => {
+        if (ui.uiFontFamily === 'OpenMono Nerd' && !isFontInstalled('OpenMono Nerd')) {
+            return 'OpenMono Nerd is not installed — the interface falls back to the default font.'
+        }
+        return 'Interface text only — the terminal keeps its own font in Settings → Terminal.'
+    })
     const themeIcon = (option: ThemeOption) => (option.icon === 'sun' ? Sun : Moon)
     /** Dark themes fill the top row of the grid, light themes the bottom one. */
     const themeCards = [...ui.themeOptions.filter(option => option.kind === 'dark'), ...ui.themeOptions.filter(option => option.kind === 'light')]
@@ -107,6 +122,31 @@
                         :class="{ active: ui.fontSize === option.value }"
                         :aria-pressed="ui.fontSize === option.value"
                         @click="ui.fontSize = option.value">
+                        {{ option.label }}
+                    </button>
+                </div>
+            </div>
+            <div class="settings-row">
+                <div class="settings-row-text">
+                    <span
+                        id="appearance-font-family-label"
+                        class="settings-row-label"
+                        >Font family</span
+                    >
+                    <span class="settings-row-hint">{{ uiFontHint }}</span>
+                </div>
+                <div
+                    class="segmented settings-segmented"
+                    role="group"
+                    aria-labelledby="appearance-font-family-label">
+                    <button
+                        v-for="option in FONT_FAMILY_OPTIONS"
+                        :key="option.value"
+                        type="button"
+                        class="segmented-btn labeled"
+                        :class="{ active: ui.uiFontFamily === option.value }"
+                        :aria-pressed="ui.uiFontFamily === option.value"
+                        @click="ui.uiFontFamily = option.value">
                         {{ option.label }}
                     </button>
                 </div>

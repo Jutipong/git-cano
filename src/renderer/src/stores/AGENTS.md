@@ -8,7 +8,7 @@ app-level UI rules live in `src/renderer/AGENTS.md`.
 
 - `repo.ts` — repo tabs, selected commit/file/stash, commit files, branches/tags,
   solo state, and all repository loading.
-- `ui.ts` — persisted UI state (theme, font size, zoom, panel widths/heights,
+- `ui.ts` — persisted UI state (theme, interface font family, font size, zoom, panel widths/heights,
   shortcut overrides, update cadence, AI mode, blame lens). Panel sizes persist to
   localStorage; new resizable regions follow the same pattern (`ref` + `persist.pick`
     - mousedown drag handler).

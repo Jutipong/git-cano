@@ -20,6 +20,7 @@ import {
     isTerminalBackgroundScheme,
     type TerminalBackgroundScheme,
 } from '../utils/terminalSchemes'
+import { buildUiFontFamily } from '../utils/uiFont'
 
 import type { LocalChangesMode, TerminalShell } from '@shared/types'
 
@@ -113,13 +114,17 @@ const LEGACY_TERMINAL_FONT_FAMILY = "'Consolas', 'Leelawadee UI', monospace"
 /**
  * Preset chips in Settings → Terminal → Text (each keeps the Thai fallback when applied), grouped by family so the variants sit next to
  * each other. The Nerd Font entries use the family name the font file itself declares (`nameID 1`), which CoreText and DirectWrite both
- * resolve: `NFM` is the mono-spaced cut sized to a 1-cell grid, while `NF` paints its icons up to ~1.9 cells wide and can bleed into the
- * neighbouring cell — both are offered so the user can compare them.
+ * resolve. Only grid-safe icon cuts are listed: Nerd Fonts' `NFM` variants fit a 1-cell grid, and Microsoft's native `Cascadia Code NF` is
+ * metrics-compatible with its own mono metrics — the Nerd Fonts `NF` builds paint icons up to ~1.9 cells wide over the neighbouring cell
+ * and break terminal columns (anyone who still wants `NF` can type it into the custom field). Cascadia Mono is folded into its NF cut
+ * because xterm draws per cell and never forms ligatures, so the NF face covers it plus the icons. OpenMono Nerd is OpenMono's terminal
+ * cut: every glyph, icons included, is one cell wide (plain OpenMono draws some symbols two cells wide).
  */
 export const TERMINAL_FONT_PRESET_GROUPS = [
-    { label: 'System', presets: ['Consolas', 'Cascadia Mono', 'Cascadia Code NF'] },
-    { label: 'JetBrains Mono', presets: ['JetBrains Mono', 'JetBrainsMono NF', 'JetBrainsMono NFM'] },
-    { label: 'Maple Mono', presets: ['Maple Mono', 'Maple Mono NF', 'Maple Mono NFM'] },
+    { label: 'System', presets: ['Consolas', 'Cascadia Code NF'] },
+    { label: 'Maple Mono', presets: ['Maple Mono', 'Maple Mono NFM'] },
+    { label: 'JetBrains Mono', presets: ['JetBrains Mono', 'JetBrainsMono NFM'] },
+    { label: 'OpenMono', presets: ['OpenMono Nerd'] },
 ] as const
 
 /** Flat list of every preset, in display order. */
@@ -225,6 +230,17 @@ export const useUiStore = defineStore(
         const zoom = ref(DEFAULT_ZOOM)
         watchEffect(() => {
             if (!ZOOM_OPTIONS.includes(zoom.value)) zoom.value = DEFAULT_ZOOM
+        })
+        /**
+         * Settings → Appearance → Font family: an interface font override, independent of the terminal's own pick. Blank keeps the theme's
+         * default `--font-ui` stack (light-retro paints in mono); a picked family overrides the token on the document root.
+         */
+        const uiFontFamily = ref('')
+        watchEffect(() => {
+            const root = document.documentElement
+            const family = uiFontFamily.value.trim()
+            if (!family) root.style.removeProperty('--font-ui')
+            else root.style.setProperty('--font-ui', buildUiFontFamily(family))
         })
         // Terminal preferences: which shell new terminals spawn, and their own text size. Both are
         // persisted; the size is deliberately independent of `fontSize` (the UI scale above).
@@ -450,6 +466,7 @@ export const useUiStore = defineStore(
             theme.value = DEFAULT_THEME
             fontSize.value = DEFAULT_FONT_SIZE
             zoom.value = DEFAULT_ZOOM
+            uiFontFamily.value = ''
         }
 
         function resetGeneral() {
@@ -505,6 +522,7 @@ export const useUiStore = defineStore(
             fontSize,
             zoom,
             fontScale,
+            uiFontFamily,
             stepZoom,
             terminalFontSize,
             stepTerminalFontSize,
@@ -563,6 +581,7 @@ export const useUiStore = defineStore(
                 'toastDurationSec',
                 'fontSize',
                 'zoom',
+                'uiFontFamily',
                 'terminalFontSize',
                 'terminalFontFamily',
                 'terminalShell',

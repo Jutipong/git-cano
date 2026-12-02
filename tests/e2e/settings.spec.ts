@@ -43,6 +43,29 @@ for (const tab of TABS) {
     })
 }
 
+test('Appearance font family changes the interface font separately from the terminal', async () => {
+    await page.keyboard.press('Control+,')
+    await page.locator('#settings-tab-appearance').click()
+
+    const readUi = () => page.evaluate(() => JSON.parse(localStorage.getItem('ui') ?? '{}'))
+    const rootFont = () => page.evaluate(() => document.documentElement.style.getPropertyValue('--font-ui'))
+    const fontRow = page.locator('.settings-row', { has: page.locator('#appearance-font-family-label') })
+
+    await fontRow.getByRole('button', { name: 'OpenMono Nerd', exact: true }).click()
+    expect((await readUi()).uiFontFamily).toBe('OpenMono Nerd')
+    expect(await rootFont()).toContain('OpenMono Nerd')
+    // The terminal keeps its own family; Appearance never writes it.
+    expect((await readUi()).terminalFontFamily ?? '').not.toContain('OpenMono Nerd')
+
+    // Default removes the inline override so the theme's own --font-ui wins again.
+    await fontRow.getByRole('button', { name: 'Default', exact: true }).click()
+    expect((await readUi()).uiFontFamily).toBe('')
+    expect(await rootFont()).toBe('')
+
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.tools-modal')).toHaveCount(0)
+})
+
 test('an unsaved AI token survives a trip to another tab', async () => {
     await page.keyboard.press('Control+,')
     await page.locator('#settings-tab-ai').click()

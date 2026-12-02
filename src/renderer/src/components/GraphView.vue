@@ -637,11 +637,22 @@
     const HASH_MIN_W = 48
     const cssFont = (name: string, fallback: string): string =>
         getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
-    const UI_FONT = cssFont('--font-ui', '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif')
+    const UI_FONT_FALLBACK = '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    const UI_FONT = ref(cssFont('--font-ui', UI_FONT_FALLBACK))
     const MONO_FONT = cssFont('--font-mono', '"SF Mono", Menlo, monospace')
     const measureCtx = document.createElement('canvas').getContext('2d')
     const measureCache = new Map<string, number>()
-    function measureText(text: string, size: number, font = UI_FONT): number {
+    // Settings → Appearance → Font family writes `--font-ui` on the document root. Re-read it once the store has applied the token and drop
+    // the cached widths, or the author/date columns would keep the old face's metrics until the graph remounts.
+    watch(
+        () => ui.uiFontFamily,
+        () => {
+            UI_FONT.value = cssFont('--font-ui', UI_FONT_FALLBACK)
+            measureCache.clear()
+        },
+        { flush: 'post' }
+    )
+    function measureText(text: string, size: number, font = UI_FONT.value): number {
         const key = `${size}px ${font}|${text}`
         const cached = measureCache.get(key)
         if (cached !== undefined) return cached

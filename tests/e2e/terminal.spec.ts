@@ -934,10 +934,9 @@ test('Settings → Terminal picks a font family with fallback to default', async
     }
     await pickPreset('JetBrains Mono')
     await pickPreset('Cascadia Code NF')
-    await pickPreset('JetBrainsMono NF')
+    await pickPreset('OpenMono Nerd')
     await pickPreset('JetBrainsMono NFM')
     await pickPreset('Maple Mono')
-    await pickPreset('Maple Mono NF')
     await pickPreset('Maple Mono NFM')
 
     // Every chip carries an installed/missing dot; Consolas ships with every Windows, so it must read installed.
