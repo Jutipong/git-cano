@@ -66,6 +66,9 @@ every spawn. Keep that sweep too — the git envs we inject ourselves are added 
   `withStashedChanges()`: one status, stash (untracked only when the status has any), checkout, reapply. It returns
   `{ stashKept }`; when `git stash pop` fails the entry stays in the stash list and the renderer warns instead of
   swallowing it. Phase timings (status/stash/checkout/reapply) are logged at debug for slow-switch reports.
+- Creating a branch at a start point whose **tree equals HEAD** skips the stash entirely: `git checkout -b` only moves
+  the ref, so local and staged changes stay in place. `startsAtHeadTree()` checks `git diff --name-only <start> HEAD`;
+  only a differing (or unparsable) start point takes the stash path.
 - **Do not trust `git stash pop`'s exit code** for that result: simple-git treats a non-zero exit with empty stderr
   as success, and pop reports conflicts on stdout. `withStashedChanges()` captures `refs/stash` after the push and
   reports `stashKept` while that same tip is still there.

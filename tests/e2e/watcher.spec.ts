@@ -9,7 +9,7 @@ import { launchApp, type AppHandle } from './launch'
 
 /**
  * The worktree watcher (Settings → General → Performance) is what makes edits made outside git — agents, editors — show up in Changes
- * without a manual refresh. This spec owns `watchRepo`; the stash scenarios reuse the same repo.
+ * without a manual refresh. The stash/branch-create scenarios reuse the same `watchRepo` (this spec owns it).
  */
 test.describe.configure({ mode: 'serial' })
 
@@ -21,13 +21,21 @@ function git(args: string[]): void {
     execFileSync('git', args, { cwd: repo, stdio: ['ignore', 'pipe', 'pipe'] })
 }
 
-test.beforeAll(async () => {
-    repo = loadFixtures().watchRepo
-    // A retried run starts from the previous attempt's leftovers.
+function revParse(ref: string): string {
+    return execFileSync('git', ['rev-parse', ref], { cwd: repo, encoding: 'utf8' }).trim()
+}
+
+/** Puts the shared fixture back on a clean `main` — a retried run or a previous conflict test may have left it dirty. */
+function resetToMain(): void {
+    git(['stash', 'clear'])
     git(['checkout', '-f', 'main'])
     git(['reset', '--hard', 'main'])
     git(['clean', '-fd'])
-    git(['stash', 'clear'])
+}
+
+test.beforeAll(async () => {
+    repo = loadFixtures().watchRepo
+    resetToMain()
     handle = await launchApp([repo])
     page = handle.page
     await page.bringToFront()
@@ -86,4 +94,40 @@ test('a stash that cannot be reapplied is reported and kept', async () => {
     expect(status.branch).toBe('clash')
     expect(status.files.some((file: { path: string }) => file.path === 'shared.txt')).toBe(true)
     expect(await page.evaluate(() => (window as unknown as { api: any }).api.stashes())).toHaveLength(1)
+})
+
+test('creating a branch at the current tip skips the stash and keeps staged changes', async () => {
+    resetToMain()
+    fs.writeFileSync(path.join(repo, 'shared.txt'), 'same on both branches\nstaged edit\n')
+    git(['add', 'shared.txt'])
+
+    const result = await page.evaluate(
+        (hash: string) => (window as unknown as { api: any }).api.createBranch('from-tip', true, hash, 'stash'),
+        revParse('HEAD')
+    )
+    expect(result).toEqual({ stashKept: false })
+
+    const status = await page.evaluate(() => (window as unknown as { api: any }).api.status())
+    expect(status.branch).toBe('from-tip')
+    // The stash path would have reapplied everything unstaged; the same-tree fast path leaves the index untouched.
+    expect(status.files.find((file: { path: string }) => file.path === 'shared.txt')?.staged).toBe('M')
+    expect(await page.evaluate(() => (window as unknown as { api: any }).api.stashes())).toHaveLength(0)
+})
+
+test('creating a branch from a different tree still stashes and reapplies', async () => {
+    resetToMain()
+    fs.writeFileSync(path.join(repo, 'shared.txt'), 'same on both branches\nsecond local edit\n')
+
+    const result = await page.evaluate(
+        (hash: string) => (window as unknown as { api: any }).api.createBranch('from-other', true, hash, 'stash'),
+        revParse('other')
+    )
+    expect(result).toEqual({ stashKept: false })
+
+    const status = await page.evaluate(() => (window as unknown as { api: any }).api.status())
+    expect(status.branch).toBe('from-other')
+    expect(status.files.some((file: { path: string }) => file.path === 'shared.txt')).toBe(true)
+    expect(fs.readFileSync(path.join(repo, 'shared.txt'), 'utf8')).toContain('second local edit')
+    expect(fs.existsSync(path.join(repo, 'other.txt'))).toBe(true)
+    expect(await page.evaluate(() => (window as unknown as { api: any }).api.stashes())).toHaveLength(0)
 })

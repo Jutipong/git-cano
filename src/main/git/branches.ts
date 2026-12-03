@@ -101,6 +101,19 @@ function stashTip(g: SimpleGit): Promise<string | null> {
 }
 
 /**
+ * True when `startPoint`'s tree equals HEAD's — `git checkout -b` then only moves the branch ref, so local changes (staged state
+ * included) stay in place. A differing or unparsable start point takes the stash path instead.
+ */
+async function startsAtHeadTree(g: SimpleGit, startPoint?: string): Promise<boolean> {
+    try {
+        const changed = await g.raw(['diff', '--name-only', startPoint || 'HEAD', 'HEAD'])
+        return changed.trim() === ''
+    } catch {
+        return false
+    }
+}
+
+/**
  * Runs `action` with local changes stashed, then reapplies them. Untracked files are only swept into the stash when the status actually
  * has some — `--include-untracked` makes git walk the whole untracked set for nothing otherwise. A stash git cannot reapply cleanly is
  * kept in the stash list instead of being dropped (`stashKept`), and phase timings go to the debug log.
@@ -163,6 +176,12 @@ export async function createBranchWithOptions(
     if (localChanges === 'discard') {
         await discardAllChanges()
         await createBranch(name, true, startPoint)
+        return { stashKept: false }
+    }
+    if (await startsAtHeadTree(g, startPoint)) {
+        const started = Date.now()
+        await createBranch(name, true, startPoint)
+        log('debug', 'git', `create-branch: ${name}: checkout ${Date.now() - started}ms (no stash — same tree as HEAD)`)
         return { stashKept: false }
     }
     return withStashedChanges(g, `create-branch: ${name}`, () => createBranch(name, true, startPoint))
