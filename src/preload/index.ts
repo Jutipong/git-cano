@@ -14,6 +14,7 @@ import type {
     ConflictVersions,
     DiffLine,
     DiffMeta,
+    DiscardEntry,
     EditorTarget,
     FileContent,
     GithubUser,
@@ -166,7 +167,7 @@ const api = {
     stageAll: (repoPath?: string): Promise<void> => call('file:stageAll', repoPath),
     unstage: (paths: string[]): Promise<void> => call('file:unstage', paths),
     unstageAll: (): Promise<void> => call('file:unstageAll'),
-    discardFile: (p: string): Promise<void> => call('file:discard', p),
+    discardFiles: (entries: DiscardEntry[]): Promise<void> => call('file:discard', entries),
     discardUnstaged: (): Promise<void> => call('file:discardUnstaged'),
 
     commitWithAmend: (msg: string, amend: boolean, repoPath?: string): Promise<string> => call('commit:message', msg, amend, repoPath),

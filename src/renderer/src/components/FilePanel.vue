@@ -633,7 +633,10 @@
             confirmIcon: untrackedFile ? 'delete' : 'reset',
         })
         if (!ok) return
-        void runIndex(() => window.api.discardFile(file.path), untrackedFile ? 'File deleted' : 'Changes discarded')
+        void runIndex(
+            () => window.api.discardFiles([{ path: file.path, untracked: untrackedFile }]),
+            untrackedFile ? 'File deleted' : 'Changes discarded'
+        )
     }
     async function discardDirectory(path: string) {
         const files = filesInDirectory(path, [...unstaged.value, ...untracked.value])
@@ -657,7 +660,7 @@
         })
         if (!ok) return
         void runIndex(
-            () => files.reduce((previous, file) => previous.then(() => window.api.discardFile(file.path)), Promise.resolve()),
+            () => window.api.discardFiles(files.map(file => ({ path: file.path, untracked: isUntracked(file) }))),
             'Folder changes discarded'
         )
     }

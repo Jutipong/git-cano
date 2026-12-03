@@ -16,7 +16,7 @@ import {
     wholeFileLines,
 } from './util'
 
-import type { AiContextScope, DiffLine, DiffMeta } from '@shared/types'
+import type { AiContextScope, DiffLine, DiffMeta, DiscardEntry } from '@shared/types'
 
 /** Working-tree changes slice: staging, discarding, diffs, hunk patches and the AI change-context builder. */
 
@@ -45,22 +45,50 @@ export async function unstageAll(): Promise<void> {
     await g.raw(['rm', '--cached', '-r', '--ignore-unmatch', '--quiet', '.'])
 }
 
-export async function discard(path_: string): Promise<void> {
+/** Windows caps a command line near 32k chars, so long discard lists have to be split into several spawns. */
+const MAX_DISCARD_PATHS = 100
+const MAX_DISCARD_CHARS = 20_000
+
+function chunkDiscardPaths(paths: string[]): string[][] {
+    const chunks: string[][] = []
+    let current: string[] = []
+    let chars = 0
+    for (const path_ of paths) {
+        const full = current.length >= MAX_DISCARD_PATHS || chars + path_.length > MAX_DISCARD_CHARS
+        if (current.length > 0 && full) {
+            chunks.push(current)
+            current = []
+            chars = 0
+        }
+        current.push(path_)
+        chars += path_.length + 1
+    }
+    if (current.length > 0) chunks.push(current)
+    return chunks
+}
+
+/**
+ * Restores tracked files from the index and deletes untracked ones. The caller sends the untracked flag from its
+ * already-loaded status, so this path never pays for its own `git status` (the most expensive spawn in the app).
+ */
+export async function discard(entries: DiscardEntry[]): Promise<void> {
     const { git: g } = getRepo()
-    const status = await g.status()
-    const file = status.files.find(f => f.path === path_)
-    if (!file) return
-    if (file.working_dir === '?') {
-        await g.raw(['clean', '-f', '--', path_])
-    } else {
-        await g.checkout(['--', path_])
+    const tracked = entries.filter(entry => !entry.untracked).map(entry => entry.path)
+    const untracked = entries.filter(entry => entry.untracked).map(entry => entry.path)
+    // Sequential by design: the chunks share one index lock and must not run concurrently.
+    for (const chunk of chunkDiscardPaths(tracked)) {
+        // oxlint-disable-next-line no-await-in-loop
+        await g.checkout(['--', ...chunk])
+    }
+    for (const chunk of chunkDiscardPaths(untracked)) {
+        // oxlint-disable-next-line no-await-in-loop
+        await g.raw(['clean', '-f', '--', ...chunk])
     }
 }
 
 export async function discardUnstaged(): Promise<void> {
     const { git: g } = getRepo()
-    const status = await g.status()
-    if (status.files.some(f => f.working_dir !== '?')) await g.checkout(['--', '.'])
+    await g.checkout(['--', '.'])
 }
 
 export async function getDiffMeta(file: string, staged: boolean): Promise<DiffMeta> {

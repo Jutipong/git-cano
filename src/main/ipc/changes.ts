@@ -21,6 +21,8 @@ import {
 } from '../git'
 import { handleRepo } from './core'
 
+import type { DiscardEntry } from '@shared/types'
+
 /** Changes/files slice IPC: working-tree diff, staging, previews, hunk patches and gitignore rules. */
 
 export function registerChangesIpc(): void {
@@ -54,7 +56,7 @@ export function registerChangesIpc(): void {
     handleRepo('file:stageAll', (_dir?: string) => stageAll(typeof _dir === 'string' && _dir ? _dir : undefined))
     handleRepo('file:unstage', (paths: string[]) => unstage(paths as string[]))
     handleRepo('file:unstageAll', () => unstageAll())
-    handleRepo('file:discard', (p: string) => discard(p as string))
+    handleRepo('file:discard', (entries: DiscardEntry[]) => discard(entries))
     handleRepo('file:discardUnstaged', () => discardUnstaged())
     handleRepo('patch:raw', (file: string, staged: boolean) => getRawPatch(file as string, staged as boolean))
     handleRepo('patch:stageHunks', (file: string, stagedView: boolean, hunks: number[], reverse: boolean) =>

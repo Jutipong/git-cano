@@ -29,6 +29,12 @@ export interface RepoStatus {
     files: FileEntry[]
 }
 
+/** One path queued for discard — the caller already knows the status, so main can skip a whole `git status` spawn. */
+export interface DiscardEntry {
+    path: string
+    untracked: boolean
+}
+
 /** Result of the open-folder picker — an existing repository, or a folder the user can initialize. */
 export type PickRepoResult = { kind: 'opened'; status: RepoStatus } | { kind: 'needsInit'; dir: string }
 
