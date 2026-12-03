@@ -46,6 +46,32 @@ remaining `git*` key: the guard blocks any unknown variable with a `git` prefix 
 collects them case-insensitively), so a stray `GITLAB_TOKEN` or `GIT_CANO_LOG_LEVEL` would break
 every spawn. Keep that sweep too — the git envs we inject ourselves are added _after_ `baseEnv()`.
 
+## Repo watcher
+
+- `git/repo.ts` watches `.git` (dir + refs) for ref/history changes and, when Settings → General → Performance →
+  "Watch working tree for changes" is on (default), the repo root recursively for worktree edits. The setting lives in
+  `<userData>/settings.json` (`worktreeWatcher`, missing = on) behind `app:get/setWorktreeWatcher`; toggling applies
+  immediately to every open repo — keep the separate `.git`/worktree maps so a toggle never restarts the `.git` watcher.
+- `repo:changed` carries `(repoPath, source: 'git' | 'worktree')`. Worktree events are debounced 300ms with a 2s
+  max-wait (continuous agent/build writes must not starve the panel); the renderer answers them with
+  `refreshWorktreeStatus()` (status only), while `.git` events keep the full-refresh path.
+- Filter only the root `.git` path in the worktree watcher. Do not reuse the `.git` watcher's `index`/`*.lock` name
+  filter — worktree files can legitimately be named `index` or end in `.lock`.
+- Every watcher gets an `on('error')` handler that logs and drops it; a watcher error must never crash the main
+  process. Focus refresh + the auto-refresh interval remain the fallback.
+
+## Branch switches & local changes
+
+- `createBranchWithOptions` / `checkoutWithOptions` / `checkoutRemoteWithOptions` all go through
+  `withStashedChanges()`: one status, stash (untracked only when the status has any), checkout, reapply. It returns
+  `{ stashKept }`; when `git stash pop` fails the entry stays in the stash list and the renderer warns instead of
+  swallowing it. Phase timings (status/stash/checkout/reapply) are logged at debug for slow-switch reports.
+- **Do not trust `git stash pop`'s exit code** for that result: simple-git treats a non-zero exit with empty stderr
+  as success, and pop reports conflicts on stdout. `withStashedChanges()` captures `refs/stash` after the push and
+  reports `stashKept` while that same tip is still there.
+- The renderer's `resolveCheckoutMode()` opens the dialog straight from the cached store status when it is dirty (main
+  re-checks before stashing); a cached-clean tree still gets one verification `git status`.
+
 ## Logging
 
 - Every build (dev, e2e and packaged) appends to `<userData>/logs/git-cano.log`

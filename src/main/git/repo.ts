@@ -7,7 +7,7 @@ import { authGitEnv } from '../auth'
 import { log, maskUrl } from '../logger'
 import { activeRepoPath, hasRemoteCache, interactiveRebases, repoInstances, setActiveRepoPath, undoStacks } from './state'
 
-import type { FileEntry, RepoStatus } from '@shared/types'
+import type { FileEntry, RepoChangeSource, RepoStatus } from '@shared/types'
 import type { FSWatcher } from 'node:fs'
 
 /**
@@ -268,11 +268,40 @@ export function closeRepo(dir?: string): void {
 }
 
 const repoWatchers = new Map<string, FSWatcher[]>()
-let repoChangeCallback: ((repoPath: string) => void) | null = null
-const emitTimers = new Map<string, ReturnType<typeof setTimeout>>()
+/** Recursive working-tree watcher per open repo — separate map so the setting can toggle it without touching `.git`. */
+const worktreeWatchers = new Map<string, FSWatcher>()
+let worktreeWatcherEnabled = false
 
-export function onRepoChanged(callback: (repoPath: string) => void): void {
+let repoChangeCallback: ((repoPath: string, source: RepoChangeSource) => void) | null = null
+const emitTimers = new Map<string, ReturnType<typeof setTimeout>>()
+const emitFirstAt = new Map<string, number>()
+const REPO_CHANGE_DEBOUNCE_MS = 300
+/** A continuous write burst must not postpone the panel forever — emit at least this often, then start a fresh window. */
+const WORKTREE_MAX_WAIT_MS = 2000
+
+export function onRepoChanged(callback: (repoPath: string, source: RepoChangeSource) => void): void {
     repoChangeCallback = callback
+}
+
+/**
+ * Toggles the working-tree watcher for every open repo (Settings → General → Performance). `.git` is never affected: ref/history
+ * changes are cheap to detect and must stay live. Off = worktree edits only surface on focus, tab switch or auto-refresh.
+ */
+export function setWorktreeWatcher(enabled: boolean): void {
+    worktreeWatcherEnabled = enabled
+    if (enabled) {
+        for (const dir of repoWatchers.keys()) watchWorktree(dir)
+        return
+    }
+    for (const [dir, watcher] of worktreeWatchers) {
+        watcher.close()
+        clearRepoChangeTimer(dir, 'worktree')
+    }
+    worktreeWatchers.clear()
+}
+
+export function getWorktreeWatcher(): boolean {
+    return worktreeWatcherEnabled
 }
 
 function watchRepo(dir: string): void {
@@ -280,20 +309,65 @@ function watchRepo(dir: string): void {
     const gitDir = path.join(dir, '.git')
     if (!fs.existsSync(gitDir)) return
     const watchers: FSWatcher[] = []
-    const emit = () => emitRepoChanged(dir)
+    const emit = () => emitRepoChanged(dir, 'git')
     try {
-        watchers.push(
-            fs.watch(gitDir, (_event, filename) => {
-                const name = typeof filename === 'string' ? filename : ''
-                if (!name || name === 'index' || name.endsWith('.lock')) return
-                // Remotes live in `.git/config` — drop the cached answer so the next refresh re-reads it.
-                if (name === 'config') hasRemoteCache.delete(dir)
-                emit()
-            })
-        )
-        watchers.push(fs.watch(path.join(gitDir, 'refs'), { recursive: true } as never, emit))
+        const dirWatcher = fs.watch(gitDir, (_event, filename) => {
+            const name = typeof filename === 'string' ? filename : ''
+            if (!name || name === 'index' || name.endsWith('.lock')) return
+            // Remotes live in `.git/config` — drop the cached answer so the next refresh re-reads it.
+            if (name === 'config') hasRemoteCache.delete(dir)
+            emit()
+        })
+        trackWatcherError(dirWatcher, dir, 'git')
+        watchers.push(dirWatcher)
+        const refsWatcher = fs.watch(path.join(gitDir, 'refs'), { recursive: true } as never, emit)
+        trackWatcherError(refsWatcher, dir, 'git')
+        watchers.push(refsWatcher)
     } catch {}
     repoWatchers.set(dir, watchers)
+    if (worktreeWatcherEnabled) watchWorktree(dir)
+}
+
+/**
+ * Watches the whole worktree so Changes updates while files are edited outside git. `.git` is filtered out (the watcher above owns it),
+ * but no name-based filtering: worktree files may legitimately be named `index` or end in `.lock`.
+ */
+function watchWorktree(dir: string): void {
+    if (!worktreeWatcherEnabled || worktreeWatchers.has(dir)) return
+    try {
+        const watcher = fs.watch(dir, { recursive: true } as never, (_event, filename) => {
+            const name = typeof filename === 'string' ? filename : ''
+            if (!name) return
+            // Windows/macOS hand back paths relative to `dir`; tolerate an absolute one just in case.
+            const relative = (path.isAbsolute(name) ? path.relative(dir, name) : name).replace(/\\/g, '/')
+            if (relative === '.git' || relative.startsWith('.git/')) return
+            emitRepoChanged(dir, 'worktree')
+        })
+        trackWatcherError(watcher, dir, 'worktree')
+        worktreeWatchers.set(dir, watcher)
+    } catch (error) {
+        log('warn', 'repo', `worktree watcher unavailable for ${dir}: ${error instanceof Error ? error.message : String(error)}`)
+    }
+}
+
+/**
+ * Watcher errors must never take the main process down (Node emits `'error'` on the EventEmitter). Drop the failed watcher and rely on
+ * focus/auto-refresh for that repo until it is reopened or the setting is toggled again.
+ */
+function trackWatcherError(watcher: FSWatcher, dir: string, source: RepoChangeSource): void {
+    watcher.on('error', error => {
+        log('warn', 'repo', `${source} watcher stopped for ${dir}: ${error instanceof Error ? error.message : String(error)}`)
+        watcher.close()
+        if (source === 'worktree') {
+            if (worktreeWatchers.get(dir) === watcher) worktreeWatchers.delete(dir)
+            clearRepoChangeTimer(dir, source)
+            return
+        }
+        const list = repoWatchers.get(dir)
+        if (!list) return
+        const index = list.indexOf(watcher)
+        if (index >= 0) list.splice(index, 1)
+    })
 }
 
 function unwatchRepo(dir: string): void {
@@ -301,20 +375,47 @@ function unwatchRepo(dir: string): void {
         watcher.close()
     }
     repoWatchers.delete(dir)
-    const timer = emitTimers.get(dir)
-    if (timer) clearTimeout(timer)
-    emitTimers.delete(dir)
+    worktreeWatchers.get(dir)?.close()
+    worktreeWatchers.delete(dir)
+    clearRepoChangeTimer(dir, 'git')
+    clearRepoChangeTimer(dir, 'worktree')
 }
 
-function emitRepoChanged(dir: string): void {
-    const existing = emitTimers.get(dir)
+function changeKey(dir: string, source: RepoChangeSource): string {
+    return `${dir}\u0000${source}`
+}
+
+function clearRepoChangeTimer(dir: string, source: RepoChangeSource): void {
+    const key = changeKey(dir, source)
+    const timer = emitTimers.get(key)
+    if (timer) clearTimeout(timer)
+    emitTimers.delete(key)
+    emitFirstAt.delete(key)
+}
+
+function emitRepoChanged(dir: string, source: RepoChangeSource): void {
+    const key = changeKey(dir, source)
+    const now = Date.now()
+    const firstAt = emitFirstAt.get(key) ?? now
+    emitFirstAt.set(key, firstAt)
+    // Max-wait: emit now instead of resetting the debounce again, so a busy agent cannot starve the panel.
+    if (source === 'worktree' && now - firstAt >= WORKTREE_MAX_WAIT_MS) {
+        const existing = emitTimers.get(key)
+        if (existing) clearTimeout(existing)
+        emitTimers.delete(key)
+        emitFirstAt.delete(key)
+        repoChangeCallback?.(dir, source)
+        return
+    }
+    const existing = emitTimers.get(key)
     if (existing) clearTimeout(existing)
     emitTimers.set(
-        dir,
+        key,
         setTimeout(() => {
-            emitTimers.delete(dir)
-            repoChangeCallback?.(dir)
-        }, 300)
+            emitTimers.delete(key)
+            emitFirstAt.delete(key)
+            repoChangeCallback?.(dir, source)
+        }, REPO_CHANGE_DEBOUNCE_MS)
     )
 }
 

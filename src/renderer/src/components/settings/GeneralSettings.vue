@@ -20,10 +20,12 @@
     const ui = useUiStore()
     const updater = useUpdaterStore()
 
-    // Opt-in Windows status accelerators (persisted main-side in settings.json)
+    // Performance toggles persisted main-side in settings.json
     const statusAccelerators = ref(false)
+    const worktreeWatcher = ref(true)
     onMounted(async () => {
         statusAccelerators.value = await window.api.getStatusAccelerators().catch(() => false)
+        worktreeWatcher.value = await window.api.getWorktreeWatcher().catch(() => true)
     })
     async function toggleStatusAccelerators() {
         const next = !statusAccelerators.value
@@ -32,6 +34,16 @@
             await window.api.setStatusAccelerators(next)
         } catch (error) {
             statusAccelerators.value = !next
+            notify(errorMessage(error), 'error')
+        }
+    }
+    async function toggleWorktreeWatcher() {
+        const next = !worktreeWatcher.value
+        worktreeWatcher.value = next
+        try {
+            await window.api.setWorktreeWatcher(next)
+        } catch (error) {
+            worktreeWatcher.value = !next
             notify(errorMessage(error), 'error')
         }
     }
@@ -79,6 +91,8 @@
         })
         if (!ok) return
         ui.resetGeneral()
+        await window.api.setWorktreeWatcher(true).catch(() => {})
+        worktreeWatcher.value = true
         notify('Settings reset to defaults', 'success')
     }
 </script>
@@ -242,12 +256,29 @@
         </div>
     </section>
 
-    <section
-        v-if="isWindows"
-        class="settings-group">
-        <h3 class="settings-group-label">Performance <span class="settings-group-note">· Windows only</span></h3>
+    <section class="settings-group">
+        <h3 class="settings-group-label">Performance</h3>
         <div class="settings-card">
             <div class="settings-row">
+                <div class="settings-row-text">
+                    <span
+                        id="worktree-watcher-label"
+                        class="settings-row-label"
+                        >Watch working tree for changes</span
+                    >
+                    <span class="settings-row-hint">
+                        Updates the Changes panel as files change on disk, including edits from other apps and agents. Takes effect
+                        immediately; turn off on very large repositories.
+                    </span>
+                </div>
+                <AppSwitch
+                    :model-value="worktreeWatcher"
+                    labelled-by="worktree-watcher-label"
+                    @update:model-value="toggleWorktreeWatcher" />
+            </div>
+            <div
+                v-if="isWindows"
+                class="settings-row">
                 <div class="settings-row-text">
                     <span
                         id="status-accelerators-label"

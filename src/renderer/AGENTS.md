@@ -212,7 +212,9 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   cards (Diff / Conflict / History / Blame / Preview) float without a backdrop.
 - **Windows-only settings hide on macOS/Linux**: General → Performance status accelerators render
   only when `isWindows` (`utils/shortcuts.ts`), and main forces them off outside win32
-  (`setStatusAccelerators()` in `main/git.ts`). Settings → Terminal hides its shell section the same
+  (`setStatusAccelerators()` in `main/git.ts`). The Performance group itself is cross-platform now:
+  "Watch working tree for changes" (`app:get/setWorktreeWatcher`, default on) is shown everywhere and
+  applies immediately to open repos. Settings → Terminal hides its shell section the same
   way (Command Prompt / Windows PowerShell / PowerShell 7 render only when `isWindows`; elsewhere the
   terminal always spawns `$SHELL`, and PowerShell 7 — the default — falls back to Command Prompt where
   pwsh is not installed). A persisted `true` must never take effect

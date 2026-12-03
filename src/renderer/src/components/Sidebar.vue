@@ -21,7 +21,7 @@
     import { SIDEBAR_SECTION_MIN_HEIGHT, useUiStore, type SidebarSectionKey } from '../stores/ui'
     import { useUiTransientStore, type NotifyOptions, type ToastKind } from '../stores/uiTransient'
     import { useUpdaterStore } from '../stores/updater'
-    import { resolveCheckoutMode } from '../utils/checkout'
+    import { resolveCheckoutMode, stashWasKept, STASH_KEPT_MESSAGE } from '../utils/checkout'
     import { confirmDialog, forcePushConfirm } from '../utils/confirm'
     import { handleListKeydown } from '../utils/listKeyboard'
     import { beginPersistenceBurst, endPersistenceBurst } from '../utils/persistStorage'
@@ -322,11 +322,13 @@
 
     async function run(fn: () => Promise<unknown>, ok: string, busyLabel = 'Working…') {
         try {
+            let result: unknown = undefined
             await uiTransient.withBusy(async () => {
-                await fn()
+                result = await fn()
                 await props.refresh()
             }, busyLabel)
-            notify(ok, 'success')
+            if (stashWasKept(result)) notify(STASH_KEPT_MESSAGE, 'warning')
+            else notify(ok, 'success')
         } catch (error) {
             notify(errorMessage(error), 'error')
         }
@@ -379,7 +381,11 @@
         if (repoStore.soloBranch && repoStore.soloBranch !== name) return
         const mode = await resolveCheckoutMode(name)
         if (!mode) return
-        void run(() => window.api.checkout(name, mode), `Checked out ${name}`)
+        void run(
+            () => window.api.checkout(name, mode),
+            `Checked out ${name}`,
+            mode === 'stash' ? `Stashing changes and switching to ${name}…` : `Checking out ${name}…`
+        )
     }
     function localNameForRemote(name: string) {
         return name.replace(/^(?:remotes\/)?[^/]+\//, '')
@@ -397,7 +403,11 @@
         const target = localNameForRemote(name)
         const mode = await resolveCheckoutMode(target)
         if (!mode) return
-        void run(() => window.api.checkoutRemote(name, mode), `Checked out ${target}`)
+        void run(
+            () => window.api.checkoutRemote(name, mode),
+            `Checked out ${target}`,
+            mode === 'stash' ? `Stashing changes and switching to ${target}…` : `Checking out ${target}…`
+        )
     }
 
     async function deleteBranch(name: string) {
@@ -498,7 +508,7 @@
         void run(
             () => window.api.createBranch(result.name, result.checkout, branch.commitHash ?? undefined, result.localChanges),
             `Created branch ${result.name}`,
-            `Creating branch ${result.name}…`
+            result.localChanges === 'stash' ? `Stashing changes and creating ${result.name}…` : `Creating branch ${result.name}…`
         )
     }
     function createTagHere(branch: LocalBranchMenuState['branch']) {

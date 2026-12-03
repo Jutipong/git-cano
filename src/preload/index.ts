@@ -22,7 +22,9 @@ import type {
     GoModel,
     MergeCheck,
     RemoteTestResult,
+    RepoChangeSource,
     RepoStatus,
+    StashReapplyResult,
     RebaseEntry,
     RebaseOutcome,
     RebaseContinueResult,
@@ -90,6 +92,8 @@ const api = {
     clipboardHasImage: (): Promise<boolean> => call('app:clipboardHasImage'),
     getStatusAccelerators: (): Promise<boolean> => call('app:getStatusAccelerators'),
     setStatusAccelerators: (enabled: boolean): Promise<boolean> => call('app:setStatusAccelerators', enabled),
+    getWorktreeWatcher: (): Promise<boolean> => call('app:getWorktreeWatcher'),
+    setWorktreeWatcher: (enabled: boolean): Promise<boolean> => call('app:setWorktreeWatcher', enabled),
     getLastCloneRoot: (): Promise<string> => call('app:getLastCloneRoot'),
     updateCanAuto: (): Promise<boolean> => call('update:canAuto'),
     updateDownload: (): Promise<string> => call('update:download'),
@@ -177,10 +181,12 @@ const api = {
     branches: (): Promise<{ local: BranchInfo[]; remote: BranchInfo[] }> => call('branch:list'),
     branchesCached: (): Promise<{ local: BranchInfo[]; remote: BranchInfo[] } | null> => call('branch:cached'),
     soloFiles: (branch: string, limit?: number): Promise<string[]> => call('branch:soloFiles', branch, limit),
-    createBranch: (name: string, checkout: boolean, startPoint?: string, localChanges?: LocalChangesMode): Promise<void> =>
+    createBranch: (name: string, checkout: boolean, startPoint?: string, localChanges?: LocalChangesMode): Promise<StashReapplyResult> =>
         call('branch:create', name, checkout, startPoint, localChanges),
-    checkout: (ref: string, localChanges?: LocalChangesMode): Promise<void> => call('branch:checkout', ref, localChanges),
-    checkoutRemote: (ref: string, localChanges?: LocalChangesMode): Promise<void> => call('branch:checkoutRemote', ref, localChanges),
+    checkout: (ref: string, localChanges?: LocalChangesMode): Promise<StashReapplyResult> =>
+        call('branch:checkout', ref, localChanges),
+    checkoutRemote: (ref: string, localChanges?: LocalChangesMode): Promise<StashReapplyResult> =>
+        call('branch:checkoutRemote', ref, localChanges),
     deleteBranch: (name: string): Promise<void> => call('branch:delete', name),
     deleteRemoteBranch: (ref: string): Promise<string> => call('branch:remoteDelete', ref),
     mergeCheckConflicts: (source: string, target: string): Promise<MergeCheck> => call('branch:mergeCheck', source, target),
@@ -236,8 +242,8 @@ const api = {
      */
     setZoomFactor: (factor: number): void => webFrame.setZoomFactor(factor),
 
-    onRepoChanged: (callback: (repoPath: string) => void): (() => void) => {
-        const listener = (_event: Electron.IpcRendererEvent, repoPath: string) => callback(repoPath)
+    onRepoChanged: (callback: (repoPath: string, source: RepoChangeSource) => void): (() => void) => {
+        const listener = (_event: Electron.IpcRendererEvent, repoPath: string, source: RepoChangeSource) => callback(repoPath, source)
         ipcRenderer.on('repo:changed', listener)
         return () => ipcRenderer.removeListener('repo:changed', listener)
     },

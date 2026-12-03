@@ -3,7 +3,7 @@ import * as path from 'node:path'
 
 import { app, clipboard, ipcMain, shell } from 'electron'
 
-import { getStatusAccelerators, setStatusAccelerators } from '../git'
+import { getStatusAccelerators, getWorktreeWatcher, setStatusAccelerators, setWorktreeWatcher } from '../git'
 import { log, summarize } from '../logger'
 import {
     getOpenInTargets,
@@ -24,9 +24,11 @@ import type { EditorTarget } from '@shared/types'
 
 /** App/system slice: settings, external apps, auto-update, recent repos and renderer logging. */
 
-/** Main-process app settings (currently: the opt-in Windows status accelerators + the last clone root + the last open-repo root). */
+/** Main-process app settings (currently: the performance toggles + the last clone root + the last open-repo root). */
 interface AppSettings {
     statusAccelerators?: boolean
+    /** Working-tree watcher — missing means on (the default), only an explicit false turns it off. */
+    worktreeWatcher?: boolean
     lastCloneRoot?: string
     lastOpenRoot?: string
 }
@@ -90,6 +92,7 @@ const LOG_LEVELS = new Set(['info', 'warn', 'error'])
 
 export function registerAppIpc(): void {
     setStatusAccelerators(readAppSettings().statusAccelerators === true)
+    setWorktreeWatcher(readAppSettings().worktreeWatcher !== false)
 
     ipcMain.on('app:log', (_e, level: string, message: unknown) => {
         const safeLevel = LOG_LEVELS.has(level) ? (level as 'info' | 'warn' | 'error') : 'info'
@@ -110,6 +113,12 @@ export function registerAppIpc(): void {
         const enabled = getStatusAccelerators()
         writeAppSettings({ statusAccelerators: enabled })
         return enabled
+    })
+    handle('app:getWorktreeWatcher', () => getWorktreeWatcher())
+    handle('app:setWorktreeWatcher', (_v: boolean) => {
+        setWorktreeWatcher(_v === true)
+        writeAppSettings({ worktreeWatcher: _v === true })
+        return getWorktreeWatcher()
     })
     handle('app:getLastCloneRoot', () => readAppSettings().lastCloneRoot ?? '')
     handle('app:openTerminal', (dir: string) => openTerminal(dir as string))

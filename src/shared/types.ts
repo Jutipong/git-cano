@@ -50,6 +50,14 @@ export interface BranchInfo {
 /** What to do with uncommitted changes when checking out the new branch. */
 export type LocalChangesMode = 'keep' | 'stash' | 'discard'
 
+/** Which part of a repository changed — worktree-only changes take the cheap status refresh path. */
+export type RepoChangeSource = 'git' | 'worktree'
+
+/** Result of a branch create/switch that may stash local changes; `stashKept` means git could not reapply the stash cleanly. */
+export interface StashReapplyResult {
+    stashKept: boolean
+}
+
 export interface DiffLine {
     type: 'add' | 'del' | 'ctx' | 'hunk' | 'meta'
     oldNo: number | null

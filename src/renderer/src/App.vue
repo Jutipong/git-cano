@@ -36,7 +36,7 @@
     import { useUiTransientStore, type NotifyOptions, type ToastKind } from './stores/uiTransient'
     import { useUpdaterStore } from './stores/updater'
     import { useWorkspaceStore } from './stores/workspace'
-    import { resolveCheckoutMode } from './utils/checkout'
+    import { resolveCheckoutMode, stashWasKept, STASH_KEPT_MESSAGE } from './utils/checkout'
     import { confirmDialog } from './utils/confirm'
     import { useMinVisible } from './utils/minVisible'
     import {
@@ -60,7 +60,7 @@
     import { notifyUndoable } from './utils/undo'
 
     import type { CommitBranchOption } from './components/CommitContextMenu.vue'
-    import type { CommitNode, FileEntry, RepoStatus } from '@shared/types'
+    import type { CommitNode, FileEntry, RepoChangeSource, RepoStatus } from '@shared/types'
 
     /**
      * Heavy overlays (diff rendering + the syntax tokenizer, markdown, the whole settings modal) are code-split so the boot bundle stays
@@ -359,6 +359,7 @@
 
     const autoRefreshTimer = ref<ReturnType<typeof setInterval> | null>(null)
     let refreshTimer: ReturnType<typeof setTimeout> | null = null
+    let worktreeRefreshTimer: ReturnType<typeof setTimeout> | null = null
 
     function startAutoRefresh() {
         if (autoRefreshTimer.value) {
@@ -379,11 +380,23 @@
      * Main debounces watcher events by 300ms and this handler by another 400ms, so the echo of our own git action lands ~700ms after that
      * action already refreshed everything. Inside this window, verify with a single status spawn instead of repeating log + branches +
      * remote; a real external change still escalates to a full refresh inside refreshStatusOnly().
+     *
+     * Worktree events are edits only: they take the cheap status path and never escalate. Ignore them while the window is hidden —
+     * the window-focus refresh below catches up when the user comes back.
      */
     const WATCHER_REFRESH_DEDUPE_MS = 1000
 
-    function debouncedRefresh() {
-        if (!repoStore.repo) return
+    function debouncedRefresh(repoPath: string, source: RepoChangeSource) {
+        if (!repoStore.repo || repoStore.repo.path !== repoPath) return
+        if (source === 'worktree') {
+            if (document.hidden) return
+            if (worktreeRefreshTimer) clearTimeout(worktreeRefreshTimer)
+            worktreeRefreshTimer = setTimeout(() => {
+                worktreeRefreshTimer = null
+                void repoStore.refreshWorktreeStatus()
+            }, 300)
+            return
+        }
         if (refreshTimer) clearTimeout(refreshTimer)
         refreshTimer = setTimeout(() => {
             refreshTimer = null
@@ -1032,11 +1045,13 @@
 
     async function run(label: string, fn: () => Promise<unknown>, busyLabel = 'Working…') {
         try {
+            let result: unknown = undefined
             await uiTransient.withBusy(async () => {
-                await fn()
+                result = await fn()
                 await repoStore.refresh()
             }, busyLabel)
-            uiTransient.notify(label, 'success')
+            if (stashWasKept(result)) uiTransient.notify(STASH_KEPT_MESSAGE, 'warning')
+            else uiTransient.notify(label, 'success')
         } catch (error) {
             uiTransient.notify(errorMessage(error), 'error')
         }
@@ -1056,15 +1071,19 @@
         void run(
             `Checked out ${branch.name}`,
             () => (branch.kind === 'remote' ? window.api.checkoutRemote(target, mode) : window.api.checkout(target, mode)),
-            `Checking out ${branch.name}…`
+            mode === 'stash' ? `Stashing changes and switching to ${branch.name}…` : `Checking out ${branch.name}…`
         )
     }
 
     async function createBranchAt(commit: CommitNode) {
-        const existing = await window.api
-            .branches()
-            .then(branches => branches.local.map(branch => branch.name))
-            .catch(() => [] as string[])
+        // The refresh that painted this graph already loaded the branch list — no extra spawn just to validate the name.
+        const cachedBranches = repoStore.branchList?.local
+        const existing = cachedBranches
+            ? cachedBranches.map(branch => branch.name)
+            : await window.api
+                  .branches()
+                  .then(branches => branches.local.map(branch => branch.name))
+                  .catch(() => [] as string[])
         const result = await promptDialog({
             title: 'Create branch',
             chip: commit.shortHash,
@@ -1078,7 +1097,9 @@
             void run(
                 `Created branch ${result.name}`,
                 () => window.api.createBranch(result.name, result.checkout, commit.hash, result.localChanges),
-                `Creating branch ${result.name}…`
+                result.localChanges === 'stash'
+                    ? `Stashing changes and creating ${result.name}…`
+                    : `Creating branch ${result.name}…`
             )
     }
 

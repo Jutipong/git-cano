@@ -35,7 +35,7 @@
     import { useUiStore, type AiCommitMode } from '../stores/ui'
     import { useUiTransientStore, type NotifyOptions, type ToastKind } from '../stores/uiTransient'
     import { useWorkspaceStore } from '../stores/workspace'
-    import { resolveCheckoutMode } from '../utils/checkout'
+    import { resolveCheckoutMode, stashWasKept, STASH_KEPT_MESSAGE } from '../utils/checkout'
     import { useModalA11y } from '../utils/modalA11y'
     import { fetchOpenInTargets, peekOpenInTargets } from '../utils/openIn'
     import { filterPaletteItems, splitLabelMatch, withOffsets } from '../utils/palette'
@@ -181,11 +181,13 @@
         if (!mode) return
         void (async () => {
             try {
+                let result: unknown = undefined
                 await uiTransient.withBusy(async () => {
-                    await window.api.checkout(name, mode)
+                    result = await window.api.checkout(name, mode)
                     await repoStore.refresh()
-                }, `Checking out ${name}…`)
-                notify(`Checked out ${name}`, 'success')
+                }, mode === 'stash' ? `Stashing changes and switching to ${name}…` : `Checking out ${name}…`)
+                if (stashWasKept(result)) notify(STASH_KEPT_MESSAGE, 'warning')
+                else notify(`Checked out ${name}`, 'success')
             } catch (error) {
                 notify(errorMessage(error), 'error')
             }

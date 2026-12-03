@@ -8,7 +8,7 @@ import { createGit, getActiveRepoPath, getRepo, withAuthEnv } from './repo'
 import { pushUndo } from './undo'
 import { resolveGitDir } from './util'
 
-import type { BranchInfo, LocalChangesMode, MergeCheck, MergeMode } from '@shared/types'
+import type { BranchInfo, LocalChangesMode, MergeCheck, MergeMode, StashReapplyResult } from '@shared/types'
 import type { SimpleGit } from 'simple-git'
 
 /** Branch slice: list/create/checkout/delete, merge checks, worktree merges and local-change handling. */
@@ -92,40 +92,80 @@ export async function discardAllChanges(): Promise<void> {
     await g.clean(['f', 'd'])
 }
 
+/** Hash of the current stash tip, or null when the stash list is empty. */
+function stashTip(g: SimpleGit): Promise<string | null> {
+    return g.raw(['rev-parse', '--verify', '--quiet', 'refs/stash']).then(
+        out => out.trim() || null,
+        () => null
+    )
+}
+
+/**
+ * Runs `action` with local changes stashed, then reapplies them. Untracked files are only swept into the stash when the status actually
+ * has some — `--include-untracked` makes git walk the whole untracked set for nothing otherwise. A stash git cannot reapply cleanly is
+ * kept in the stash list instead of being dropped (`stashKept`), and phase timings go to the debug log.
+ *
+ * The stash tip hash, not the exit code, decides whether the reapply worked: simple-git treats a non-zero exit with empty stderr as
+ * success, and `git stash pop` reports conflicts on stdout (the entry stays in `refs/stash`).
+ */
+async function withStashedChanges(g: SimpleGit, message: string, action: () => Promise<void>): Promise<StashReapplyResult> {
+    const statusStarted = Date.now()
+    const status = await g.status()
+    const includeUntracked = status.files.some(file => file.working_dir === '?')
+    log('debug', 'git', `${message}: status ${Date.now() - statusStarted}ms (${status.files.length} files)`)
+    if (status.files.length === 0) {
+        await action()
+        return { stashKept: false }
+    }
+    const stashStarted = Date.now()
+    await g.raw(['stash', 'push', ...(includeUntracked ? ['--include-untracked'] : []), '-m', message])
+    const createdStash = await stashTip(g)
+    log('debug', 'git', `${message}: stash ${Date.now() - stashStarted}ms`)
+    try {
+        const actionStarted = Date.now()
+        await action()
+        log('debug', 'git', `${message}: apply ${Date.now() - actionStarted}ms`)
+    } catch (error) {
+        // Put the changes back before surfacing the failure, exactly as before.
+        await g.raw(['stash', 'pop']).catch(() => {})
+        if (createdStash && (await stashTip(g)) === createdStash) {
+            log('warn', 'git', `${message}: checkout failed and the stash could not be restored — keeping the stash entry`)
+        }
+        throw error
+    }
+    const reapplyStarted = Date.now()
+    try {
+        await g.raw(['stash', 'pop'])
+        if (createdStash && (await stashTip(g)) === createdStash) {
+            log('warn', 'git', `${message}: stash could not be reapplied cleanly (${Date.now() - reapplyStarted}ms) — keeping the stash entry`)
+            return { stashKept: true }
+        }
+        log('debug', 'git', `${message}: reapply ${Date.now() - reapplyStarted}ms`)
+        return { stashKept: false }
+    } catch {
+        // Pop only drops the entry on success — on conflict it stays in the stash list.
+        log('warn', 'git', `${message}: stash could not be reapplied cleanly (${Date.now() - reapplyStarted}ms) — keeping the stash entry`)
+        return { stashKept: true }
+    }
+}
+
 export async function createBranchWithOptions(
     name: string,
     checkout: boolean,
     localChanges: LocalChangesMode,
     startPoint?: string
-): Promise<void> {
+): Promise<StashReapplyResult> {
     const { git: g } = getRepo()
     if (!checkout || localChanges === 'keep') {
         await createBranch(name, checkout, startPoint)
-        return
+        return { stashKept: false }
     }
     if (localChanges === 'discard') {
         await discardAllChanges()
         await createBranch(name, true, startPoint)
-        return
+        return { stashKept: false }
     }
-    // stash and reapply
-    const status = await g.status()
-    const dirty = status.files.length > 0
-    let stashed = false
-    if (dirty) {
-        await g.raw(['stash', 'push', '--include-untracked', '-m', `create-branch: ${name}`])
-        stashed = true
-    }
-    try {
-        await createBranch(name, true, startPoint)
-    } catch (error) {
-        if (stashed) await g.raw(['stash', 'pop']).catch(() => {})
-        throw error
-    }
-    if (stashed) {
-        // On conflict git keeps the stash entry — leave it for the user to resolve.
-        await g.raw(['stash', 'pop']).catch(() => {})
-    }
+    return withStashedChanges(g, `create-branch: ${name}`, () => createBranch(name, true, startPoint))
 }
 
 export async function checkout(ref: string): Promise<void> {
@@ -133,38 +173,21 @@ export async function checkout(ref: string): Promise<void> {
     await g.checkout(ref)
 }
 
-export async function checkoutWithOptions(ref: string, localChanges: LocalChangesMode): Promise<void> {
+export async function checkoutWithOptions(ref: string, localChanges: LocalChangesMode): Promise<StashReapplyResult> {
     const { git: g } = getRepo()
     if (localChanges === 'keep') {
         await checkout(ref)
-        return
+        return { stashKept: false }
     }
     if (localChanges === 'discard') {
         await discardAllChanges()
         await checkout(ref)
-        return
+        return { stashKept: false }
     }
-    // stash and reapply
-    const status = await g.status()
-    const dirty = status.files.length > 0
-    let stashed = false
-    if (dirty) {
-        await g.raw(['stash', 'push', '--include-untracked', '-m', `switch-branch: ${ref}`])
-        stashed = true
-    }
-    try {
-        await checkout(ref)
-    } catch (error) {
-        if (stashed) await g.raw(['stash', 'pop']).catch(() => {})
-        throw error
-    }
-    if (stashed) {
-        // On conflict git keeps the stash entry — leave it for the user to resolve.
-        await g.raw(['stash', 'pop']).catch(() => {})
-    }
+    return withStashedChanges(g, `switch-branch: ${ref}`, () => checkout(ref))
 }
 
-export async function checkoutRemoteWithOptions(ref: string, localChanges: LocalChangesMode): Promise<void> {
+export async function checkoutRemoteWithOptions(ref: string, localChanges: LocalChangesMode): Promise<StashReapplyResult> {
     const { git: g } = getRepo()
     const parts = ref.replace(/^remotes\//, '').split('/')
     const remote = parts.shift()
@@ -191,31 +214,14 @@ export async function checkoutRemoteWithOptions(ref: string, localChanges: Local
     }
     if (localChanges === 'keep') {
         await doCheckout()
-        return
+        return { stashKept: false }
     }
     if (localChanges === 'discard') {
         await discardAllChanges()
         await doCheckout()
-        return
+        return { stashKept: false }
     }
-    // stash and reapply
-    const status = await g.status()
-    const dirty = status.files.length > 0
-    let stashed = false
-    if (dirty) {
-        await g.raw(['stash', 'push', '--include-untracked', '-m', `switch-branch: ${branch}`])
-        stashed = true
-    }
-    try {
-        await doCheckout()
-    } catch (error) {
-        if (stashed) await g.raw(['stash', 'pop']).catch(() => {})
-        throw error
-    }
-    if (stashed) {
-        // On conflict git keeps the stash entry — leave it for the user to resolve.
-        await g.raw(['stash', 'pop']).catch(() => {})
-    }
+    return withStashedChanges(g, `switch-branch: ${branch}`, doCheckout)
 }
 
 export async function deleteBranch(name: string): Promise<void> {

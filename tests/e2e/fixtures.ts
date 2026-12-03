@@ -29,6 +29,8 @@ export interface Fixtures {
     mergeRepo: string
     /** Clean repo whose tip carries two extra local branches (`dev`, `dev-2`) for the commit menu's branch checkout list. */
     chipRepo: string
+    /** Clean repo with `other` (non-overlapping) and `clash` (same-file) branches for the worktree watcher + stash switch specs. */
+    watchRepo: string
 }
 
 const META_FILE = path.join(os.tmpdir(), 'git-cano-e2e-fixtures.json')
@@ -393,6 +395,26 @@ function createMergeRepo(root: string): string {
     return dir
 }
 
+function createWatchRepo(root: string): string {
+    const dir = path.join(root, 'watch-repo')
+    initRepo(dir)
+    write(dir, 'tracked.txt', 'base\n')
+    write(dir, 'shared.txt', 'same on both branches\n')
+    run(dir, ['add', 'tracked.txt', 'shared.txt'])
+    commit(dir, 'chore: base')
+    run(dir, ['checkout', '-b', 'other'])
+    write(dir, 'other.txt', 'other branch\n')
+    run(dir, ['add', 'other.txt'])
+    commit(dir, 'feat: other branch')
+    run(dir, ['checkout', 'main'])
+    run(dir, ['checkout', '-b', 'clash'])
+    write(dir, 'shared.txt', 'changed on clash\n')
+    run(dir, ['add', 'shared.txt'])
+    commit(dir, 'feat: clash branch')
+    run(dir, ['checkout', 'main'])
+    return dir
+}
+
 function createChipRepo(root: string): string {
     const dir = path.join(root, 'chip-repo')
     initRepo(dir)
@@ -429,6 +451,7 @@ export function createFixtures(): Fixtures {
         pickRepo: createPickRepo(root),
         mergeRepo: createMergeRepo(root),
         chipRepo: createChipRepo(root),
+        watchRepo: createWatchRepo(root),
     }
     return fixtures
 }

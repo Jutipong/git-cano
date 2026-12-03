@@ -17,8 +17,8 @@ function sendToRenderer(channel: string, payload?: unknown): void {
     if (win && !win.isDestroyed()) win.webContents.send(channel, payload)
 }
 
-onRepoChanged(repoPath => {
-    if (win && !win.isDestroyed()) win.webContents.send('repo:changed', repoPath)
+onRepoChanged((repoPath, source) => {
+    if (win && !win.isDestroyed()) win.webContents.send('repo:changed', repoPath, source)
 })
 
 onTerminalData(payload => sendToRenderer('terminal:data', payload))

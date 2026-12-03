@@ -57,6 +57,11 @@ app-level UI rules live in `src/renderer/AGENTS.md`.
   `App.vue`'s `debouncedRefresh()` calls `refreshStatusOnly()` instead of a second full refresh
   when `refreshAge()` is under the dedupe window. Do not drop that verification step — it is what
   escalates a genuine external change that happens to land inside the window.
+- Worktree watcher events (`source === 'worktree'`) take `refreshWorktreeStatus()` — one status
+  spawn, swap only on a changed signature, **never** escalate to `refresh()` (worktree edits cannot
+  move refs/branches/remotes; the `.git` watcher owns those). `App.vue` ignores them while
+  `document.hidden` and for repos that are not active; focus/auto-refresh stay the fallback when the
+  watcher setting is off.
 - Keep the local loading indicators honest: local tags and remote tag status have separate loading
   states, and local tags should remain visible while remote status is loading.
 

@@ -372,6 +372,26 @@ export const useRepoStore = defineStore('repo', () => {
         } catch {}
     }
 
+    /**
+     * Cheap path for the worktree watcher (file edits made outside git): only status can change — refs, branches and remotes are owned by
+     * the `.git` watcher, so this never escalates to refresh(). Swap only on a real change (an unconditional swap refetches sidebar data).
+     */
+    async function refreshWorktreeStatus(): Promise<void> {
+        if (useUiTransientStore().busy || switchingWorkspace.value) return
+        const tab = tabs.value[activeTab.value]
+        if (!tab || loadedPath.value !== tab.path) return
+        try {
+            const status = await window.api.status()
+            if (tabs.value[activeTab.value]?.path !== status.path) return
+            const prev = tabs.value[activeTab.value]?.status
+            if (!prev) {
+                tabs.value[activeTab.value].status = markRaw(status)
+                return
+            }
+            if (statusSignature(prev) !== statusSignature(status)) tabs.value[activeTab.value].status = markRaw(status)
+        } catch {}
+    }
+
     /** Cheap change detector — avoids a full refresh when focus found nothing new. */
     function statusSignature(s: RepoStatus): string {
         return `${s.branch}|${s.ahead}|${s.behind}|${s.files.map(f => `${f.path}${f.staged}${f.unstaged}`).join(',')}`
@@ -730,6 +750,7 @@ export const useRepoStore = defineStore('repo', () => {
         refresh,
         refreshWithTags,
         refreshStatusOnly,
+        refreshWorktreeStatus,
         refreshAge,
         refreshIndexStatus,
         selectTab,
