@@ -6033,6 +6033,16 @@ body {
     width: min(400px, 92vw);
 }
 
+/* create-tag backdrop: the plain dim of the busy/loading overlay — this one modal keeps no glass blur */
+.confirm-dialog-overlay.tag-confirm-overlay {
+    background: color-mix(in srgb, var(--canvas) 50%, transparent);
+    backdrop-filter: none;
+}
+
+:root[data-theme='dark'] .confirm-dialog-overlay.tag-confirm-overlay {
+    background: color-mix(in srgb, var(--canvas) 50%, transparent);
+}
+
 .confirm-dialog-header {
     display: flex;
     align-items: center;

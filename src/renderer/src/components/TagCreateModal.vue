@@ -123,7 +123,7 @@
 </script>
 
 <template>
-    <div class="confirm-dialog-overlay">
+    <div class="confirm-dialog-overlay tag-confirm-overlay">
         <div
             ref="dialog"
             class="confirm-dialog tag-confirm"
