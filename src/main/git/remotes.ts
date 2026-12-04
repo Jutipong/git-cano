@@ -14,14 +14,54 @@ export async function fetchAll(): Promise<string> {
     return 'Fetch completed'
 }
 
+/**
+ * --force-with-lease compares against the local remote-tracking ref, which can be stale, missing (never fetched), or left over
+ * from a branch deleted on the remote — each rejects with "(stale info)". Lease on the live remote tip instead, so a stale or
+ * absent tracking ref no longer blocks the push while a concurrent push still does.
+ */
+async function forceLeaseFlags(remote: string, branch: string, dir?: string): Promise<string[]> {
+    const ref = `refs/heads/${branch}`
+    let expected = ''
+    try {
+        const out = dir
+            ? await withAuthEnvFor(dir, git => git.raw(['ls-remote', remote, ref]))
+            : await withAuthEnv(git => git.raw(['ls-remote', remote, ref]))
+        expected = out.trim().split(/\s+/)[0] ?? ''
+    } catch {
+        // Unreachable remote: the empty lease is just a guess, and the push reports the real failure.
+    }
+    return [`--force-with-lease=${ref}:${expected}`]
+}
+
+/** Replaces git's bare "(stale info)" with a message that says what happened and what to do next. */
+function leaseError(error: unknown, branch: string): Error {
+    const message = error instanceof Error ? error.message : String(error)
+    if (!message.includes('(stale info)')) return error instanceof Error ? error : new Error(message)
+    return new Error(
+        `error: Could not force push "${branch}": the remote branch changed while preparing the push. Review it and try again.\n\n${message}`
+    )
+}
+
 export async function push(force = false, dir?: string): Promise<string> {
     const { git: g } = dir ? getRepoFor(dir) : getRepo()
     const authedPush = (args: string[]) => (dir ? withAuthEnvFor(dir, git => git.push(args)) : withAuthEnv(git => git.push(args)))
     const status = await g.status()
     const branch = status.current
     const tracking = status.tracking
-    if (tracking) await authedPush(force ? ['--force-with-lease'] : [])
-    else await authedPush(['--set-upstream', 'origin', `refs/heads/${branch as string}`, ...(force ? ['--force-with-lease'] : [])])
+    try {
+        if (tracking) {
+            const slash = tracking.indexOf('/')
+            const remote = slash > 0 ? tracking.slice(0, slash) : 'origin'
+            const remoteBranch = slash > 0 ? tracking.slice(slash + 1) : (branch as string)
+            const flags = force ? await forceLeaseFlags(remote, remoteBranch, dir) : []
+            await authedPush(flags)
+        } else {
+            const flags = force ? await forceLeaseFlags('origin', branch as string, dir) : []
+            await authedPush(['--set-upstream', 'origin', `refs/heads/${branch as string}`, ...flags])
+        }
+    } catch (error) {
+        throw leaseError(error, branch ?? 'branch')
+    }
     return force ? 'Force-pushed successfully' : 'Pushed successfully'
 }
 
@@ -36,15 +76,23 @@ export async function pushBranch(name: string, force = false): Promise<string> {
     try {
         upstream = (await g.raw(['rev-parse', '--abbrev-ref', '--symbolic-full-name', `${name}@{upstream}`])).trim()
     } catch {}
-    const flags = force ? ['--force-with-lease'] : []
+    const runPush = async (args: string[]) => {
+        try {
+            await withAuthEnv(git => git.push(args))
+        } catch (error) {
+            throw leaseError(error, name)
+        }
+    }
     if (upstream) {
         const slash = upstream.indexOf('/')
         const remote = slash > 0 ? upstream.slice(0, slash) : 'origin'
         const remoteBranch = slash > 0 ? upstream.slice(slash + 1) : name
-        await withAuthEnv(git => git.push([remote, `refs/heads/${name}:refs/heads/${remoteBranch}`, ...flags]))
+        const flags = force ? await forceLeaseFlags(remote, remoteBranch) : []
+        await runPush([remote, `refs/heads/${name}:refs/heads/${remoteBranch}`, ...flags])
         return force ? `${name} force-pushed` : `${name} pushed`
     }
-    await withAuthEnv(git => git.push(['--set-upstream', 'origin', `refs/heads/${name}`, ...flags]))
+    const flags = force ? await forceLeaseFlags('origin', name) : []
+    await runPush(['--set-upstream', 'origin', `refs/heads/${name}`, ...flags])
     return force ? `${name} force-pushed` : `${name} pushed`
 }
 
