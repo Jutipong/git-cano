@@ -8,10 +8,11 @@ export function isPreviewablePath(path: string): boolean {
 }
 
 /**
- * HTML is not rendered in the preview modal — it opens in the OS default browser instead, so the page keeps its own CSS, scripts and relative
- * assets. Single source of truth for the file context menu and the DiffView header button.
+ * HTML and PDF are not rendered in the preview modal — they open with the OS default app instead: the browser keeps an HTML page's own CSS,
+ * scripts and relative assets, and the PDF association shows the document. Single source of truth for the file context menu and the DiffView
+ * header button.
  */
 export function isBrowserPreviewPath(path: string): boolean {
     const lower = path.toLowerCase()
-    return lower.endsWith('.html') || lower.endsWith('.htm')
+    return lower.endsWith('.html') || lower.endsWith('.htm') || lower.endsWith('.pdf')
 }
