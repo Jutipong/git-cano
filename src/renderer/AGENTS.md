@@ -209,11 +209,10 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   Glass tokens live in the dark block of `styles.css`;
   the window's pre-paint `backgroundColor` (`main/index.ts`) mirrors dark `--canvas`.
 - **Dialog backdrops are one shared look in every theme**: `.modal-overlay`, `.confirm-dialog-overlay`,
-  `.error-dialog-overlay` and `.palette-overlay` all dim the app and `backdrop-filter: blur(8px)` it
-  (one theme-agnostic rule in `modern-ui.css`; dark tints with `--glass-backdrop`, other themes dim with
-  `--canvas` at 50%). The dialog on top — the command palette included — stays opaque, since it sits
-  inside that backdrop root. A new modal reuses one of those four classes rather than its own backdrop.
-  The `.busy-overlay` stays a plain dim (it flashes on every git action), and the `.diff-overlay`
+  `.error-dialog-overlay` and `.palette-overlay` all dim the app with `--canvas` at 50% and **no blur** —
+  the same plain dim as `.busy-overlay`, so what sits behind a dialog stays readable (product decision:
+  don't bring `backdrop-filter` back). The dialog on top — the command palette included — stays opaque.
+  A new modal reuses one of those four classes rather than its own backdrop. The `.diff-overlay`
   cards (Diff / Conflict / History / Blame / Preview) float without a backdrop.
 - **Windows-only settings hide on macOS/Linux**: General → Performance status accelerators render
   only when `isWindows` (`utils/shortcuts.ts`), and main forces them off outside win32
