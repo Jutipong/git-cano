@@ -79,6 +79,9 @@ app-level UI rules live in `src/renderer/AGENTS.md`.
 - Big payloads that are only ever replaced wholesale stay out of deep reactivity: `commits` entries are `markRaw`, each tab's
   `status` is assigned as `markRaw(status)`, `branchList` / `tagList` and DiffView's `lines` / blame maps are `shallowRef`.
   Mutating any of them in place would no longer re-render — replace the value instead.
+- Commit details (`repo.ts`) are cached per hash (MRU, 30 entries — a hash names immutable content) and loaded one request
+  at a time: while one is in flight a new selection only waits, and the finished request moves straight on to whatever is
+  selected then, so holding an arrow key through the graph never queues a spawn per row.
 - `refresh()` keeps the current `commits` array when the fetched log has the same hashes and refs (`sameLog`), so watcher/focus
   refreshes don't make GraphView rebuild its per-commit indexes. GraphView sizes the author/date columns from the whole log, not
   the search-filtered rows.

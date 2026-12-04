@@ -10,6 +10,7 @@ import type {
     BranchInfo,
     CommitDetails,
     CommitFile,
+    CommitFileDiff,
     CommitNode,
     ConflictVersions,
     DiffLine,
@@ -155,7 +156,8 @@ const api = {
     resetTo: (target: string, mode: 'soft' | 'mixed' | 'hard'): Promise<void> => call('ref:reset', target, mode),
     commitFileDiff: (hash: string, file: string, context?: number, ignoreWhitespace?: boolean): Promise<DiffLine[]> =>
         call('file:commitDiff', hash, file, context, ignoreWhitespace),
-    getCommitFileMeta: (hash: string, file: string): Promise<DiffMeta> => call('file:commitMeta', hash, file),
+    getCommitFileDiffWithMeta: (hash: string, file: string, context?: number, ignoreWhitespace?: boolean): Promise<CommitFileDiff> =>
+        call('file:commitDiffWithMeta', hash, file, context, ignoreWhitespace),
     getCommitImageVersion: (hash: string, file: string): Promise<GitImage | null> => call('file:commitImage', hash, file),
     fileContent: (file: string, staged: boolean): Promise<FileContent> => call('file:content', file, staged),
     commitFileContent: (hash: string, file: string): Promise<FileContent> => call('file:commitContent', hash, file),

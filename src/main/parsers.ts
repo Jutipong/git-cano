@@ -1,4 +1,4 @@
-import type { CommitFile, CommitNode, DiffLine, DiffStat, FileHistoryEntry, MergeCheck } from '@shared/types'
+import type { CommitDetails, CommitFile, CommitNode, DiffLine, DiffMeta, DiffStat, FileHistoryEntry, MergeCheck } from '@shared/types'
 
 /**
  * Pure git-output parsers shared by the main process. Kept free of electron/simple-git imports so they can be unit-tested directly (see
@@ -188,6 +188,40 @@ export function parseNameStatus(text: string, stats: Map<string, { additions: nu
             const path = pathParts.join('\t')
             return { path, status, ...(stats.get(path) ?? { additions: 0, deletions: 0 }) }
         })
+}
+
+/**
+ * Parses the single `git show -m --first-parent --no-renames --raw --numstat --format=%H%x1f%an%x1f%ae%x1f%aI%x1f%P%x1f%B%x1e`
+ * that `getCommitDetails()` runs: the header up to `\x1e`, then raw lines (`:100644 100644 <sha> <sha> M\tpath`) and numstat lines.
+ */
+export function parseCommitShow(output: string): CommitDetails {
+    const headerEnd = output.indexOf('\u001e')
+    const [hash = '', author = '', email = '', date = '', parents = '', message = ''] = output.slice(0, headerEnd).split('\u001f')
+    const nameStatusLines: string[] = []
+    const numstatLines: string[] = []
+    for (const line of output.slice(headerEnd + 1).split('\n')) {
+        // Keep `M\tpath` from a raw line — the name-status shape `parseNameStatus` reads.
+        if (line.startsWith(':')) nameStatusLines.push(line.slice(line.lastIndexOf(' ', line.indexOf('\t')) + 1))
+        else if (line.trim()) numstatLines.push(line)
+    }
+    return {
+        hash,
+        message: message.trim(),
+        author,
+        email,
+        date,
+        parents: parents.split(' ').filter(Boolean),
+        files: parseNameStatus(nameStatusLines.join('\n'), parseNumstatMap(numstatLines.join('\n'))),
+    }
+}
+
+/**
+ * Binary/image meta of one commit file, read off its non-empty `git show` diff: a file the commit deletes has no blob at the
+ * commit (no image, not binary), and git's own `Binary files … differ` line marks a binary change.
+ */
+export function commitDiffMeta(diffText: string, image: boolean): DiffMeta {
+    if (/^deleted file mode /m.test(diffText)) return { binary: false, image: false }
+    return { binary: /^Binary files /m.test(diffText), image }
 }
 
 /** Parses `git merge-tree --write-tree --name-only` output into the dry-run conflict check result. */

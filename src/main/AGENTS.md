@@ -120,7 +120,11 @@ into every command fed a name from the UI:
   never the full `%b`. The graph's message popover fetches the body lazily via `commit:body` → `getCommitBody(hash, dir?)`
   (repo-pinned). Do not put `%b` back into `logArgs()`/`soloLogArgs()`.
 - `getCommitDetails()` deliberately runs no full `git diff`: the Changes panel only needs files + message, and per-file
-  diffs come from `file:commitDiff` / `file:stashDiff`. Adding the diff back doubles peak memory for a discarded payload.
+  diffs come from `file:commitDiffWithMeta` / `file:stashDiff`. Adding the diff back doubles peak memory for a discarded payload.
+- Commit browsing is one git spawn per click: `getCommitDetails()` is a single `git show -m --first-parent --no-renames --raw
+  --numstat` (`parseCommitShow`), and DiffView's `getCommitFileDiffWithMeta()` reads the binary/image meta off the same
+  `git show` as the diff (`commitDiffMeta`) — no `show -s --format=%P` parent lookup, no `cat-file` probe. Spawns cost tens
+  of ms each on Windows and far more on slow machines; do not split these back into separate calls.
 - `capDiffLines()` (`MAX_DIFF_LINES` 20k) truncates every diff/snapshot payload with a visible marker; whole-file views
   and untracked files are the reason it exists.
 - `logCache` / `branchCache` are MRU-bounded to 6 repos (`cacheLog`, `listBranches`) and survive `closeRepo` only within

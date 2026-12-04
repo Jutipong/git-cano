@@ -1,6 +1,6 @@
 import { assignLanes } from '@shared/lanes'
 
-import { parseFileHistory, parseLog } from '../parsers'
+import { parseCommitShow, parseFileHistory, parseLog } from '../parsers'
 import { getActiveRepoPath, getRepo, getRepoFor } from './repo'
 import { pushUndo } from './undo'
 
@@ -142,52 +142,26 @@ export async function listSoloFiles(branch: string, limit = 500): Promise<string
 
 export async function getCommitDetails(hash: string): Promise<CommitDetails> {
     const { git: g } = getRepo()
-    const [metadata, message] = await Promise.all([
-        g.raw(['show', '-s', '--format=%H%x1f%an%x1f%ae%x1f%aI%x1f%P', hash]),
-        g.raw(['show', '-s', '--format=%B', hash]),
+    // One spawn for metadata + message + file list + numstat: each git process costs tens of ms on Windows (far more on slow
+    // machines with antivirus), and the old four spawns ran in two sequential rounds. `-m --first-parent` diffs a merge
+    // against its first parent and a root commit against the empty tree, like the former `diff-tree <parent> <hash>`;
+    // `--no-renames` keeps diff-tree's plain add/delete pairs. `--raw` and `--numstat` combine (`--name-status` would
+    // drop the numstat). Deliberately no patch here: the per-file diff is fetched lazily by DiffView through
+    // `file:commitDiff`, and diffing here doubled peak memory for a payload the renderer discarded.
+    const output = await g.raw([
+        'show',
+        '-m',
+        '--first-parent',
+        '--no-renames',
+        '--no-show-signature',
+        '--no-color',
+        '--raw',
+        '--numstat',
+        '--format=%H%x1f%an%x1f%ae%x1f%aI%x1f%P%x1f%B%x1e',
+        hash,
     ])
-    const [fullHash, author, email, date, parents = ''] = metadata.trim().split('\u001f')
-    const parent = parents.split(' ').filter(Boolean)[0]
-    // Deliberately no full `git diff` here: the Changes panel only needs the file list + message, and the
-    // per-file diff is fetched lazily by DiffView through `file:commitDiff`. Diffing here doubled peak
-    // memory (text + parsed lines on both sides of the IPC) for a payload the renderer discarded.
-    const [fileText, numstatText] = await Promise.all([
-        parent
-            ? g.raw(['diff-tree', '--no-commit-id', '--name-status', '-r', parent, hash])
-            : g.raw(['diff-tree', '--root', '--no-commit-id', '--name-status', '-r', hash]),
-        parent
-            ? g.raw(['diff-tree', '--no-commit-id', '--numstat', '-r', parent, hash])
-            : g.raw(['diff-tree', '--root', '--no-commit-id', '--numstat', '-r', hash]),
-    ])
-
-    const statMap = new Map<string, { additions: number; deletions: number }>()
-    for (const line of numstatText.split('\n')) {
-        if (!line.trim()) continue
-        const [add, del, ...pathParts] = line.split('\t')
-        statMap.set(pathParts.join('\t'), {
-            additions: add === '-' ? 0 : Number.parseInt(add, 10) || 0,
-            deletions: del === '-' ? 0 : Number.parseInt(del, 10) || 0,
-        })
-    }
-
-    const files = fileText
-        .trim()
-        .split('\n')
-        .filter(Boolean)
-        .map(line => {
-            const [status, ...pathParts] = line.split('\t')
-            const path = pathParts.join('\t')
-            return { path, status, ...(statMap.get(path) ?? { additions: 0, deletions: 0 }) }
-        })
-    return {
-        hash: fullHash || hash,
-        message: message.trim(),
-        author,
-        email,
-        date,
-        parents: parents.split(' ').filter(Boolean),
-        files,
-    }
+    const details = parseCommitShow(output)
+    return { ...details, hash: details.hash || hash }
 }
 
 /**

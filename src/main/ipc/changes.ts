@@ -4,7 +4,7 @@ import {
     discardUnstaged,
     getCommitFileContent,
     getCommitFileDiff,
-    getCommitFileMeta,
+    getCommitFileDiffWithMeta,
     getCommitImageVersion,
     getDiff,
     getDiffMeta,
@@ -37,8 +37,10 @@ export function registerChangesIpc(): void {
     handleRepo('file:commitDiff', (hash: string, file: string, context?: number, ignoreWhitespace?: boolean) =>
         getCommitFileDiff(hash as string, file as string, typeof context === 'number' ? context : undefined, ignoreWhitespace === true)
     )
+    handleRepo('file:commitDiffWithMeta', (hash: string, file: string, context?: number, ignoreWhitespace?: boolean) =>
+        getCommitFileDiffWithMeta(hash as string, file as string, typeof context === 'number' ? context : undefined, ignoreWhitespace === true)
+    )
     handleRepo('file:diffWorktree', (hash: string, file: string) => getFileDiffToWorktree(hash as string, file as string))
-    handleRepo('file:commitMeta',(hash: string, file: string) => getCommitFileMeta(hash as string, file as string))
     handleRepo('file:commitImage', (hash: string, file: string) => getCommitImageVersion(hash as string, file as string))
     handleRepo('file:content', (file: string, staged: boolean) => getWorkdirFileContent(file as string, staged as boolean))
     handleRepo('file:commitContent', (hash: string, file: string) => getCommitFileContent(hash as string, file as string))

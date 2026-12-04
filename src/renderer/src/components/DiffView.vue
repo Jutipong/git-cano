@@ -260,10 +260,12 @@
                 return
             }
             if (props.commitHash) {
-                const [commitDiff, commitMeta] = await Promise.all([
-                    window.api.commitFileDiff(props.commitHash, f.path, context, ignoreWhitespace),
-                    window.api.getCommitFileMeta(props.commitHash, f.path),
-                ])
+                const { lines: commitDiff, meta: commitMeta } = await window.api.getCommitFileDiffWithMeta(
+                    props.commitHash,
+                    f.path,
+                    context,
+                    ignoreWhitespace
+                )
                 if (seq !== loadSeq) return
                 loadedLines.value = commitDiff
                 meta.value = commitMeta

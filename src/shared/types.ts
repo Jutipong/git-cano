@@ -75,6 +75,12 @@ export interface DiffMeta {
     image: boolean
 }
 
+/** One file of a commit for DiffView: the diff rows plus their meta, both read from a single `git show`. */
+export interface CommitFileDiff {
+    lines: DiffLine[]
+    meta: DiffMeta
+}
+
 /** Full file content for read-only preview (markdown / JSON) — null content when missing. */
 export interface FileContent {
     content: string | null

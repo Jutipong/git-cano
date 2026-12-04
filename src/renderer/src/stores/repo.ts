@@ -10,7 +10,7 @@ import { useUiTransientStore } from './uiTransient'
 import { useWorkspaceStore } from './workspace'
 
 import type { SettingsTabKey } from '../utils/settingsTabs'
-import type { BranchInfo, CommitFile, CommitNode, RepoState, RepoStatus, StashEntry } from '@shared/types'
+import type { BranchInfo, CommitDetails, CommitFile, CommitNode, RepoState, RepoStatus, StashEntry } from '@shared/types'
 
 const PAGE_SIZE = 500
 
@@ -651,29 +651,72 @@ export const useRepoStore = defineStore('repo', () => {
         syncSession()
     }
 
-    let commitDetailsRequest = 0
+    // A commit hash names immutable content, so its details never go stale: revisiting a commit shows them without a git spawn.
+    // Bounded (MRU) because a huge commit's file list is the bulk of the payload.
+    const COMMIT_DETAILS_CACHE_MAX = 30
+    const commitDetailsCache = new Map<string, CommitDetails>()
+    let commitDetailsInFlight = false
+
+    function cachedCommitDetails(hash: string): CommitDetails | undefined {
+        const details = commitDetailsCache.get(hash)
+        if (details) {
+            commitDetailsCache.delete(hash)
+            commitDetailsCache.set(hash, details)
+        }
+        return details
+    }
+
+    function cacheCommitDetails(hash: string, details: CommitDetails) {
+        commitDetailsCache.set(hash, details)
+        if (commitDetailsCache.size > COMMIT_DETAILS_CACHE_MAX) {
+            commitDetailsCache.delete(commitDetailsCache.keys().next().value as string)
+        }
+    }
+
+    function showCommitDetails(details: CommitDetails) {
+        commitFiles.value = details.files
+        commitMessage.value = details.message.trim()
+        commitAuthor.value = details.author
+        commitDate.value = details.date
+    }
+
+    /**
+     * Loads the selected commit's details one request at a time. Holding an arrow key through the graph changes the selection
+     * faster than git answers; firing a request per row queued spawns that the commit finally landed on had to wait behind.
+     * Instead the running request, when done, moves straight on to whatever is selected by then and skips the rows in between.
+     */
+    async function loadSelectedCommitDetails() {
+        if (commitDetailsInFlight) return
+        commitDetailsInFlight = true
+        let hash = selectedCommit.value?.hash
+        while (hash && !commitDetailsCache.has(hash)) {
+            try {
+                // oxlint-disable-next-line no-await-in-loop -- one request at a time is the point of this loop
+                cacheCommitDetails(hash, await window.api.commitDetails(hash))
+            } catch {}
+            const next = selectedCommit.value?.hash
+            // Same selection: it loaded or failed, either way stop. A new one: load that instead.
+            if (next === hash) break
+            hash = next
+        }
+        commitDetailsInFlight = false
+        const current = selectedCommit.value?.hash
+        const details = current ? cachedCommitDetails(current) : undefined
+        if (details) showCommitDetails(details)
+        loadingCommitDetails.value = false
+    }
+
     watch(
         () => selectedCommit.value?.hash,
-        async hash => {
-            const request = ++commitDetailsRequest
+        hash => {
             commitFiles.value = []
             commitMessage.value = ''
             commitAuthor.value = ''
             commitDate.value = ''
-            loadingCommitDetails.value = !!hash
-            if (!hash) return
-            try {
-                const details = await window.api.commitDetails(hash)
-                if (selectedCommit.value?.hash === hash) {
-                    commitFiles.value = details.files
-                    commitMessage.value = details.message.trim()
-                    commitAuthor.value = details.author
-                    commitDate.value = details.date
-                }
-            } catch {
-            } finally {
-                if (request === commitDetailsRequest) loadingCommitDetails.value = false
-            }
+            const cached = hash ? cachedCommitDetails(hash) : undefined
+            if (cached) showCommitDetails(cached)
+            loadingCommitDetails.value = !!hash && !cached
+            if (loadingCommitDetails.value) void loadSelectedCommitDetails()
         },
         { immediate: true }
     )

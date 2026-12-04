@@ -12,6 +12,9 @@ Testing rules for the two layers. Overall architecture lives in the root `AGENTS
       ErrorDialog's message parsing lives in `src/renderer/src/utils/errorParts.ts` (`tests/unit/errorParts.test.ts`).
     - `tests/unit/terminalStream.test.ts` stubs `window.api` (`vi.stubGlobal`) to pin the terminal output router: one IPC
       listener per channel, routing by id, and overlapping subscribers of one id both fed.
+    - `tests/unit/commitDetailsLoading.test.ts` stubs `window.api.commitDetails` with hand-resolved promises to pin the
+      repo store's commit-details loading: cached commits show without a request, only one request runs at a time and it
+      moves on to the latest selection (rows passed on the way are skipped), and a failure stops the spinner.
     - `tests/unit/diffPlan.test.ts` is a parity fuzz against a reference implementation — when the row mapping
       changes intentionally (e.g. meta rows became separators), update the reference in the test too.
 - `tests/e2e` — Playwright driving the **built** Electron app (`pnpm test:e2e` builds `out/` first).
@@ -30,6 +33,9 @@ Testing rules for the two layers. Overall architecture lives in the root `AGENTS
       toggle, hover preview that opens over the rail without moving the graph, keyboard pin,
       Esc close, and the splitter returning with the full sidebar.
     - `conflict.spec.ts` covers the conflict flow.
+    - `commit-view.spec.ts` covers commit browsing on `commitViewRepo`: `commitDetails` (root, first-parent merge, deletes
+      as plain `D` rows), `getCommitFileDiffWithMeta` meta for added/deleted images, binary, text and unchanged files,
+      the Changes panel after clicks, revisits and rapid arrow keys, and DiffView's binary / image rendering.
     - `file-tree.spec.ts` covers the Changes panel's folder folding on `treeRepo`: the all-files view opens folded on
       every entry, and the changed-files tree keeps its own folds.
     - `redesign.spec.ts` covers the redesigned dialogs on `redesignRepo` (fixed commit dates): file history line counts,

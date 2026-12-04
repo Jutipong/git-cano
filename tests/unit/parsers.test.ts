@@ -5,8 +5,10 @@ import {
     MAX_DIFF_LINES,
     capContextSection,
     capDiffLines,
+    commitDiffMeta,
     escapeGitignorePath,
     normalizeRef,
+    parseCommitShow,
     parseDiff,
     parseLog,
     parseMergeTreeOutput,
@@ -232,6 +234,79 @@ describe('parseNameStatus', () => {
             { path: 'a.ts', status: 'M', additions: 5, deletions: 2 },
             { path: 'new.ts', status: 'A', additions: 0, deletions: 0 },
         ])
+    })
+})
+
+describe('parseCommitShow', () => {
+    const header = (fields: string[]) => `${fields.join(SEP)}${REC}`
+
+    it('reads metadata, message, raw statuses and numstat from one git show', () => {
+        const output = [
+            header(['abc123', 'Ada', 'ada@example.com', '2026-01-02T03:04:05+07:00', 'p1 p2', 'Merge feature\n\nBody line\n']),
+            '',
+            ':100644 100644 1111111 2222222 M\tsrc/a.ts',
+            ':000000 100644 0000000 3333333 A\tnew file.ts',
+            ':100644 000000 4444444 0000000 D\told.ts',
+            ':100644 100644 5555555 6666666 M\timg.png',
+            '12\t3\tsrc/a.ts',
+            '4\t0\tnew file.ts',
+            '0\t9\told.ts',
+            '-\t-\timg.png',
+            '',
+        ].join('\n')
+        expect(parseCommitShow(output)).toEqual({
+            hash: 'abc123',
+            author: 'Ada',
+            email: 'ada@example.com',
+            date: '2026-01-02T03:04:05+07:00',
+            parents: ['p1', 'p2'],
+            message: 'Merge feature\n\nBody line',
+            files: [
+                { path: 'src/a.ts', status: 'M', additions: 12, deletions: 3 },
+                { path: 'new file.ts', status: 'A', additions: 4, deletions: 0 },
+                { path: 'old.ts', status: 'D', additions: 0, deletions: 9 },
+                { path: 'img.png', status: 'M', additions: 0, deletions: 0 },
+            ],
+        })
+    })
+
+    it('keeps message lines that look like raw or numstat lines out of the file list', () => {
+        const output = `${header(['abc', 'A', 'a@x', 'd', '', ':100644 fake\n1\t2\tnot-a-file\n'])}\n:100644 100644 1 2 M\treal.ts\n1\t2\treal.ts\n`
+        const details = parseCommitShow(output)
+        expect(details.parents).toEqual([])
+        expect(details.message).toBe(':100644 fake\n1\t2\tnot-a-file')
+        expect(details.files).toEqual([{ path: 'real.ts', status: 'M', additions: 1, deletions: 2 }])
+    })
+
+    it('returns no files for an empty commit', () => {
+        expect(parseCommitShow(`${header(['abc', 'A', 'a@x', 'd', 'p', 'empty'])}\n`).files).toEqual([])
+    })
+})
+
+describe('commitDiffMeta', () => {
+    it('flags a binary change from git’s own marker', () => {
+        const text = 'diff --git a/a.bin b/a.bin\nindex 1..2 100644\nBinary files a/a.bin and b/a.bin differ\n'
+        expect(commitDiffMeta(text, false)).toEqual({ binary: true, image: false })
+    })
+
+    it('keeps the image flag for an added or modified image', () => {
+        const text = 'diff --git a/i.png b/i.png\nnew file mode 100644\nindex 0..2\nBinary files /dev/null and b/i.png differ\n'
+        expect(commitDiffMeta(text, true)).toEqual({ binary: true, image: true })
+    })
+
+    it('treats a file the commit deletes as neither image nor binary (no blob at the commit)', () => {
+        const text = 'diff --git a/i.png b/i.png\ndeleted file mode 100644\nindex 2..0\nBinary files a/i.png and /dev/null differ\n'
+        expect(commitDiffMeta(text, true)).toEqual({ binary: false, image: false })
+    })
+
+    it('reports a text diff as not binary, and an svg as an image', () => {
+        const text = 'diff --git a/i.svg b/i.svg\nindex 1..2 100644\n--- a/i.svg\n+++ b/i.svg\n@@ -1 +1 @@\n-<svg/>\n+<svg />\n'
+        expect(commitDiffMeta(text, true)).toEqual({ binary: false, image: true })
+    })
+
+    it('does not mistake a changed line mentioning “Binary files” for the marker', () => {
+        const text = 'diff --git a/n.md b/n.md\n@@ -1 +1 @@\n-Binary files are skipped\n+Binary files are shown\n'
+        expect(commitDiffMeta(text, false)).toEqual({ binary: false, image: false })
     })
 })
 

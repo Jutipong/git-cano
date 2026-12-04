@@ -39,6 +39,12 @@ export interface Fixtures {
      * gives the reflog a checkout entry.
      */
     redesignRepo: string
+    /**
+     * Clean repo for the commit view (`commit-view.spec.ts`): a root commit adding `a.txt` / `img.png` / `blob.bin` / `old.txt`,
+     * a `--no-ff` merge of `side` (only `side.txt` differs from its first parent), and a last commit that deletes `img.png` +
+     * `old.txt`, rewrites the binary `blob.bin` and edits `a.txt`.
+     */
+    commitViewRepo: string
 }
 
 const META_FILE = path.join(os.tmpdir(), 'git-cano-e2e-fixtures.json')
@@ -483,6 +489,34 @@ function createRedesignRepo(root: string): string {
     return dir
 }
 
+function createCommitViewRepo(root: string): string {
+    const dir = path.join(root, 'commit-view-repo')
+    initRepo(dir)
+    write(dir, 'a.txt', 'one\ntwo\n')
+    fs.writeFileSync(path.join(dir, 'img.png'), PNG_A)
+    fs.writeFileSync(path.join(dir, 'blob.bin'), Buffer.from([0, 1, 2, 3, 0, 255]))
+    write(dir, 'old.txt', 'old\n')
+    run(dir, ['add', '.'])
+    commit(dir, 'chore: root files')
+
+    run(dir, ['checkout', '-q', '-b', 'side'])
+    write(dir, 'side.txt', 'side\n')
+    run(dir, ['add', 'side.txt'])
+    commit(dir, 'feat: side file')
+    run(dir, ['checkout', '-q', 'main'])
+    write(dir, 'main.txt', 'main\n')
+    run(dir, ['add', 'main.txt'])
+    commit(dir, 'feat: main file')
+    run(dir, ['merge', '--no-ff', '-q', '-m', 'merge: side into main', 'side'])
+
+    run(dir, ['rm', '-q', 'img.png', 'old.txt'])
+    fs.writeFileSync(path.join(dir, 'blob.bin'), Buffer.from([0, 9, 8, 7, 0, 255, 1]))
+    write(dir, 'a.txt', 'one\nTWO\nthree\n')
+    run(dir, ['add', '.'])
+    commit(dir, 'chore: delete and rewrite')
+    return dir
+}
+
 export function createFixtures(): Fixtures {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'git-cano-e2e-fixtures-'))
     const fixtures: Fixtures = {
@@ -501,6 +535,7 @@ export function createFixtures(): Fixtures {
         watchRepo: createWatchRepo(root),
         treeRepo: createTreeRepo(root),
         redesignRepo: createRedesignRepo(root),
+        commitViewRepo: createCommitViewRepo(root),
     }
     return fixtures
 }
