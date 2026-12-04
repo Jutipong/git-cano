@@ -377,8 +377,7 @@
         .diff-search,
         .palette-input-row,
         .sidebar .section-search,
-        .section-body,
-        .prompt-local-changes
+        .section-body
     ) {
     background: #ffffff;
     border: 0;
@@ -813,8 +812,7 @@
         .diff-search,
         .palette-input-row,
         .sidebar .section-search,
-        .section-body,
-        .prompt-local-changes
+        .section-body
     ) {
     background: #101218;
     border: 0;
@@ -4903,32 +4901,6 @@ body {
     user-select: none;
 }
 
-.prompt-local-changes {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    margin-top: 10px;
-    padding: 9px 12px 10px;
-    background: var(--surface-2);
-    border: 1px solid var(--line-soft);
-    border-radius: var(--radius-card);
-}
-
-.prompt-local-changes .prompt-option {
-    margin-top: 0;
-}
-
-.prompt-local-changes .prompt-local-label {
-    margin-top: 0;
-    margin-bottom: 3px;
-}
-
-.prompt-local-label {
-    margin-top: 6px;
-    font-size: 11px;
-    color: var(--text-muted);
-}
-
 /* create-branch / create-tag body: stacked groups spaced by gap, live name hint under the field */
 .confirm-dialog-body.prompt-body {
     display: flex;
@@ -5028,22 +5000,6 @@ body {
 
 .prompt-segmented .segmented-btn:disabled {
     cursor: default;
-}
-
-.switch-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-top: 4px;
-    font-size: 12px;
-}
-
-.switch-target {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    font-weight: 650;
-    color: var(--teal);
 }
 
 .busy-overlay {

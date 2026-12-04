@@ -746,7 +746,7 @@ Panel/modal component patterns. Loaded automatically when working under
   `inputs.value[key]`), as `TerminalPanel.vue` (`views`, `renameInputs`) and `WorkspaceButton.vue`
   (`renameInputs`) do. Do not "fix" this by indexing `ref.value[0]` — the ref carries no stable type.
 - **Create-form modals share the confirm family**: `TagCreateModal.vue`, `StashCreateModal.vue`,
-  `CloneRepoModal.vue` and `PromptDialog.vue` (branch create) all use `.confirm-dialog-overlay` + `.confirm-dialog`
+  `CloneRepoModal.vue`, `PromptDialog.vue` (branch create) and `SwitchDialog.vue` (switch with local changes) all use `.confirm-dialog-overlay` + `.confirm-dialog`
     - `.confirm-dialog-header.flow` + `.confirm-dialog-body` + `.confirm-dialog-actions` at `400px`
       (via `.tag-confirm` or `:has(.prompt-input)`). Do not build new forms on `.rebase-modal`
       (the old `.tag-modal-body` CSS is gone).
@@ -759,7 +759,8 @@ Panel/modal component patterns. Loaded automatically when working under
       button stays disabled until the form is valid. Clone shows its target path as the folder field's
       ok hint (`.prompt-hint-text` truncates it) and its Root folder picker is `.clone-dest-field`.
       Branch create's local-changes choice is a full-width `.segmented.prompt-segmented` radiogroup
-      (Discard turns red when picked); `SwitchDialog.vue` keeps its `AppRadio` list.
+      (Discard turns red when picked). `SwitchDialog.vue` follows the same skeleton: `From` row = current branch + changed-file count,
+      a readonly `Switch to` `.prompt-input` where create has its name field, and the same three choices and labels.
       `AppRadio` in a `v-for` must bind `:value="opt.value"` — without it no option ever matches
       and clicks emit the garbage value `"on"`. The local-changes choice lives in persisted
       `ui.localChangesMode` (default `stash`), shared by branch create and switch.
