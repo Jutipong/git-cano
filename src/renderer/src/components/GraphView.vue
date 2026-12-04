@@ -1027,6 +1027,7 @@
                 </button>
                 <button
                     class="icon-btn graph-terminal-btn"
+                    :class="{ live: terminalCount > 0 }"
                     :title="terminalToggleTitle"
                     @click="emit('toggle-terminal')">
                     <TerminalCountIcon :count="terminalCount" />

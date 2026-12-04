@@ -627,8 +627,9 @@ Panel/modal component patterns. Loaded automatically when working under
   `TerminalCountIcon` sits on each repo tab (`.repo-tab-terminal`), counted per repo path through
   `terminalStore.terminalCount(tab.path)` and shown whenever that repo owns a shell — a hidden panel
   keeps its badge. The graph button tooltip repeats the active repo's count, so a hidden panel stays
-  visible. The
-  button itself stays neutral — no active/blink tint around the icon.
+  visible. While the active repo owns a live shell the button carries `.live`: the glyph turns
+  green and blinks (`terminal-live-blink`, opacity only, the badge stays steady) — no tint or ring
+  around the button itself.
   Maximize teleports the panel into `.app`
   as `.terminal-overlay` (`top: 60px` keeps it under the repo tab bar,
   `right: calc(var(--right-panel-width) + 12px)` clears the Changes pane — Settings → Terminal →
