@@ -322,8 +322,8 @@ export function openFileInEditor(target: EditorTarget, repoPath: string, file: s
 }
 
 /**
- * Opens one repository file with the OS default app. HTML previews use this instead of the in-app modal: the browser renders the page's own
- * CSS and scripts and resolves its relative assets, which an isolated in-app view cannot do faithfully.
+ * Opens one repository file with the OS default app. HTML and PDF previews use this instead of the in-app modal: the browser renders an HTML
+ * page's own CSS and scripts and resolves its relative assets, and the PDF association opens the document.
  */
 export function openFileInBrowser(repoPath: string, file: string): Promise<void> {
     const filePath = path.resolve(repoPath, file)

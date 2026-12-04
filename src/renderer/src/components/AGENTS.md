@@ -177,13 +177,14 @@ Panel/modal component patterns. Loaded automatically when working under
   never from the diff lines. The modal stays mounted while open and reloads on any
   `file`/`commitHash`/`stashHash` prop change (seq-guarded); markdown links never navigate the app
   window — http(s) opens via `app:openExternal` in the OS browser, everything else stays inert.
-  **HTML is not rendered in the modal**: `.html/.htm` (`isBrowserPreviewPath()` in `utils/preview.ts`)
-  get an `Open in browser` item in `FileContextMenu.vue` and a `Browser` button
+  **HTML and PDF are not rendered in the modal**: `.html/.htm/.pdf` (`isBrowserPreviewPath()` in
+  `utils/preview.ts`) get an `Open in browser` item in `FileContextMenu.vue` and a `Browser` button
   (`.diff-browser-btn`) in the DiffView header instead, which call `app:openFileInBrowser` →
-  `openFileInBrowser()` (`main/openIn.ts`) → `shell.openPath`. Both gate on the worktree file
+  `openFileInBrowser()` (`main/openIn.ts`) → `shell.openPath` (the OS default browser for HTML, the
+  default PDF handler — usually the browser — for PDF). Both gate on the worktree file
   existing (same condition as the editor entries), so commit/stash views open the current
-  working-tree copy and hide the action when that copy is gone. The browser renders the page's own
-  CSS, scripts and relative assets — never move this back into the sanitized `v-html` path.
+  working-tree copy and hide the action when that copy is gone. For HTML the browser renders the
+  page's own CSS, scripts and relative assets — never move this back into the sanitized `v-html` path.
 - **Diff line highlighting** (`utils/highlight.ts` + `DiffView.vue`): word-level marks come
   from `markChangedLines()`, which pairs each `del` with its most similar `add` inside one
   block via weighted token LCS (letters/digits weigh 1, punctuation/whitespace 0.3) and only

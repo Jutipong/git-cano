@@ -20,9 +20,10 @@ describe('isPreviewablePath', () => {
 })
 
 describe('isBrowserPreviewPath', () => {
-    it('accepts html and htm variants', () => {
+    it('accepts html, htm and pdf variants', () => {
         expect(isBrowserPreviewPath('index.html')).toBe(true)
         expect(isBrowserPreviewPath('docs/page.HTM')).toBe(true)
+        expect(isBrowserPreviewPath('docs/report.PDF')).toBe(true)
     })
 
     it('rejects the in-app preview formats and other files', () => {
