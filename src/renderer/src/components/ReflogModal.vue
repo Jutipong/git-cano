@@ -1,8 +1,16 @@
 <script setup lang="ts">
     import { errorMessage } from '@shared/errors'
-    import { computed, onMounted, ref, useTemplateRef } from 'vue'
+    import { computed, onMounted, ref, useTemplateRef, type Component } from 'vue'
+    import ILucideArrowLeftRight from '~icons/lucide/arrow-left-right'
+    import ILucideCherry from '~icons/lucide/cherry'
+    import ILucideCircleDot from '~icons/lucide/circle-dot'
+    import ILucideGitBranch from '~icons/lucide/git-branch'
+    import ILucideGitCommitHorizontal from '~icons/lucide/git-commit-horizontal'
+    import ILucideGitCompareArrows from '~icons/lucide/git-compare-arrows'
+    import ILucideGitMerge from '~icons/lucide/git-merge'
     import ILucideHistory from '~icons/lucide/history'
     import ILucideRotateCcw from '~icons/lucide/rotate-ccw'
+    import ILucideTriangleAlert from '~icons/lucide/triangle-alert'
 
     import { useRepoStore } from '../stores/repo'
     import { useUiTransientStore } from '../stores/uiTransient'
@@ -15,6 +23,9 @@
 
     import type { ReflogEntry } from '@shared/types'
 
+    type ActionKind = 'commit' | 'reset' | 'checkout' | 'rebase' | 'merge' | 'cherry' | 'branch' | 'other'
+    type ReflogFilter = 'all' | 'commits' | 'checkouts' | 'rewrites'
+
     const emit = defineEmits<{ (e: 'close'): void }>()
     const repoStore = useRepoStore()
     const dialog = useTemplateRef<HTMLElement>('dialog')
@@ -25,17 +36,45 @@
         onClose: () => emit('close'),
     })
 
+    const FILTERS: { value: ReflogFilter; label: string }[] = [
+        { value: 'all', label: 'All' },
+        { value: 'commits', label: 'Commits' },
+        { value: 'checkouts', label: 'Checkouts' },
+        { value: 'rewrites', label: 'Resets & rebases' },
+    ]
+    const FILTER_KINDS: Record<Exclude<ReflogFilter, 'all'>, ActionKind[]> = {
+        commits: ['commit', 'cherry'],
+        checkouts: ['checkout'],
+        rewrites: ['reset', 'rebase'],
+    }
+    const KIND_ICONS: Record<ActionKind, Component> = {
+        commit: ILucideGitCommitHorizontal,
+        reset: ILucideRotateCcw,
+        checkout: ILucideArrowLeftRight,
+        rebase: ILucideGitCompareArrows,
+        merge: ILucideGitMerge,
+        cherry: ILucideCherry,
+        branch: ILucideGitBranch,
+        other: ILucideCircleDot,
+    }
+
     const entries = ref<ReflogEntry[]>([])
     const loading = ref(true)
     const error = ref('')
     const busyIndex = ref<number | null>(null)
+    const filter = ref<ReflogFilter>('all')
 
     const dirty = computed(() => (repoStore.repo?.files.length ?? 0) > 0)
+    const visibleEntries = computed(() => {
+        if (filter.value === 'all') return entries.value
+        const kinds = FILTER_KINDS[filter.value]
+        return entries.value.filter(entry => kinds.includes(actionKind(entry.action)))
+    })
 
     /** Rows bucketed by local day so long reflogs stay scannable. */
     const groups = computed(() => {
         const out: { key: string; label: string; entries: ReflogEntry[] }[] = []
-        for (const entry of entries.value) {
+        for (const entry of visibleEntries.value) {
             const key = dayKey(entry.date)
             const last = out.at(-1)
             if (last && last.key === key) last.entries.push(entry)
@@ -78,8 +117,8 @@
         return action.replace(/:$/, '').trim() || 'update'
     }
 
-    /** Reflog action → timeline node / badge color. */
-    function actionKind(action: string): string {
+    /** Reflog action → icon chip colour and filter group. */
+    function actionKind(action: string): ActionKind {
         const value = action.toLowerCase()
         if (value.includes('commit')) return 'commit'
         if (value.includes('reset')) return 'reset'
@@ -127,35 +166,60 @@
 </script>
 
 <template>
-    <div class="modal-overlay">
+    <div class="confirm-dialog-overlay">
         <div
             ref="dialog"
-            class="rebase-modal reflog-modal"
+            class="confirm-dialog reflog-modal"
             role="dialog"
             aria-modal="true"
             aria-labelledby="reflog-modal-title"
             tabindex="-1">
-            <div class="rebase-modal-header">
-                <i-lucide-history
-                    width="15"
-                    height="15"
-                    aria-hidden="true" />
-                <strong id="reflog-modal-title">Reflog</strong>
-                <code class="rebase-base">HEAD movement history</code>
-                <span class="spacer" />
+            <div class="merge-dialog-header">
+                <span class="merge-dialog-icon">
+                    <i-lucide-history
+                        width="16"
+                        height="16"
+                        aria-hidden="true" />
+                </span>
+                <div class="merge-dialog-heading">
+                    <strong id="reflog-modal-title">Reflog</strong>
+                    <p>Where HEAD has been — restore any point, undoable</p>
+                </div>
                 <button
                     class="icon-btn danger commit-close-btn"
                     title="Close"
                     aria-label="Close"
+                    tabindex="-1"
                     @click="emit('close')">
                     <CloseXIcon />
                 </button>
             </div>
 
+            <div class="reflog-toolbar">
+                <div
+                    class="segmented reflog-filter"
+                    role="group"
+                    aria-label="Filter reflog">
+                    <button
+                        v-for="option in FILTERS"
+                        :key="option.value"
+                        class="segmented-btn labeled"
+                        :class="{ active: filter === option.value }"
+                        :aria-pressed="filter === option.value"
+                        @click="filter = option.value">
+                        {{ option.label }}
+                    </button>
+                </div>
+            </div>
+
             <div
                 v-if="dirty"
-                class="squash-warn reflog-warn">
-                Commit or stash your changes first — restoring moves the branch pointer and rewrites the worktree.
+                class="reflog-warn">
+                <i-lucide-triangle-alert
+                    width="13"
+                    height="13"
+                    aria-hidden="true" />
+                Commit or stash your changes first — restoring moves the branch and rewrites the worktree
             </div>
 
             <div
@@ -169,9 +233,9 @@
                 {{ error }}
             </div>
             <div
-                v-else-if="!entries.length"
+                v-else-if="!visibleEntries.length"
                 class="rebase-loading">
-                No reflog entries
+                {{ entries.length ? 'No entries of this kind' : 'No reflog entries' }}
             </div>
 
             <div
@@ -186,44 +250,53 @@
                     :key="group.key">
                     <div class="reflog-day">{{ group.label }}</div>
                     <div
-                        v-for="(entry, position) in group.entries"
+                        v-for="entry in group.entries"
                         :key="entry.selector"
                         class="reflog-row"
                         tabindex="-1"
                         role="option"
-                        :class="[`k-${actionKind(entry.action)}`, { current: entry.index === 0, first: position === 0 }]">
-                        <span class="reflog-track">
-                            <span class="reflog-node" />
+                        :class="[`k-${actionKind(entry.action)}`, { current: entry.index === 0 }]">
+                        <span class="reflog-chip">
+                            <component
+                                :is="KIND_ICONS[actionKind(entry.action)]"
+                                width="12"
+                                height="12"
+                                aria-hidden="true" />
                         </span>
-                        <div class="reflog-body">
-                            <div class="reflog-head">
-                                <span class="reflog-action">{{ actionLabel(entry.action) }}</span>
-                                <code class="reflog-selector">{{ entry.selector }}</code>
-                                <code class="rebase-hash">{{ entry.shortHash }}</code>
-                                <span class="spacer" />
-                                <span
-                                    v-if="entry.index === 0"
-                                    class="reflog-badge current-badge"
-                                    >current</span
-                                >
-                                <button
-                                    v-else
-                                    class="btn small reflog-restore"
-                                    :disabled="dirty || busyIndex !== null"
-                                    @click="restore(entry)">
-                                    <i-lucide-rotate-ccw
-                                        width="12"
-                                        height="12" />
-                                    {{ busyIndex === entry.index ? 'Restoring…' : 'Restore' }}
-                                </button>
-                            </div>
-                            <div class="reflog-message">{{ entry.message || '—' }}</div>
-                        </div>
+                        <span class="reflog-text">
+                            <span class="reflog-action">{{ actionLabel(entry.action) }}</span>
+                            <span
+                                class="reflog-message"
+                                :title="entry.message"
+                                >{{ entry.message || '—' }}</span
+                            >
+                        </span>
+                        <code
+                            class="rebase-hash"
+                            :title="entry.selector"
+                            >{{ entry.shortHash }}</code
+                        >
                         <span
                             class="reflog-time"
                             :title="entry.date"
                             >{{ formatCommitDate(entry.date) }}</span
                         >
+                        <span
+                            v-if="entry.index === 0"
+                            class="reflog-current">
+                            current
+                        </span>
+                        <button
+                            v-else
+                            class="btn primary reflog-restore"
+                            :disabled="dirty || busyIndex !== null"
+                            @click="restore(entry)">
+                            <i-lucide-rotate-ccw
+                                width="11"
+                                height="11"
+                                aria-hidden="true" />
+                            {{ busyIndex === entry.index ? 'Restoring…' : 'Restore' }}
+                        </button>
                     </div>
                 </template>
             </div>

@@ -46,3 +46,15 @@ export function formatCommitDate(value: string): string {
     if (daysAgo > 1 && daysAgo < 7) return `${date.toLocaleDateString(undefined, { weekday: 'long' })} at ${time}`
     return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 }
+
+/** Compact age for tight gutters: "today", "3d", "5w", "4mo", "2y". */
+export function formatAge(value: string, now: Date = new Date()): string {
+    const date = new Date(value)
+    if (Number.isNaN(date.getTime())) return ''
+    const days = Math.floor((now.getTime() - date.getTime()) / 86_400_000)
+    if (days < 1) return 'today'
+    if (days < 7) return `${days}d`
+    if (days < 35) return `${Math.floor(days / 7)}w`
+    if (days < 365) return `${Math.max(1, Math.floor(days / 30))}mo`
+    return `${Math.floor(days / 365)}y`
+}

@@ -222,6 +222,15 @@ Panel/modal component patterns. Loaded automatically when working under
   whole overlay. `getBlame()` parses `summary` plus the final line number from the porcelain
   sha header (`<orig> <final>` — there is no bare line-number line); do not regress this or
   `BlameModal.vue` shows 0 on every row again.
+- **File history / Blame overlays**: `FileHistoryModal.vue` (design 4B) hangs commits on a lane rail with
+  `+N −M` and a bar scaled to the largest change (`fileHistory` returns `FileHistoryEntry` from
+  `git log --follow --numstat`; `null` counts = binary); the diff pane toggles **This commit**
+  (`commitFileDiff`) / **vs working tree** (`fileDiffToWorktree` → `git diff <hash> -- file`).
+  `BlameModal.vue` (design 5B) keeps its windowed rows (`.blame-line` is the measured row — keep the
+  class) and adds a 4-step heat stripe (commit age rank in this file), initials + `formatAge()` only at
+  a block start, and a hover card with **Show in graph** / **Copy hash**. Show in graph emits
+  `show-commit`; App calls GraphView's exposed `revealCommit(hash)`, which only works for commits
+  already loaded (the log is paged) — otherwise App shows a warning toast instead of loading more.
 - **Per-pane controls (split + compare)**: the `.diff-pane-heads` row above the panes labels each side
   (`OLD`/`NEW` + `paneLabels`: Index→Working tree, HEAD→Index when staged, `<hash>^`→hash for commits,
   `<stash>^`→stash) and carries Copy all and Full width — nothing floats over the code any more. The

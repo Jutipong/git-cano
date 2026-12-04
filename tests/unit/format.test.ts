@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { formatDatePattern, formatDateTime, formatShortDate } from '../../src/renderer/src/utils/format'
+import { formatAge, formatDatePattern, formatDateTime, formatShortDate } from '../../src/renderer/src/utils/format'
 
 describe('formatShortDate', () => {
     it('formats valid ISO dates as dd/mm/yyyy', () => {
@@ -27,5 +27,21 @@ describe('formatDatePattern', () => {
 
     it('returns the raw value for invalid input', () => {
         expect(formatDatePattern('nope', 'yyyy')).toBe('nope')
+    })
+})
+
+describe('formatAge', () => {
+    const now = new Date('2026-12-04T12:00:00Z')
+
+    it('steps from days to weeks, months and years', () => {
+        expect(formatAge('2026-12-04T08:00:00Z', now)).toBe('today')
+        expect(formatAge('2026-12-01T12:00:00Z', now)).toBe('3d')
+        expect(formatAge('2026-11-06T12:00:00Z', now)).toBe('4w')
+        expect(formatAge('2026-08-01T12:00:00Z', now)).toBe('4mo')
+        expect(formatAge('2024-06-01T12:00:00Z', now)).toBe('2y')
+    })
+
+    it('returns empty text for an unreadable date', () => {
+        expect(formatAge('nope', now)).toBe('')
     })
 })

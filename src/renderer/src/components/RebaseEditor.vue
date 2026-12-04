@@ -3,12 +3,13 @@
     import { computed, ref, useTemplateRef, watch } from 'vue'
     import ILucideArrowDown from '~icons/lucide/arrow-down'
     import ILucideArrowUp from '~icons/lucide/arrow-up'
-    import ILucidePlus from '~icons/lucide/plus'
-    import ILucideTrash2 from '~icons/lucide/trash2'
+    import ILucideGitBranch from '~icons/lucide/git-branch'
 
     import { useRepoStore } from '../stores/repo'
     import { useUiTransientStore } from '../stores/uiTransient'
+    import { handleListKeydown } from '../utils/listKeyboard'
     import { useModalA11y } from '../utils/modalA11y'
+    import { describeResultCommit, previewRebase } from '../utils/rebaseResult'
     import CloseXIcon from './CloseXIcon.vue'
 
     import type { CommitNode, RebaseCommand } from '@shared/types'
@@ -45,7 +46,8 @@
         },
     })
 
-    const activeCount = computed(() => entries.value?.filter(entry => entry.command !== 'drop').length ?? 0)
+    const result = computed(() => previewRebase(entries.value ?? []))
+    const canStart = computed(() => !!entries.value?.length && !running.value && !result.value.orphanFold && result.value.commits.length > 0)
 
     async function loadPlan() {
         try {
@@ -67,7 +69,7 @@
 
     async function start() {
         const plan = entries.value
-        if (!plan || running.value) return
+        if (!plan || !canStart.value) return
         running.value = true
         error.value = null
         try {
@@ -104,22 +106,32 @@
 </script>
 
 <template>
-    <div class="modal-overlay">
+    <div class="confirm-dialog-overlay">
         <div
             ref="dialog"
-            class="rebase-modal"
+            class="confirm-dialog rebase-dialog"
             role="dialog"
             aria-modal="true"
             aria-labelledby="rebase-editor-title"
             tabindex="-1">
-            <div class="rebase-modal-header">
+            <div class="confirm-dialog-header flow">
+                <i-lucide-git-branch
+                    width="17"
+                    height="17"
+                    aria-hidden="true" />
                 <strong id="rebase-editor-title">Interactive rebase onto</strong>
                 <code class="rebase-base">{{ baseRef }}</code>
                 <span class="spacer" />
+                <span
+                    v-if="entries && entries.length"
+                    class="rebase-count-chip">
+                    {{ entries.length }} commits → <strong>{{ result.commits.length }}</strong>
+                </span>
                 <button
                     class="icon-btn danger commit-close-btn"
                     title="Close"
                     aria-label="Close"
+                    tabindex="-1"
                     :disabled="running"
                     @click="emit('cancel')">
                     <CloseXIcon />
@@ -145,83 +157,124 @@
 
             <div
                 v-if="entries && entries.length > 0"
-                class="rebase-list">
-                <div
-                    v-for="(entry, index) in entries"
-                    :key="entry.hash"
-                    class="rebase-row"
-                    :class="{ dropped: entry.command === 'drop' }">
-                    <select
-                        v-model="entry.command"
-                        class="rebase-command"
-                        :class="`c-${entry.command}`"
-                        :disabled="running">
-                        <option
-                            v-for="command in COMMANDS"
-                            :key="command"
-                            :value="command">
-                            {{ command }}
-                        </option>
-                    </select>
-                    <code class="rebase-hash">{{ entry.shortHash }}</code>
-                    <input
-                        v-model="entry.message"
-                        class="rebase-message"
-                        :placeholder="entry.subject"
-                        :disabled="running || !EDITABLE_COMMANDS.includes(entry.command)" />
-                    <span class="rebase-author">{{ entry.author }}</span>
-                    <button
-                        class="icon-btn danger"
-                        title="Move up"
-                        :disabled="running || index === 0"
-                        @click="move(index, -1)">
-                        <i-lucide-arrow-up
-                            width="13"
-                            height="13" />
-                    </button>
-                    <button
-                        class="icon-btn"
-                        title="Move down"
-                        :disabled="running || index === entries.length - 1"
-                        @click="move(index, 1)">
-                        <i-lucide-arrow-down
-                            width="13"
-                            height="13" />
-                    </button>
-                    <button
-                        class="icon-btn"
-                        :class="entry.command === 'drop' ? 'accent-icon' : 'danger'"
-                        :title="entry.command === 'drop' ? 'Restore commit' : 'Drop commit'"
-                        :disabled="running"
-                        @click="update(index, { command: entry.command === 'drop' ? 'pick' : 'drop' })">
-                        <i-lucide-plus
-                            v-if="entry.command === 'drop'"
-                            width="13"
-                            height="13" />
-                        <i-lucide-trash2
-                            v-else
-                            width="13"
-                            height="13" />
-                    </button>
+                class="rebase-panes">
+                <div class="rebase-plan">
+                    <span class="rebase-pane-label">Plan</span>
+                    <div
+                        class="rebase-list"
+                        tabindex="0"
+                        role="listbox"
+                        aria-label="Rebase plan"
+                        @keydown="event => handleListKeydown(event, '.rebase-plan-row')">
+                        <div
+                            v-for="(entry, index) in entries"
+                            :key="entry.hash"
+                            class="rebase-plan-row"
+                            :class="{ dropped: entry.command === 'drop' }"
+                            :data-index="index"
+                            tabindex="-1"
+                            role="option">
+                            <select
+                                v-model="entry.command"
+                                class="rebase-command"
+                                :class="`c-${entry.command}`"
+                                :aria-label="`Command for ${entry.shortHash}`"
+                                tabindex="-1"
+                                :disabled="running">
+                                <option
+                                    v-for="command in COMMANDS"
+                                    :key="command"
+                                    :value="command">
+                                    {{ command }}
+                                </option>
+                            </select>
+                            <input
+                                v-if="EDITABLE_COMMANDS.includes(entry.command)"
+                                v-model="entry.message"
+                                class="rebase-message"
+                                :placeholder="entry.subject"
+                                :aria-label="`Message for ${entry.shortHash}`"
+                                :disabled="running" />
+                            <span
+                                v-else
+                                class="rebase-subject"
+                                :title="entry.subject"
+                                >{{ entry.subject }}</span
+                            >
+                            <code class="rebase-hash">{{ entry.shortHash }}</code>
+                            <span class="rebase-row-actions">
+                                <button
+                                    class="icon-btn"
+                                    title="Move up"
+                                    aria-label="Move up"
+                                    tabindex="-1"
+                                    :disabled="running || index === 0"
+                                    @click="move(index, -1)">
+                                    <i-lucide-arrow-up
+                                        width="12"
+                                        height="12" />
+                                </button>
+                                <button
+                                    class="icon-btn"
+                                    title="Move down"
+                                    aria-label="Move down"
+                                    tabindex="-1"
+                                    :disabled="running || index === entries.length - 1"
+                                    @click="move(index, 1)">
+                                    <i-lucide-arrow-down
+                                        width="12"
+                                        height="12" />
+                                </button>
+                            </span>
+                        </div>
+                    </div>
+                </div>
+                <div class="rebase-result">
+                    <span class="rebase-pane-label">Result</span>
+                    <ol class="rebase-result-list">
+                        <li
+                            v-for="commit in result.commits"
+                            :key="commit.key"
+                            class="rebase-result-row"
+                            :class="{ folded: commit.count > 1, pauses: commit.pauses }">
+                            <span class="rebase-result-dot" />
+                            <span class="rebase-result-text">
+                                <strong :title="commit.subject">{{ commit.subject }}</strong>
+                                <span>{{ describeResultCommit(commit) }}</span>
+                            </span>
+                        </li>
+                        <li class="rebase-result-row base">
+                            <span class="rebase-result-dot" />
+                            <span class="rebase-result-text">
+                                <strong>{{ baseRef }}</strong>
+                                <span>base</span>
+                            </span>
+                        </li>
+                    </ol>
                 </div>
             </div>
 
-            <div class="rebase-modal-footer">
-                <span class="rebase-hint">
-                    edit: pause here to amend · conflicts pause the rebase and are resolved in the Changes panel
+            <div class="confirm-dialog-actions rebase-actions">
+                <span
+                    class="rebase-hint"
+                    :class="{ warn: result.orphanFold }">
+                    {{
+                        result.orphanFold
+                            ? 'squash / fixup needs a kept commit above it'
+                            : 'edit pauses to amend · conflicts pause the rebase in the Changes panel'
+                    }}
                 </span>
-                <span class="spacer" />
                 <button
-                    class="btn small"
+                    class="btn"
                     :disabled="running"
                     @click="emit('cancel')">
                     Cancel
                 </button>
                 <button
-                    class="btn primary small"
-                    :disabled="!entries || entries.length === 0 || running"
+                    class="btn primary"
+                    :disabled="!canStart"
                     @click="start()">
-                    {{ running ? 'Rebasing…' : `Start rebase (${activeCount})` }}
+                    {{ running ? 'Rebasing…' : 'Start rebase' }}
                 </button>
             </div>
         </div>

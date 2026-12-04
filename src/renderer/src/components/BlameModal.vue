@@ -5,21 +5,15 @@
     import ILucideMinimize from '~icons/lucide/minimize'
 
     import { useUiStore } from '../stores/ui'
-    import { formatDateTime } from '../utils/format'
+    import { formatAge, formatDateTime } from '../utils/format'
     import { useModalA11y } from '../utils/modalA11y'
     import CloseXIcon from './CloseXIcon.vue'
 
-    interface BlameLine {
-        hash: string
-        author: string
-        date: string
-        lineNumber: number
-        content: string
-    }
+    import type { BlameLine } from '@shared/types'
 
     const props = defineProps<{ file: string }>()
-    const emit = defineEmits<{ (e: 'close'): void }>()
-    const notify = inject<(m: string) => void>('notify', () => {})
+    const emit = defineEmits<{ (e: 'close'): void; (e: 'show-commit', hash: string): void }>()
+    const notify = inject<(m: string, type?: 'success' | 'error') => void>('notify', () => {})
     const ui = useUiStore()
     const dialog = useTemplateRef<HTMLElement>('dialog')
 
@@ -54,7 +48,12 @@
         const end = Math.min(lines.value.length, Math.ceil((scrollTop.value + (viewportH.value || 800)) / rowHeight.value) + OVERSCAN_ROWS)
         return { start, end }
     })
-    const visibleLines = computed(() => lines.value.slice(visibleRange.value.start, visibleRange.value.end))
+    const visibleLines = computed(() =>
+        lines.value.slice(visibleRange.value.start, visibleRange.value.end).map((line, offset) => {
+            const index = visibleRange.value.start + offset
+            return { line, blockStart: index === 0 || lines.value[index - 1].hash !== line.hash }
+        })
+    )
     const padTop = computed(() => visibleRange.value.start * rowHeight.value)
     const padBottom = computed(() => (lines.value.length - visibleRange.value.end) * rowHeight.value)
 
@@ -69,6 +68,7 @@
 
     function onScroll() {
         if (body.value) scrollTop.value = body.value.scrollTop
+        hideCard()
     }
 
     // The code font size changes the row height — re-measure once the new size has rendered.
@@ -96,16 +96,87 @@
     onBeforeUnmount(() => {
         resizeObserver?.disconnect()
         resizeObserver = null
+        clearTimeout(cardTimer)
     })
 
-    const shadeOf = computed(() => {
-        const map = new Map<string, number>()
-        let blockIndex = -1
-        for (const line of lines.value) {
-            if (!map.has(line.hash)) map.set(line.hash, ++blockIndex % 2)
-        }
-        return map
+    const UNCOMMITTED = /^0+$/
+    const AUTHOR_TONES = ['var(--teal)', 'var(--orange)', 'var(--purple)', 'var(--green)', 'var(--pink)', 'var(--blue)']
+    const HEAT_LEVELS = 4
+
+    /** Commit → 0 (oldest) … 3 (newest), ranked by date among this file's commits; the newest is always 3 and the oldest 0. */
+    const heatOf = computed(() => {
+        const dates = new Map<string, number>()
+        for (const line of lines.value) if (!dates.has(line.hash)) dates.set(line.hash, new Date(line.date).getTime() || 0)
+        const ranked = [...dates.entries()].sort((a, b) => a[1] - b[1])
+        const levels = new Map<string, number>()
+        const lastRank = Math.max(1, ranked.length - 1)
+        ranked.forEach(([hash], rank) => levels.set(hash, ranked.length === 1 ? HEAT_LEVELS - 1 : Math.round((rank / lastRank) * (HEAT_LEVELS - 1))))
+        return levels
     })
+
+    function isUncommitted(line: BlameLine): boolean {
+        return UNCOMMITTED.test(line.hash)
+    }
+
+    function initials(name: string): string {
+        const words = name.trim().split(/\s+/).filter(Boolean)
+        return (words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? '?').slice(0, 2)).toUpperCase()
+    }
+
+    function authorTone(name: string): string {
+        let hash = 0
+        for (const char of name) hash = (hash * 31 + char.charCodeAt(0)) | 0
+        return AUTHOR_TONES[Math.abs(hash) % AUTHOR_TONES.length]
+    }
+
+    // --- Hover card ---------------------------------------------------------------------------------------------------------
+    // Hovering a gutter opens the commit card after a short delay; the card stays while the pointer is on the gutter or the card.
+    const card = ref<{ line: BlameLine; top: number; left: number } | null>(null)
+    let cardTimer: ReturnType<typeof setTimeout> | undefined
+    const CARD_OPEN_MS = 350
+    const CARD_CLOSE_MS = 150
+
+    function onGutterEnter(line: BlameLine, event: MouseEvent) {
+        clearTimeout(cardTimer)
+        const target = event.currentTarget as HTMLElement
+        cardTimer = setTimeout(() => {
+            const host = dialog.value?.getBoundingClientRect()
+            const row = target.getBoundingClientRect()
+            if (!host) return
+            const below = row.bottom - host.top + 4
+            const fitsBelow = below + 150 < host.height
+            card.value = { line, left: row.left - host.left + 12, top: fitsBelow ? below : row.top - host.top - 150 }
+        }, CARD_OPEN_MS)
+    }
+
+    function onGutterLeave() {
+        clearTimeout(cardTimer)
+        cardTimer = setTimeout(hideCard, CARD_CLOSE_MS)
+    }
+
+    function keepCard() {
+        clearTimeout(cardTimer)
+    }
+
+    function hideCard() {
+        clearTimeout(cardTimer)
+        card.value = null
+    }
+
+    async function copyHash(hash: string) {
+        try {
+            await navigator.clipboard.writeText(hash)
+            notify(`Copied ${hash.slice(0, 7)}`, 'success')
+        } catch (error) {
+            notify(errorMessage(error), 'error')
+        }
+        hideCard()
+    }
+
+    function showInGraph(hash: string) {
+        hideCard()
+        emit('show-commit', hash)
+    }
 </script>
 
 <template>
@@ -119,13 +190,29 @@
         tabindex="-1">
         <div class="diff-header">
             <strong id="blame-title">Blame</strong>
-            <code class="rebase-base">{{ file }}</code>
+            <code
+                class="history-file-chip"
+                :title="file"
+                >{{ file.split('/').pop() }}</code
+            >
             <span
                 v-if="loading"
                 class="muted"
                 >loading…</span
             >
             <div class="diff-header-center">
+                <span
+                    class="blame-legend"
+                    aria-hidden="true">
+                    older
+                    <span class="blame-legend-dots">
+                        <span
+                            v-for="level in HEAT_LEVELS"
+                            :key="level"
+                            :class="`heat-${level - 1}`" />
+                    </span>
+                    newer
+                </span>
                 <div class="segmented diff-header-actions">
                     <button
                         class="icon-btn"
@@ -159,13 +246,26 @@
             @wheel="onCodeWheel">
             <div :style="{ height: padTop + 'px' }" />
             <div
-                v-for="line in visibleLines"
+                v-for="{ line, blockStart } in visibleLines"
                 :key="line.lineNumber"
                 class="blame-line"
-                :class="`shade-${shadeOf.get(line.hash) ?? 0}`">
-                <code class="blame-hash">{{ line.hash.slice(0, 7) }}</code>
-                <span class="blame-author">{{ line.author }}</span>
-                <span class="blame-date">{{ formatDateTime(line.date) }}</span>
+                :class="{ 'block-start': blockStart }">
+                <span
+                    class="blame-heat"
+                    :class="`heat-${heatOf.get(line.hash) ?? 0}`" />
+                <span
+                    class="blame-gutter"
+                    @mouseenter="onGutterEnter(line, $event)"
+                    @mouseleave="onGutterLeave">
+                    <template v-if="blockStart">
+                        <span
+                            class="blame-initials"
+                            :style="{ '--tone': isUncommitted(line) ? 'var(--text-muted)' : authorTone(line.author) }"
+                            >{{ isUncommitted(line) ? '•' : initials(line.author) }}</span
+                        >
+                        <span class="blame-age">{{ isUncommitted(line) ? 'local' : formatAge(line.date) }}</span>
+                    </template>
+                </span>
                 <span class="blame-ln">{{ line.lineNumber }}</span>
                 <pre>{{ line.content }}</pre>
             </div>
@@ -174,6 +274,46 @@
                 v-if="!loading && lines.length === 0"
                 class="sidebar-empty">
                 Nothing to blame
+            </div>
+        </div>
+        <div
+            v-if="card"
+            class="blame-card"
+            :style="{ top: card.top + 'px', left: card.left + 'px' }"
+            @mouseenter="keepCard"
+            @mouseleave="onGutterLeave">
+            <div class="blame-card-head">
+                <span
+                    class="blame-initials large"
+                    :style="{ '--tone': isUncommitted(card.line) ? 'var(--text-muted)' : authorTone(card.line.author) }"
+                    >{{ isUncommitted(card.line) ? '•' : initials(card.line.author) }}</span
+                >
+                <span class="blame-card-who">
+                    <strong>{{ card.line.author }}</strong>
+                    <span>{{ formatDateTime(card.line.date) }} · {{ formatAge(card.line.date) }}</span>
+                </span>
+                <code
+                    v-if="!isUncommitted(card.line)"
+                    class="blame-card-hash"
+                    >{{ card.line.hash.slice(0, 7) }}</code
+                >
+            </div>
+            <div class="blame-card-subject">
+                {{ isUncommitted(card.line) ? 'Not committed yet' : card.line.summary || '(no subject)' }}
+            </div>
+            <div
+                v-if="!isUncommitted(card.line)"
+                class="blame-card-actions">
+                <button
+                    class="btn small"
+                    @click="showInGraph(card.line.hash)">
+                    Show in graph
+                </button>
+                <button
+                    class="btn small"
+                    @click="copyHash(card.line.hash)">
+                    Copy hash
+                </button>
             </div>
         </div>
     </div>

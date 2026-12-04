@@ -925,7 +925,16 @@
         }
     )
 
-    defineExpose({ focusSearch })
+    /** Selects a commit that is already loaded and scrolls it into view — false when it is not in the loaded rows. */
+    function revealCommit(hash: string): boolean {
+        const index = rowIndex.value.get(hash)
+        if (index === undefined) return false
+        select(visibleCommits.value[index])
+        scrollRowIntoView(index)
+        return true
+    }
+
+    defineExpose({ focusSearch, revealCommit })
 </script>
 
 <template>

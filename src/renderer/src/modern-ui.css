@@ -5584,284 +5584,8 @@ body {
     }
 }
 
-.squash-modal {
-    width: min(520px, 92vw);
-}
-
-.squash-body {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    padding: 12px 14px;
-}
-
-.squash-warn {
-    padding: 8px 10px;
-    color: var(--orange);
-    background: color-mix(in srgb, var(--orange) 10%, transparent);
-    border: 1px solid color-mix(in srgb, var(--orange) 35%, transparent);
-    border-radius: var(--radius-md);
-    font-size: 12px;
-}
-
-.squash-note {
-    color: var(--text-muted);
-    font-size: 11px;
-}
-
 .graph-row.squash-in-scope {
     background: color-mix(in srgb, var(--purple) 12%, transparent);
-}
-
-.squash-list {
-    display: flex;
-    flex-direction: column;
-    max-height: 220px;
-    overflow: auto;
-    border: 1px solid var(--line-soft);
-    border-radius: var(--radius-md);
-}
-
-.squash-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 6px 10px;
-    border-bottom: 1px solid var(--line-soft);
-    font-size: 12px;
-}
-
-.squash-row:last-child {
-    border-bottom: none;
-}
-
-.squash-badge {
-    flex: 0 0 auto;
-    padding: 1px 7px;
-    border-radius: var(--radius-pill);
-    font-size: 10px;
-}
-
-.squash-badge.head {
-    color: var(--teal);
-    background: color-mix(in srgb, var(--teal) 12%, transparent);
-}
-
-.squash-badge.keep {
-    color: var(--purple);
-    background: color-mix(in srgb, var(--purple) 14%, transparent);
-}
-
-.squash-subject {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    color: var(--text);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.squash-label {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    color: var(--text-secondary);
-    font-size: 11px;
-}
-
-.squash-count.over {
-    color: var(--red);
-}
-
-.squash-message {
-    min-height: 88px;
-    padding: 8px 10px;
-    color: var(--text);
-    background: var(--surface-0);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    outline: none;
-    resize: vertical;
-    font-family: inherit;
-    font-size: 12px;
-}
-
-.squash-message:focus {
-    border-color: var(--teal);
-}
-
-.reflog-modal {
-    width: min(720px, 94vw);
-}
-
-.reflog-warn {
-    margin: 10px 15px 0;
-}
-
-.reflog-list {
-    flex: 1;
-    min-height: 0;
-    overflow: auto;
-    margin: 8px 0;
-    padding: 0 14px 12px;
-}
-
-.reflog-day {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    padding: 8px 0 4px;
-    color: var(--text-muted);
-    background: var(--surface-1);
-    font-size: 10px;
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-}
-
-.reflog-row {
-    display: grid;
-    grid-template-columns: 16px minmax(0, 1fr) auto;
-    align-items: start;
-    column-gap: 10px;
-    padding: 5px 8px 5px 0;
-    border-radius: var(--radius-md);
-    transition: background 0.12s ease;
-}
-
-.reflog-row:hover {
-    background: color-mix(in srgb, var(--surface-3) 45%, transparent);
-}
-
-.reflog-row.current {
-    background: color-mix(in srgb, var(--teal) 8%, transparent);
-}
-
-/* Vertical rail + node: the line is drawn per row so rows connect seamlessly. */
-.reflog-track {
-    position: relative;
-    align-self: stretch;
-    display: flex;
-    justify-content: center;
-    min-height: 20px;
-}
-
-.reflog-track::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    width: 2px;
-    background: var(--line-soft);
-}
-
-.reflog-row.first .reflog-track::before {
-    top: 14px;
-}
-
-.reflog-node {
-    position: relative;
-    z-index: 1;
-    width: 9px;
-    height: 9px;
-    margin-top: 6px;
-    background: var(--node-color, var(--text-muted));
-    border: 2px solid var(--surface-1);
-    border-radius: 50%;
-    box-sizing: content-box;
-}
-
-.reflog-row.current .reflog-node {
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--teal) 22%, transparent);
-}
-
-.reflog-body {
-    min-width: 0;
-}
-
-.reflog-head {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    min-height: 22px;
-}
-
-.reflog-action {
-    flex: 0 0 auto;
-    padding: 1px 8px;
-    color: var(--node-color, var(--text-muted));
-    background: color-mix(in srgb, var(--node-color, var(--text-muted)) 14%, transparent);
-    border-radius: var(--radius-pill);
-    font-size: 10px;
-    font-weight: 600;
-}
-
-.reflog-selector {
-    flex: 0 0 auto;
-    color: var(--text-muted);
-    font-family: var(--font-mono);
-    font-size: 10px;
-}
-
-.reflog-message {
-    overflow: hidden;
-    color: var(--text);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: 12px;
-}
-
-.reflog-time {
-    padding-top: 4px;
-    color: var(--text-muted);
-    white-space: nowrap;
-    font-size: 11px;
-}
-
-.reflog-badge {
-    flex: 0 0 auto;
-    padding: 1px 7px;
-    border-radius: var(--radius-pill);
-    font-size: 10px;
-}
-
-.reflog-badge.current-badge {
-    color: var(--teal);
-    background: color-mix(in srgb, var(--teal) 14%, transparent);
-}
-
-.reflog-restore {
-    flex: 0 0 auto;
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-}
-
-/* Per-action node/badge colors. */
-.reflog-row.k-commit {
-    --node-color: var(--green);
-}
-.reflog-row.k-reset {
-    --node-color: var(--red);
-}
-.reflog-row.k-checkout {
-    --node-color: var(--blue);
-}
-.reflog-row.k-rebase {
-    --node-color: var(--purple);
-}
-.reflog-row.k-merge {
-    --node-color: var(--orange);
-}
-.reflog-row.k-cherry {
-    --node-color: var(--orange);
-}
-.reflog-row.k-branch {
-    --node-color: var(--teal);
-}
-
-.reflog-error {
-    margin: 0 15px 12px;
 }
 
 .context-menu,
@@ -11733,6 +11457,1057 @@ body {
 }
 .json-preview .jl {
     color: var(--purple, #bf5af2);
+}
+
+/* Interactive rebase (design 1B "Result preview", picked from a mockup): confirm-family shell, Plan pane on the left with
+   colour-coded command pills, Result pane on the right previewing the history the plan produces. */
+
+.confirm-dialog.rebase-dialog {
+    display: flex;
+    flex-direction: column;
+    width: min(800px, 94vw);
+    max-height: 84vh;
+}
+
+.rebase-count-chip {
+    flex: none;
+    padding: 3px 10px;
+    color: var(--text-secondary);
+    background: var(--surface-3);
+    border-radius: var(--radius-pill);
+    font-size: var(--font-sm);
+}
+
+.rebase-count-chip strong {
+    color: var(--text);
+    font-size: var(--font-sm);
+}
+
+.rebase-dialog .rebase-error {
+    margin: var(--space-4) var(--space-6) 0;
+    border-radius: var(--radius-card);
+}
+
+.rebase-panes {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    flex: 1;
+    min-height: 0;
+}
+
+.rebase-plan,
+.rebase-result {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding: var(--space-4);
+}
+
+.rebase-plan {
+    border-right: 1px solid var(--line-soft);
+}
+
+.rebase-result {
+    padding: var(--space-4) var(--space-6);
+    background: var(--surface-0);
+}
+
+.rebase-pane-label {
+    padding: 2px var(--space-3) var(--space-2);
+    color: var(--text-muted);
+    font-size: var(--font-xs);
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+}
+
+.rebase-result .rebase-pane-label {
+    padding-left: 0;
+}
+
+.rebase-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-height: 0;
+    overflow: auto;
+    outline: none;
+}
+
+.rebase-plan-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 34px;
+    padding: 0 var(--space-2) 0 var(--space-3);
+    border-radius: var(--radius-pill);
+    outline: none;
+}
+
+.rebase-plan-row:hover,
+.rebase-plan-row:focus,
+.rebase-plan-row:focus-within {
+    background: var(--surface-3);
+}
+
+.rebase-plan-row.dropped .rebase-subject,
+.rebase-plan-row.dropped .rebase-hash {
+    opacity: 0.45;
+    text-decoration: line-through;
+}
+
+/* The command pill is a native select dressed as a tinted chip: --cmd carries the command's colour. */
+.rebase-command {
+    --cmd: var(--text-secondary);
+    flex: none;
+    width: 70px;
+    height: 22px;
+    padding: 0 var(--space-3);
+    color: var(--cmd);
+    background: color-mix(in srgb, var(--cmd) 14%, transparent);
+    border: 1px solid color-mix(in srgb, var(--cmd) 38%, transparent);
+    border-radius: var(--radius-pill);
+    font-size: var(--font-sm);
+    font-weight: 600;
+    text-align: center;
+    text-align-last: center;
+    cursor: pointer;
+    outline: none;
+    appearance: none;
+}
+
+.rebase-command option {
+    color: var(--text);
+    background: var(--surface-1);
+}
+
+.rebase-command.c-reword {
+    --cmd: var(--blue);
+}
+
+.rebase-command.c-squash {
+    --cmd: var(--purple);
+}
+
+.rebase-command.c-fixup {
+    --cmd: var(--orange);
+}
+
+.rebase-command.c-edit {
+    --cmd: var(--green);
+}
+
+.rebase-command.c-drop {
+    --cmd: var(--red);
+}
+
+.rebase-subject,
+.rebase-message {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text);
+    font-size: var(--font-base);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.rebase-message {
+    height: 24px;
+    padding: 0 var(--space-3);
+    background: var(--surface-1);
+    border: 1px solid var(--line-soft);
+    border-radius: var(--radius-pill);
+    outline: none;
+}
+
+.rebase-message:focus {
+    border-color: var(--teal);
+}
+
+.rebase-row-actions {
+    display: flex;
+    gap: 2px;
+    opacity: 0;
+}
+
+.rebase-plan-row:hover .rebase-row-actions,
+.rebase-plan-row:focus-within .rebase-row-actions,
+.rebase-plan-row:focus .rebase-row-actions {
+    opacity: 1;
+}
+
+.rebase-row-actions .icon-btn {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+}
+
+.rebase-result-list {
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    overflow: auto;
+    list-style: none;
+}
+
+/* Each result commit hangs on one lane line: the dot's column draws the line down to the next row. */
+.rebase-result-row {
+    position: relative;
+    display: flex;
+    gap: var(--space-4);
+    padding-bottom: var(--space-5);
+}
+
+.rebase-result-row::before {
+    position: absolute;
+    top: 14px;
+    bottom: 0;
+    left: 5px;
+    width: 2px;
+    background: var(--teal);
+    content: '';
+}
+
+.rebase-result-row.base::before {
+    display: none;
+}
+
+.rebase-result-dot {
+    position: relative;
+    flex: none;
+    width: 12px;
+    height: 12px;
+    margin-top: 3px;
+    background: var(--teal);
+    border-radius: 50%;
+    box-shadow: 0 0 0 3px var(--surface-0);
+}
+
+.rebase-result-row.folded .rebase-result-dot {
+    background: var(--purple);
+}
+
+.rebase-result-row.pauses .rebase-result-dot {
+    background: var(--green);
+}
+
+.rebase-result-row.base .rebase-result-dot {
+    background: var(--surface-hover);
+}
+
+.rebase-result-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.rebase-result-text strong {
+    overflow: hidden;
+    color: var(--text);
+    font-size: var(--font-base);
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.rebase-result-text span {
+    color: var(--text-muted);
+    font-size: var(--font-sm);
+}
+
+.rebase-actions {
+    align-items: center;
+}
+
+.rebase-hint {
+    flex: 1;
+    min-width: 0;
+    color: var(--text-muted);
+    font-size: var(--font-sm);
+}
+
+.rebase-hint.warn {
+    color: var(--orange);
+}
+
+/* Squash (design 2B "Before / After", picked from a mockup): prompt-style header with an Onto row, the folded commits
+   beside the single commit they become, then the message field. Purple is the squash identity (graph scope, menu). */
+
+.confirm-dialog.squash-dialog {
+    width: min(560px, 92vw);
+}
+
+.prompt-title-row > svg.squash-title-icon {
+    color: var(--purple);
+}
+
+.squash-compare {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 32px minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-6) var(--space-6) 0;
+}
+
+.squash-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+    padding: var(--space-5);
+    background: var(--surface-0);
+    border: 1px solid var(--line-soft);
+    border-radius: var(--radius-card);
+}
+
+.squash-card.after {
+    background: color-mix(in srgb, var(--purple) 8%, transparent);
+    border-color: color-mix(in srgb, var(--purple) 35%, transparent);
+}
+
+.squash-card-label {
+    color: var(--text-muted);
+    font-size: var(--font-xs);
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+}
+
+.squash-card.after .squash-card-label {
+    color: var(--purple);
+}
+
+.squash-before-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    max-height: 168px;
+    overflow: auto;
+}
+
+.squash-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 22px;
+}
+
+.squash-row.after {
+    align-items: flex-start;
+}
+
+.squash-dot {
+    flex: none;
+    width: 9px;
+    height: 9px;
+    border: 2px solid var(--purple);
+    border-radius: 50%;
+}
+
+.squash-row.after .squash-dot {
+    width: 11px;
+    height: 11px;
+    margin-top: 3px;
+    background: var(--purple);
+    border: 0;
+}
+
+.squash-subject {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text-secondary);
+    font-size: var(--font-base);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.squash-after-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.squash-after-text strong {
+    overflow-wrap: anywhere;
+    color: var(--text);
+    font-size: var(--font-base);
+    font-weight: 600;
+    line-height: 1.35;
+}
+
+.squash-after-text span {
+    color: var(--text-muted);
+    font-size: var(--font-sm);
+}
+
+.squash-arrow {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    color: var(--purple);
+    background: color-mix(in srgb, var(--purple) 16%, transparent);
+    border-radius: 50%;
+}
+
+.squash-label {
+    display: flex;
+    justify-content: space-between;
+    color: var(--text-muted);
+    font-size: var(--font-sm);
+}
+
+.squash-count {
+    font-variant-numeric: tabular-nums;
+}
+
+.squash-count.warn {
+    color: var(--orange);
+}
+
+.squash-count.over {
+    color: var(--red);
+}
+
+.squash-message {
+    width: 100%;
+    min-height: 64px;
+    padding: var(--space-3) var(--space-5);
+    color: var(--text);
+    background: var(--surface-1);
+    border: 1px solid var(--line-soft);
+    border-radius: var(--radius-card);
+    font-family: inherit;
+    font-size: var(--font-base);
+    line-height: 1.5;
+    resize: vertical;
+    outline: none;
+}
+
+.squash-message:focus {
+    border-color: var(--teal);
+}
+
+.prompt-hint.squash-warn {
+    color: var(--orange);
+}
+
+/* Reflog (design 3A "Timeline chips", picked from a mockup): merge-style header, a segmented action filter, day
+   groups of pill rows led by a round icon chip in the action's colour (--kind), and a Restore pill per row. */
+
+.confirm-dialog.reflog-modal {
+    display: flex;
+    flex-direction: column;
+    width: min(660px, 92vw);
+    height: min(600px, 84vh);
+}
+
+.reflog-toolbar {
+    display: flex;
+    padding: 0 var(--space-6) var(--space-5);
+    border-bottom: 1px solid var(--line-soft);
+}
+
+.reflog-modal .merge-dialog-header {
+    border-bottom: 0;
+}
+
+.reflog-warn {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    margin: var(--space-4) var(--space-6) 0;
+    padding: 7px var(--space-5);
+    color: var(--orange);
+    background: color-mix(in srgb, var(--orange) 12%, transparent);
+    border-radius: var(--radius-pill);
+    font-size: var(--font-base);
+}
+
+.reflog-list {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: var(--space-2) var(--space-4) var(--space-4);
+    outline: none;
+}
+
+.reflog-day {
+    padding: var(--space-4) var(--space-4) var(--space-1);
+    color: var(--text-muted);
+    font-size: var(--font-xs);
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+}
+
+.reflog-row {
+    --kind: var(--text-muted);
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    min-height: 40px;
+    padding: 0 var(--space-2);
+    border-radius: var(--radius-pill);
+    outline: none;
+}
+
+.reflog-row:hover,
+.reflog-row:focus {
+    background: var(--surface-3);
+}
+
+.reflog-chip {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    color: var(--kind);
+    background: color-mix(in srgb, var(--kind) 14%, transparent);
+    border-radius: 50%;
+}
+
+.reflog-text {
+    display: flex;
+    flex: 1;
+    align-items: baseline;
+    gap: 7px;
+    min-width: 0;
+    font-size: var(--font-base);
+}
+
+.reflog-action {
+    flex: none;
+    color: var(--kind);
+    font-weight: 600;
+    text-transform: capitalize;
+}
+
+.reflog-message {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.reflog-time {
+    flex: none;
+    width: 72px;
+    color: var(--text-muted);
+    font-size: var(--font-sm);
+    text-align: right;
+}
+
+.reflog-current,
+.reflog-restore {
+    flex: none;
+    width: 84px;
+}
+
+.reflog-current {
+    padding: 3px 0;
+    color: var(--green);
+    background: color-mix(in srgb, var(--green) 14%, transparent);
+    border-radius: var(--radius-pill);
+    font-size: var(--font-sm);
+    font-weight: 600;
+    text-align: center;
+}
+
+.reflog-row .reflog-restore {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: 26px;
+    padding: 0;
+    font-size: var(--font-sm);
+    font-weight: 600;
+}
+
+.reflog-row.k-commit {
+    --kind: var(--green);
+}
+
+.reflog-row.k-reset {
+    --kind: var(--orange);
+}
+
+.reflog-row.k-checkout {
+    --kind: var(--blue);
+}
+
+.reflog-row.k-rebase {
+    --kind: var(--purple);
+}
+
+.reflog-row.k-merge {
+    --kind: var(--pink);
+}
+
+.reflog-row.k-cherry {
+    --kind: var(--red);
+}
+
+.reflog-row.k-branch {
+    --kind: var(--teal);
+}
+
+.reflog-error {
+    margin: 0 var(--space-6) var(--space-5);
+}
+
+/* File history (design 4B "Lane rail" + 4A's line counts, picked from a mockup): commits hang on one teal lane like
+   the graph, each with +N −M and a bar scaled to the largest change; the diff takes line numbers and can switch
+   between what the commit changed and everything since it (vs working tree). */
+
+.history-file-chip,
+.history-count-chip {
+    flex: none;
+    padding: 2px 9px;
+    border-radius: var(--radius-pill);
+    font-size: var(--font-sm);
+}
+
+.history-file-chip {
+    max-width: 40%;
+    overflow: hidden;
+    color: var(--teal);
+    background: color-mix(in srgb, var(--teal) 12%, transparent);
+    font-family: var(--font-mono);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.history-count-chip {
+    color: var(--text-muted);
+    background: var(--surface-3);
+}
+
+.history-body {
+    display: grid;
+    grid-template-columns: minmax(240px, 38%) minmax(0, 1fr);
+    flex: 1;
+    min-height: 0;
+}
+
+.history-list {
+    min-height: 0;
+    overflow: auto;
+    padding: var(--space-4) var(--space-5);
+    border-right: 1px solid var(--line-soft);
+    outline: none;
+}
+
+.history-row {
+    display: flex;
+    gap: var(--space-4);
+    cursor: pointer;
+    outline: none;
+}
+
+/* The rail column draws the lane through every row; the first row starts at its node, the last ends there. */
+.history-rail {
+    position: relative;
+    flex: none;
+    width: 14px;
+}
+
+.history-rail::before {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 6px;
+    width: 2px;
+    background: var(--teal);
+    content: '';
+}
+
+.history-row.first .history-rail::before {
+    top: 14px;
+}
+
+.history-row.last .history-rail::before {
+    bottom: calc(100% - 14px);
+}
+
+.history-node {
+    position: absolute;
+    top: 9px;
+    left: 2px;
+    width: 10px;
+    height: 10px;
+    background: var(--teal);
+    border-radius: 50%;
+    box-shadow: 0 0 0 3px var(--surface-1);
+}
+
+.history-row.selected .history-node {
+    top: 8px;
+    left: 1px;
+    width: 12px;
+    height: 12px;
+    background: var(--surface-1);
+    box-shadow:
+        0 0 0 2px var(--teal),
+        0 0 0 5px color-mix(in srgb, var(--teal) 25%, transparent);
+}
+
+.history-card {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    margin: 2px 0;
+    padding: 5px var(--space-4) 6px;
+    border-radius: var(--radius-card);
+}
+
+.history-row:hover .history-card,
+.history-row:focus .history-card {
+    background: var(--surface-hover);
+}
+
+.history-row.selected .history-card {
+    background: var(--surface-selected);
+}
+
+.history-subject {
+    overflow: hidden;
+    color: var(--text);
+    font-size: var(--font-base);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.history-row.selected .history-subject {
+    font-weight: 600;
+}
+
+.history-meta {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--text-muted);
+    font-size: var(--font-sm);
+}
+
+.history-meta-text {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.history-add,
+.history-del {
+    flex: none;
+    font-variant-numeric: tabular-nums;
+}
+
+.history-add {
+    color: var(--green);
+}
+
+.history-del {
+    color: var(--red);
+}
+
+.history-bar {
+    display: flex;
+    flex: none;
+    width: 44px;
+    height: 5px;
+    overflow: hidden;
+    background: var(--surface-3);
+    border-radius: var(--radius-pill);
+}
+
+.history-bar-add {
+    background: var(--green);
+}
+
+.history-bar-del {
+    background: var(--red);
+}
+
+.history-binary {
+    flex: none;
+    font-style: italic;
+}
+
+.history-diff-pane {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+}
+
+.history-diff-head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-6);
+    color: var(--text-muted);
+    font-size: var(--font-sm);
+    border-bottom: 1px solid var(--line-soft);
+}
+
+.history-diff-head code {
+    color: var(--text-secondary);
+    font-family: var(--font-mono);
+}
+
+.history-diff {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: var(--space-2) 0;
+    background: var(--diff-bg);
+    font-family: var(--font-mono);
+}
+
+.history-diff-line {
+    display: flex;
+    min-width: max-content;
+    /* opaque so the sticky line number covers code scrolled under it */
+    background: var(--diff-bg);
+}
+
+.history-ln {
+    position: sticky;
+    left: 0;
+    flex: none;
+    width: 48px;
+    padding-right: var(--space-4);
+    color: var(--text-muted);
+    background: inherit;
+    text-align: right;
+    user-select: none;
+}
+
+.history-diff-line pre {
+    margin: 0;
+    padding-right: var(--space-6);
+    color: var(--text);
+    line-height: 1.6;
+    white-space: pre;
+}
+
+.history-diff-line.hd-add {
+    background: color-mix(in srgb, var(--green) var(--diff-row-tint, 15%), var(--diff-bg));
+}
+
+.history-diff-line.hd-del {
+    background: color-mix(in srgb, var(--red) var(--diff-row-tint, 15%), var(--diff-bg));
+}
+
+.history-diff-line.hd-hunk pre {
+    color: var(--blue);
+}
+
+.history-diff .sidebar-empty {
+    color: var(--text-muted);
+}
+
+/* Blame (design 5B "Heat gutter + hover card", picked from a mockup): a 4px stripe whose strength is the commit's age
+   rank in this file (heat-0 oldest … heat-3 newest), author initials + age only where a commit's block starts, and
+   the details in a card on hover instead of repeating hash/author/date on every line. */
+
+.blame-legend {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--text-muted);
+    font-size: var(--font-sm);
+}
+
+.blame-legend-dots {
+    display: flex;
+    gap: 2px;
+}
+
+.blame-legend-dots > span {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+}
+
+.heat-0 {
+    background: var(--surface-3);
+}
+
+.heat-1 {
+    background: color-mix(in srgb, var(--teal) 30%, transparent);
+}
+
+.heat-2 {
+    background: color-mix(in srgb, var(--teal) 60%, transparent);
+}
+
+.heat-3 {
+    background: var(--teal);
+}
+
+.blame-body {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: var(--space-2) 0;
+    background: var(--diff-bg);
+    font-family: var(--font-mono);
+}
+
+.blame-line {
+    display: flex;
+    align-items: stretch;
+    min-width: max-content;
+}
+
+.blame-line.block-start {
+    box-shadow: inset 0 1px 0 var(--line-soft);
+}
+
+.blame-heat {
+    flex: none;
+    width: 4px;
+}
+
+.blame-gutter {
+    position: sticky;
+    left: 0;
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--space-2);
+    width: 116px;
+    padding: 0 var(--space-4);
+    overflow: hidden;
+    color: var(--text-muted);
+    background: var(--diff-bg);
+    font-family: var(--font-ui);
+    font-size: var(--font-sm);
+    white-space: nowrap;
+}
+
+.blame-initials {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    color: var(--tone);
+    background: color-mix(in srgb, var(--tone) 18%, transparent);
+    border-radius: 50%;
+    font-family: var(--font-ui);
+    font-size: var(--font-xs);
+    font-weight: 700;
+}
+
+.blame-initials.large {
+    width: 26px;
+    height: 26px;
+    font-size: var(--font-sm);
+}
+
+.blame-age {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.blame-ln {
+    flex: none;
+    width: 40px;
+    padding-right: var(--space-5);
+    color: var(--text-muted);
+    text-align: right;
+    user-select: none;
+}
+
+.blame-line pre {
+    margin: 0;
+    padding-right: var(--space-6);
+    color: var(--text);
+    line-height: 1.6;
+    white-space: pre;
+}
+
+.blame-line:hover {
+    background: color-mix(in srgb, var(--teal) 6%, transparent);
+}
+
+.blame-card {
+    position: absolute;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    width: 320px;
+    padding: var(--space-5) var(--space-6);
+    background: var(--surface-2);
+    border: 1px solid var(--line-soft);
+    border-radius: var(--radius-card);
+    box-shadow: 0 16px 48px var(--shadow);
+}
+
+:root[data-theme='dark'] .blame-card {
+    background: var(--glass-bg);
+    border-color: var(--glass-border);
+    backdrop-filter: blur(18px) saturate(1.4);
+}
+
+.blame-card-head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+}
+
+.blame-card-who {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.blame-card-who strong {
+    overflow: hidden;
+    color: var(--text);
+    font-size: var(--font-base);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.blame-card-who span {
+    color: var(--text-muted);
+    font-size: var(--font-sm);
+}
+
+.blame-card-hash {
+    padding: 2px var(--space-3);
+    color: var(--text-secondary);
+    background: var(--surface-3);
+    border-radius: var(--radius-pill);
+    font-family: var(--font-mono);
+    font-size: var(--font-sm);
+}
+
+.blame-card-subject {
+    color: var(--text);
+    font-size: var(--font-base);
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+
+.blame-card-actions {
+    display: flex;
+    gap: var(--space-2);
 }
 
 /* Respect the OS reduced-motion setting for every decorative transition/animation. */

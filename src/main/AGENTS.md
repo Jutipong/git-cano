@@ -74,10 +74,10 @@ every spawn. Keep that sweep too — the git envs we inject ourselves are added 
 - **Do not trust `git stash pop`'s exit code** for that result: simple-git treats a non-zero exit with empty stderr
   as success, and pop reports conflicts on stdout. `withStashedChanges()` captures `refs/stash` after the push and
   reports `stashKept` while that same tip is still there.
-- The renderer's `resolveCheckoutMode()` opens the dialog straight from the cached store status when it is dirty (main
-  re-checks before stashing); a cached-clean tree still gets one verification `git status`.
 - The same simple-git blind spot hits the stash list's Apply/Pop (`applyStash()` returns `{ conflicted }` from
   `git diff --diff-filter=U`) and `git commit` with nothing staged (empty `res.commit` → `commitMessage()` throws, no Undo entry).
+- The renderer's `resolveCheckoutMode()` opens the dialog straight from the cached store status when it is dirty (main
+  re-checks before stashing); a cached-clean tree still gets one verification `git status`.
 
 ## Logging
 
@@ -92,8 +92,6 @@ every spawn. Keep that sweep too — the git envs we inject ourselves are added 
   `git-cano.log.old` (overwritten each rotation). `emit()` swallows filesystem errors on purpose: logging
   must never take the app down.
 
-## Ref names (ambiguous short names)
-
 ## Push & force push
 
 - `push()` reads the branch and upstream from one `for-each-ref` (`headBranch()`), never `git status`. Keep `%(upstream)`:
@@ -102,6 +100,8 @@ every spawn. Keep that sweep too — the git envs we inject ourselves are added 
   with "(stale info)", because that is the commits the user has not seen. The `ls-remote` tip is only for the cases with nothing
   to protect: no tracking ref (lease = live tip) or a branch gone from the remote (lease = empty). Never lease on the live tip
   when a tracking ref exists — that turns the lease into a plain `--force`.
+
+## Ref names (ambiguous short names)
 
 When a branch and a tag share a name (e.g. `backup`), Git's short ref names get ambiguous, and that leaks
 into every command fed a name from the UI:
@@ -242,10 +242,11 @@ flows (merge/cherry-pick/rebase continuations) are owned by abort — never jour
   `main/git/history.ts` (`reflog:list` / `reflog:restore` IPC, `window.api.reflog` / `restoreReflog`,
   `ReflogEntry` in `shared/types.ts`). Unborn branches have no reflog — git exits non-zero,
   so `listReflog` catches and returns `[]` (modal shows "No reflog entries", never a raw fatal).
-- Modal (`ReflogModal.vue`, styles in `modern-ui.css` `.reflog-*`): timeline rail with
-  per-action node/badge colors via `actionKind()` (commit/reset/checkout/rebase/merge/
-  cherry/revert/branch), day-grouped sticky headers, relative time (`formatCommitDate`),
-  Restore per row behind `confirmDialog`. Opened from the command palette (`Reflog` item,
+- Modal (`ReflogModal.vue`, styles in `modern-ui.css` `.reflog-*`, design 3A): a segmented
+  filter (All / Commits / Checkouts / Resets & rebases), a round icon chip per action via
+  `actionKind()` (commit/reset/checkout/rebase/merge/cherry/revert/branch), day labels,
+  relative time (`formatCommitDate`), and a Restore pill behind
+  `confirmDialog`. Opened from the command palette (`Reflog` item,
   repo-gated); visibility flag is `repoStore.reflogOpen`.
 - Rules: restore requires a clean tree (dirty = disabled buttons + warning, no auto-stash);
   the restore itself journals a hard `reset` entry so it stays undoable (with the usual
@@ -285,6 +286,9 @@ flows (merge/cherry-pick/rebase continuations) are owned by abort — never jour
   `interactiveRebases` and pushes a hard `reset` entry when it finishes (in `start` or in
   `rebase:continue`). `rebaseContinue` returns `{ completed, undoable }` so FilePanel offers Undo
   only for the interactive rebase, never for a pull-rebase completion.
+- `RebaseEditor.vue` (design 1B) shows the plan beside a live Result preview
+  (`utils/rebaseResult.ts` `previewRebase()`: what the branch looks like after squash/fixup/drop).
+  No per-command shortcut keys — commands change through the select only.
 - `RebaseEditor.vue` is a planner only: it emits `done` (completed → App shows the Undo toast) or
   `paused` (conflicts/edit → modal closes, warning toast, FilePanel takes over).
 
@@ -292,7 +296,8 @@ flows (merge/cherry-pick/rebase continuations) are owned by abort — never jour
 
 - Squash is HEAD-range only: `getSquashPlan(target)` / `squashCommits(base, message)` in
   `main/git/rebase.ts` via `reset --soft base` + one commit (`squash:plan` / `squash:run` IPC,
-  `squashPlan` / `squashCommits` on `window.api`, `SquashPlan` in `shared/types.ts`).
+  `squashPlan` / `squashCommits` on `window.api`, `SquashPlan` in `shared/types.ts`; its `stats`
+  is `git diff --shortstat base HEAD` for the After card of `SquashModal.vue`, design 2B).
   Middle-slice squash is deliberately unsupported — it would need commit replay.
 - Selection (`GraphView.vue`): `Shift+click` extends a range from the last pick (or the open
   commit); plain click / `Esc` / right-click elsewhere clears. The scope is always

@@ -139,7 +139,7 @@
     /** Panel handles keyed by repo path — a v-for template ref needs the keyed function-ref form. */
     const terminalPanels = ref<Record<string, { focusActive: () => void; renameActive: () => void } | null>>({})
     /** Graph handle — Ctrl+F opens the collapsed commit search and takes the caret. */
-    const graphView = ref<{ focusSearch: () => void } | null>(null)
+    const graphView = ref<{ focusSearch: () => void; revealCommit: (hash: string) => boolean } | null>(null)
     type FullscreenOverlay = { toggleFullscreen: () => void }
     const diffView = ref<FullscreenOverlay | null>(null)
     const conflictView = ref<FullscreenOverlay | null>(null)
@@ -190,6 +190,12 @@
             selectedConflict.value = null
             selectedFile.value = sel
         }
+    }
+
+    /** Blame's "Show in graph": only commits already loaded in the graph can be revealed (the log is paged). */
+    function showBlameCommitInGraph(hash: string) {
+        if (graphView.value?.revealCommit(hash)) blameFile.value = null
+        else uiTransient.notify('That commit is not loaded in the graph yet — scroll the graph further and try again', 'warning')
     }
 
     function selectCommit(commit: CommitNode) {
@@ -1651,6 +1657,7 @@
             class="diff-overlay"
             :style="{ right: `${panelWidths.right + 14}px` }"
             :file="blameFile"
+            @show-commit="showBlameCommitInGraph"
             @close="blameFile = null" />
         <FilePreviewModal
             v-if="previewFile"
