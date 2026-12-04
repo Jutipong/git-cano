@@ -2619,8 +2619,20 @@ body {
     display: none;
 }
 
-.diff-pane-heads.compare .diff-pane-head.left:not(.hidden) {
-    border-right: 1px solid var(--line-soft);
+/* Compare (design C "Inset panes"): the heads sit on the stage's own surface with no dividers, inset 8px like the pane cards below;
+   with the minimap they also clear its 20px card and the 8px either side of it. */
+.diff-pane-heads.compare {
+    padding: 0 var(--space-3);
+    border-bottom: 0;
+}
+
+.diff-pane-heads.compare.with-minimap {
+    padding-right: calc(20px + 2 * var(--space-3));
+}
+
+.diff-pane-heads.compare .diff-pane-head {
+    padding: 0 var(--space-5) 0 var(--space-6);
+    border-left: 0;
 }
 
 .diff-pane-heads.compare .diff-pane-head.left:not(.hidden) + .diff-pane-head.right {
@@ -2674,11 +2686,37 @@ body {
     display: block;
 }
 
+/* The stage, the heads and the minimap's surround share one surface; the panes float on it as cards inset 8px left, right and below
+   (the bottom inset is counted in `paneChromeH` in DiffView.vue). */
+.diff-main:has(> .diff-body.compare) {
+    background: color-mix(in srgb, var(--surface-0) 60%, var(--diff-bg));
+}
+
 .compare-stage {
     position: sticky;
     top: 0;
     display: flex;
+    padding: 0 var(--space-3) var(--space-3);
     overflow: hidden;
+}
+
+/* A pane's card: the padding keeps the code off the card edge (8px left, 12px right) and the hover outline (`.compare-scope`) reaches
+   4px into it, so its halo is never cut. Top/bottom room is COMPARE_PAD_TOP / COMPARE_PAD_BOTTOM, the border COMPARE_CARD_BORDER. */
+.compare-card {
+    display: flex;
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 0 var(--space-5) 0 var(--space-3);
+    overflow: hidden;
+    background: var(--diff-bg);
+    border: 1px solid var(--line-soft);
+    border-radius: var(--radius-md);
+}
+
+.diff-body.compare.expand-left .compare-card.right,
+.diff-body.compare.expand-right .compare-card.left,
+.diff-view.full-file .compare-card.left {
+    display: none;
 }
 
 .diff-body.compare .split-pane {
@@ -2690,19 +2728,24 @@ body {
     border-left: 0;
 }
 
+/* The ribbons float between the cards: no surface or dividers of its own. */
 .compare-gutter {
     position: relative;
     flex: 0 0 48px;
-    box-sizing: content-box;
     overflow: hidden;
-    background: var(--surface-0);
-    border-right: 1px solid var(--line-soft);
-    border-left: 1px solid var(--line-soft);
 }
 
 .diff-body.compare:is(.expand-left, .expand-right) .compare-gutter,
 .diff-view.full-file .compare-gutter {
     display: none;
+}
+
+/* The minimap is a card of its own beside the stage, level with the pane cards. */
+.diff-body.compare + .diff-minimap {
+    margin: 0 var(--space-3) var(--space-3) 0;
+    overflow: hidden;
+    border: 1px solid var(--line-soft);
+    border-radius: var(--radius-sm);
 }
 
 .compare-ribbons {
@@ -2781,7 +2824,8 @@ body {
 }
 
 /* Outline of the hovered change block on each pane (above the rows, never catching the pointer): a thin line with a soft halo in the
-   side's colour, drawn 2px in from the pane edges. A side with no lines in the block gets a dashed line where the block would sit. */
+   side's colour, drawn 4px out from the pane edges into the pane's side inset. A side with no lines in the block gets a dashed line
+   where the block would sit. */
 .compare-scope {
     --scope-color: var(--red);
     position: absolute;
@@ -2796,7 +2840,7 @@ body {
 .compare-scope::before {
     content: '';
     position: absolute;
-    inset: 0 2px;
+    inset: 0 calc(-1 * var(--space-1));
     border: 1px solid color-mix(in srgb, var(--scope-color) 85%, transparent);
     border-radius: 7px;
     box-shadow:

@@ -694,6 +694,17 @@
 
     /* ---- Compare view: each pane renders only its own lines; both follow the shared split-row scroll ---- */
     const COMPARE_GUTTER_W = 48
+    /** Breathing room above the first and below the last compare row; the panes' side insets are `.compare-card` padding. */
+    const COMPARE_PAD_TOP = 4
+    const COMPARE_PAD_BOTTOM = 8
+    /** `.compare-card` border width: a pane's rows start this far below the stage top, so ribbons and outlines add it. */
+    const COMPARE_CARD_BORDER = 1
+    /**
+     * Stage height a pane cannot show rows in: the stage's bottom inset, the card borders and the horizontal scrollbar. The stage is a
+     * fixed viewport-tall box, so the spacer adds this back or the last line ends up under the scrollbar. Re-read after every render —
+     * the virtualized rows decide whether the scrollbar shows.
+     */
+    const paneChromeH = ref(0)
 
     interface ComparePaneRow extends CompareRow {
         i: number
@@ -840,7 +851,7 @@
                 rows.push({ ...compareRowAt(plan, itemsBySegment, side, i), i, style })
             }
             // The rendered window starts at a whole item; shifting it by the remainder keeps both panes on the shared scroll.
-            return { top, rows, shift: (itemTop(start) - top) * h }
+            return { top, rows, shift: (itemTop(start) - top) * h + COMPARE_PAD_TOP }
         }
         const left = pane('left')
         const right = pane('right')
@@ -857,10 +868,11 @@
         for (let s = first; s <= last; s++) {
             const segment = plan.segments[s]!
             if (segment.kind !== 'change') continue
-            const leftTop = (geometry.left[s]! - left.top) * h
-            const leftBottom = (geometry.left[s + 1]! - left.top) * h
-            const rightTop = (geometry.right[s]! - right.top) * h
-            const rightBottom = (geometry.right[s + 1]! - right.top) * h
+            const rowsTop = COMPARE_PAD_TOP + COMPARE_CARD_BORDER
+            const leftTop = (geometry.left[s]! - left.top) * h + rowsTop
+            const leftBottom = (geometry.left[s + 1]! - left.top) * h + rowsTop
+            const rightTop = (geometry.right[s]! - right.top) * h + rowsTop
+            const rightBottom = (geometry.right[s + 1]! - right.top) * h + rowsTop
             ribbons.push({
                 key: s,
                 kind: ribbonKind(segment.dels.length, segment.adds.length),
@@ -895,7 +907,7 @@
             if (!pane || !pane.offsetWidth) continue
             // The hidden-lines band sits above the block's first line, outside the block.
             const band = first && sideGaps.has(first) ? GAP_BAND_PX : 0
-            const y = (starts[s]! - top) * h + band
+            const y = (starts[s]! - top) * h + band + COMPARE_PAD_TOP + COMPARE_CARD_BORDER
             const height = Math.max(0, (starts[s + 1]! - starts[s]!) * h - band)
             scopes.push({
                 side,
@@ -1409,6 +1421,19 @@
         if (rightPaneEl.value) rightPaneEl.value.scrollLeft = 0
     }
 
+    /** Stage height the pane cannot show rows in (0 for a hidden pane); both panes are read, as Full width hides one. */
+    function paneChromeHeight(pane: HTMLElement | null): number {
+        return pane?.offsetWidth ? viewportH.value - pane.clientHeight : 0
+    }
+
+    watch(
+        compareView,
+        view => {
+            paneChromeH.value = view ? Math.max(paneChromeHeight(leftPaneEl.value), paneChromeHeight(rightPaneEl.value)) : 0
+        },
+        { flush: 'post' }
+    )
+
     onBeforeUnmount(() => {
         window.clearTimeout(lensTimer)
         if (scrollAnimation) cancelAnimationFrame(scrollAnimation)
@@ -1916,41 +1941,43 @@
                         class="compare-stage"
                         :style="{ height: `${viewportH}px` }"
                         @mouseleave="hoveredSegment = null">
-                        <div
-                            ref="leftPaneEl"
-                            class="split-pane left"
-                            @scroll.passive="onPaneScrollX('left', $event)">
+                        <div class="compare-card left">
                             <div
-                                class="split-pane-content"
-                                :style="{ transform: `translateY(${compareView.left.shift}px)` }">
-                                <template
-                                    v-for="r in compareView.left.rows"
-                                    :key="r.i">
-                                    <div
-                                        v-if="r.hunkHeader"
-                                        class="split-hunk-separator"
-                                        :title="r.hunkHeader.text">
-                                        <pre>{{ r.hunkHeader.text }}</pre>
-                                    </div>
-                                    <div
-                                        v-else
-                                        class="diff-line half"
-                                        :class="compareRowClass(r, hiddenGaps.left)"
-                                        :style="r.style"
-                                        :data-search="searchIndexMap.get(r.line)"
-                                        @mouseenter="event => onCompareRowEnter(r, event)"
-                                        @mouseleave="hideLens">
-                                        <span
-                                            class="ln"
-                                            @click.stop="event => showLensNow(r.line, event)"
-                                            >{{ r.line?.oldNo ?? '' }}</span
-                                        >
-                                        <pre
-                                            v-if="r.line"
-                                            :data-gap="hiddenGaps.left.get(r.line)"
-                                            v-html="htmlFor(r.line, r.index)" />
-                                    </div>
-                                </template>
+                                ref="leftPaneEl"
+                                class="split-pane left"
+                                @scroll.passive="onPaneScrollX('left', $event)">
+                                <div
+                                    class="split-pane-content"
+                                    :style="{ transform: `translateY(${compareView.left.shift}px)` }">
+                                    <template
+                                        v-for="r in compareView.left.rows"
+                                        :key="r.i">
+                                        <div
+                                            v-if="r.hunkHeader"
+                                            class="split-hunk-separator"
+                                            :title="r.hunkHeader.text">
+                                            <pre>{{ r.hunkHeader.text }}</pre>
+                                        </div>
+                                        <div
+                                            v-else
+                                            class="diff-line half"
+                                            :class="compareRowClass(r, hiddenGaps.left)"
+                                            :style="r.style"
+                                            :data-search="searchIndexMap.get(r.line)"
+                                            @mouseenter="event => onCompareRowEnter(r, event)"
+                                            @mouseleave="hideLens">
+                                            <span
+                                                class="ln"
+                                                @click.stop="event => showLensNow(r.line, event)"
+                                                >{{ r.line?.oldNo ?? '' }}</span
+                                            >
+                                            <pre
+                                                v-if="r.line"
+                                                :data-gap="hiddenGaps.left.get(r.line)"
+                                                v-html="htmlFor(r.line, r.index)" />
+                                        </div>
+                                    </template>
+                                </div>
                             </div>
                         </div>
                         <div class="compare-gutter">
@@ -2009,41 +2036,43 @@
                                     :d="ribbon.d" />
                             </svg>
                         </div>
-                        <div
-                            ref="rightPaneEl"
-                            class="split-pane right"
-                            @scroll.passive="onPaneScrollX('right', $event)">
+                        <div class="compare-card right">
                             <div
-                                class="split-pane-content"
-                                :style="{ transform: `translateY(${compareView.right.shift}px)` }">
-                                <template
-                                    v-for="r in compareView.right.rows"
-                                    :key="r.i">
-                                    <div
-                                        v-if="r.hunkHeader"
-                                        class="split-hunk-separator"
-                                        :title="r.hunkHeader.text">
-                                        <pre>{{ r.hunkHeader.text }}</pre>
-                                    </div>
-                                    <div
-                                        v-else
-                                        class="diff-line half"
-                                        :class="compareRowClass(r, hiddenGaps.right)"
-                                        :style="r.style"
-                                        :data-search="searchIndexMap.get(r.line)"
-                                        @mouseenter="event => onCompareRowEnter(r, event)"
-                                        @mouseleave="hideLens">
-                                        <span
-                                            class="ln"
-                                            @click.stop="event => showLensNow(r.line, event)"
-                                            >{{ r.line?.newNo ?? '' }}</span
-                                        >
-                                        <pre
-                                            v-if="r.line"
-                                            :data-gap="hiddenGaps.right.get(r.line)"
-                                            v-html="htmlFor(r.line, r.index)" />
-                                    </div>
-                                </template>
+                                ref="rightPaneEl"
+                                class="split-pane right"
+                                @scroll.passive="onPaneScrollX('right', $event)">
+                                <div
+                                    class="split-pane-content"
+                                    :style="{ transform: `translateY(${compareView.right.shift}px)` }">
+                                    <template
+                                        v-for="r in compareView.right.rows"
+                                        :key="r.i">
+                                        <div
+                                            v-if="r.hunkHeader"
+                                            class="split-hunk-separator"
+                                            :title="r.hunkHeader.text">
+                                            <pre>{{ r.hunkHeader.text }}</pre>
+                                        </div>
+                                        <div
+                                            v-else
+                                            class="diff-line half"
+                                            :class="compareRowClass(r, hiddenGaps.right)"
+                                            :style="r.style"
+                                            :data-search="searchIndexMap.get(r.line)"
+                                            @mouseenter="event => onCompareRowEnter(r, event)"
+                                            @mouseleave="hideLens">
+                                            <span
+                                                class="ln"
+                                                @click.stop="event => showLensNow(r.line, event)"
+                                                >{{ r.line?.newNo ?? '' }}</span
+                                            >
+                                            <pre
+                                                v-if="r.line"
+                                                :data-gap="hiddenGaps.right.get(r.line)"
+                                                v-html="htmlFor(r.line, r.index)" />
+                                        </div>
+                                    </template>
+                                </div>
                             </div>
                         </div>
                         <div
@@ -2053,7 +2082,10 @@
                             :class="[scope.side, { empty: scope.empty }]"
                             :style="scope.style" />
                     </div>
-                    <div :style="{ height: `${Math.max(0, visualRowCount() * rowHeight - viewportH)}px` }" />
+                    <div
+                        :style="{
+                            height: `${Math.max(0, visualRowCount() * rowHeight + COMPARE_PAD_TOP + COMPARE_PAD_BOTTOM + paneChromeH - viewportH)}px`,
+                        }" />
                 </template>
 
                 <template v-else-if="ui.diffViewMode === 'split'">
