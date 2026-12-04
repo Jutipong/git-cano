@@ -2,6 +2,8 @@
     import { errorMessage } from '@shared/errors'
     import { storeToRefs } from 'pinia'
     import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, onUnmounted, provide, ref, watch } from 'vue'
+    import ICatppuccinFolderOpen from '~icons/catppuccin/folder-open'
+    import ICodiconCloudDownload from '~icons/codicon/cloud-download'
     import ILucideChevronLeft from '~icons/lucide/chevron-left'
     import ILucideUndo2 from '~icons/lucide/undo-2'
     import ILucideX from '~icons/lucide/x'
@@ -13,8 +15,6 @@
     import FilePanel from './components/FilePanel.vue'
     import GraphView from './components/GraphView.vue'
     import KittScanner from './components/KittScanner.vue'
-    import OpenRepoMenu from './components/OpenRepoMenu.vue'
-    import OpenRepoModal from './components/OpenRepoModal.vue'
     import PromptDialog from './components/PromptDialog.vue'
     import ShortcutsModal from './components/ShortcutsModal.vue'
     import Sidebar from './components/Sidebar.vue'
@@ -48,7 +48,7 @@
     } from './utils/panelLayout'
     import { beginPersistenceBurst, endPersistenceBurst } from './utils/persistStorage'
     import { promptDialog } from './utils/prompt'
-    import { eventToCombos, mainKeysOf } from './utils/shortcuts'
+    import { eventToCombos, formatCombo, mainKeysOf } from './utils/shortcuts'
     import { SPLASH_MIN_MS } from './utils/splash'
     import {
         layoutRects,
@@ -318,7 +318,6 @@
     const squashTarget = ref<CommitNode | null>(null)
     const stashCreateOpen = ref(false)
     const cloneOpen = ref(false)
-    const openRepoOpen = ref(false)
 
     // Splash visibility is stabilized by the shared composable: the boot cover stays for the shared
     // minimum after `booted` flips, and the switch cover for the minimum after `switchingWorkspace`
@@ -336,16 +335,6 @@
 
     function openNewRepo() {
         void repoStore.pickAndOpen()
-    }
-
-    function openLocalFromChooser() {
-        openRepoOpen.value = false
-        openNewRepo()
-    }
-
-    function openCloneFromChooser() {
-        openRepoOpen.value = false
-        cloneOpen.value = true
     }
 
     /**
@@ -1570,16 +1559,49 @@
                     alt="Git Cano"
                     class="app-empty-logo" />
             </span>
-            <strong>No repository opened</strong>
+            <strong>Welcome to Git Cano</strong>
+            <p class="app-empty-subtitle">Open a repository to see its graph, changes and branches.</p>
+            <div class="app-empty-cards">
+                <button
+                    class="app-empty-card"
+                    @click="openNewRepo">
+                    <span class="app-empty-card-icon">
+                        <i-catppuccin-folder-open
+                            width="20"
+                            height="20"
+                            aria-hidden="true" />
+                    </span>
+                    <span class="app-empty-card-text">
+                        <strong>Open from local</strong>
+                        <span>Pick a folder that is already a Git repository</span>
+                    </span>
+                    <kbd>{{ formatCombo(ui.getShortcut('openRepo')) }}</kbd>
+                </button>
+                <button
+                    class="app-empty-card"
+                    @click="cloneOpen = true">
+                    <span class="app-empty-card-icon">
+                        <i-codicon-cloud-download
+                            width="20"
+                            height="20"
+                            aria-hidden="true" />
+                    </span>
+                    <span class="app-empty-card-text">
+                        <strong>Clone from URL</strong>
+                        <span>Copy a remote repository to this computer</span>
+                    </span>
+                    <kbd>{{ formatCombo(ui.getShortcut('cloneRepo')) }}</kbd>
+                </button>
+            </div>
             <div
                 v-if="showEmptyWorkspace"
                 class="app-empty-workspace">
                 <span class="app-empty-workspace-label">Workspace</span>
                 <WorkspaceButton />
             </div>
-            <OpenRepoMenu
-                label="Open repository"
-                @open="openRepoOpen = true" />
+            <p class="app-empty-hint">
+                Press <kbd>{{ formatCombo(ui.getShortcut('commandPalette')) }}</kbd> for every command
+            </p>
         </div>
         <ConflictView
             v-if="selectedConflict && repo"
@@ -1651,11 +1673,6 @@
         <StashCreateModal
             v-if="stashCreateOpen"
             @close="stashCreateOpen = false" />
-        <OpenRepoModal
-            v-if="openRepoOpen"
-            @close="openRepoOpen = false"
-            @open-local="openLocalFromChooser"
-            @clone="openCloneFromChooser" />
         <CloneRepoModal
             v-if="cloneOpen"
             @close="cloneOpen = false" />

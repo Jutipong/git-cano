@@ -18,14 +18,12 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   the strip jump); inactive ones hover as a faint pill. light-retro and both Win9x themes
   hide the slider and keep the capsule with their bevelled active tab. The `Open in` trigger (`OpenInButton.vue`, icon-only lucide
   `square-arrow-out-up-right`) and the open-repo trigger (`OpenRepoButton.vue`, lucide `plus`, opens a
-  `ContextMenu` like `OpenInButton`; the labelled empty-state variant in `OpenRepoMenu.vue` keeps
-  `folder-plus`) are round 28px icons with no fill behind a hairline in `.tab-group-actions`. At rest only
+  `ContextMenu` like `OpenInButton`) are round 28px icons with no fill behind a hairline in `.tab-group-actions`. At rest only
   the glyph is coloured (`+` green, open-in teal); the pill tint appears on hover or while their menu is open. They sit
   at the right end of the tab strip, **outside** `.tab-scroll`, so many open repos scroll under a
   20px right-edge fade instead of pushing or covering them (the track carries matching end padding
   so the last tab scrolls clear of the fade). The open-repo menu lists Open from local / Clone from URL
-  (catppuccin `folder` / `folder-git`, shortcut hints on the right). The `OpenRepoModal.vue` choice
-  dialog is now only opened from the empty-state button.
+  (catppuccin `folder` / `folder-git`, shortcut hints on the right).
   The right pill has no branch chip: it is one segmented control spanning the column and 40px tall
   (centred in the 48px bar, taller than the 34px left pill), four full-height
   `.sync-chip` segments (4px pill inset, 2px gaps) split by `.sync-sep` hairlines — a hairline fades out
@@ -54,6 +52,10 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   Brand icon `assets/cano.svg` sits at the top of the toolbar (`.sidebar-brand-icon`);
   the same asset drives the splash (`.splash-logo-image`) and no-repo empty state
   (`.app-empty-logo`) in `App.vue`. `Welcome.vue` was deleted — do not reintroduce it.
+  The empty state (design 7A) is inline in `App.vue`: logo + greeting, two `.app-empty-card` buttons
+  (Open from local → `openNewRepo()`, Clone from URL → `cloneOpen`) with their `openRepo` / `cloneRepo`
+  shortcuts as `kbd` via `formatCombo`, the Workspace pill (`WorkspaceButton`, e2e uses
+  `.app-empty .workspace-btn`) and the command-palette hint. No chooser dialog sits in between.
   The sections are a **flat list**, not cards: they sit straight on the sidebar surface,
   separated by a 1px `--line-soft` divider, with a 30px transparent header and the count as
   plain right-aligned text (no pill). Rows keep their pill shape, 30px height and
