@@ -18,12 +18,13 @@ Browse history, stage hunks, manage branches, and commit — all in one calm win
 
 </div>
 
-![git-cano overview](docs/screenshots/01-overview.png)
+![git-cano: commit graph, branches, and staged changes](docs/screenshots/overview.png)
 
 ## Highlights
 
 |                            |                                                                                                      |
 | -------------------------- | ---------------------------------------------------------------------------------------------------- |
+| 🔀 **Compare view**        | Both versions of a file in full, side by side, with every change block linked across the gutter.     |
 | ⚡ **Fast on big repos**   | Local data renders first, remote tags load in the background, and the commit graph is virtualized.   |
 | 🧭 **Everything in reach** | A command palette for repos, branches, actions, and settings — plus rebindable shortcuts.            |
 | 🖥️ **A real terminal**     | Tabbed PTY shells per repo that survive tab switches, with Thai-friendly Unicode widths.             |
@@ -33,17 +34,63 @@ Browse history, stage hunks, manage branches, and commit — all in one calm win
 
 ## Screenshots
 
-| Commit history                                 | Side-by-side diff                          |
-| ---------------------------------------------- | ------------------------------------------ |
-| ![Commit graph](docs/screenshots/02-graph.png) | ![Diff view](docs/screenshots/03-diff.png) |
+<table>
+  <tr>
+    <td colspan="2">
+      <img src="docs/screenshots/compare.png" alt="Compare view: old and new file in full, with change blocks linked across the gutter" />
+      <p align="center"><b>Compare view</b><br /><sub>Read both versions in full — ribbons connect each change block to its counterpart</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/diff.png" alt="Side-by-side diff of a working-tree file" />
+      <p align="center"><b>Side-by-side diff</b><br /><sub>Word-level highlights, minimap, and hunk navigation</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/conflict.png" alt="Conflict resolver with ours, theirs, and merged output" />
+      <p align="center"><b>Conflict resolver</b><br /><sub>Pick ours, theirs, or both — per conflict or per line</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/rebase.png" alt="Interactive rebase dialog with plan and result preview" />
+      <p align="center"><b>Interactive rebase</b><br /><sub>Reorder, squash, or drop — and preview the result first</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/file-history.png" alt="File history with line counts per commit" />
+      <p align="center"><b>File history</b><br /><sub>Every commit that touched a file, with line counts</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/terminal.png" alt="Built-in terminal panel under the commit graph" />
+      <p align="center"><b>Built-in terminal</b><br /><sub>Tabbed shells per repo, docked or full height</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/palette.png" alt="Command palette" />
+      <p align="center"><b>Command palette</b><br /><sub>Repos, branches, actions, and settings from one box</sub></p>
+    </td>
+  </tr>
+</table>
 
-| Terminal                                            | Command palette                                     |
-| --------------------------------------------------- | --------------------------------------------------- |
-| ![Terminal panel](docs/screenshots/05-terminal.png) | ![Command palette](docs/screenshots/07-palette.png) |
+<details>
+<summary><b>Themes</b> — six built in</summary>
+<br />
 
-| Conflict resolver                                             | Win9x theme                                         |
-| ------------------------------------------------------------- | --------------------------------------------------- |
-| ![Conflict resolver](docs/screenshots/06-rebase-conflict.png) | ![Win9x theme](docs/screenshots/08-theme-win9x.png) |
+<table>
+  <tr>
+    <td width="33%" align="center"><img src="docs/screenshots/overview.png" alt="Dark theme" /><br /><sub>Dark</sub></td>
+    <td width="33%" align="center"><img src="docs/screenshots/theme-dark-modern.png" alt="Dark Modern theme" /><br /><sub>Dark Modern</sub></td>
+    <td width="33%" align="center"><img src="docs/screenshots/theme-win9x-dark.png" alt="Win9x Dark theme" /><br /><sub>Win9x Dark</sub></td>
+  </tr>
+  <tr>
+    <td width="33%" align="center"><img src="docs/screenshots/theme-light.png" alt="Light theme" /><br /><sub>Light</sub></td>
+    <td width="33%" align="center"><img src="docs/screenshots/theme-light-retro.png" alt="Light Retro theme" /><br /><sub>Light Retro</sub></td>
+    <td width="33%" align="center"><img src="docs/screenshots/theme-win9x.png" alt="Win9x theme" /><br /><sub>Win9x</sub></td>
+  </tr>
+</table>
+
+</details>
 
 ## Install
 
@@ -88,7 +135,8 @@ Right-click **Git Cano → Open** the first time you launch it.
 
 - Interactive commit graph with branch/tag chips, author details, and search.
 - Solo a branch to focus its history; files that branch never touched fade in Changes.
-- Unified or side-by-side diffs with word-level highlights, image diffs, and binary detection.
+- Inline, side-by-side, or Compare diffs with word-level highlights, image diffs, and binary detection.
+- Compare view shows both versions in full and links each change block across the gutter.
 - Find in a diff, copy either side's full file, or expand a pane to full width and fullscreen.
 - Blame lens, blame report, per-file history with line counts, and a reflog viewer.
 - Rendered Markdown and JSON previews; PDFs open in your default app.
