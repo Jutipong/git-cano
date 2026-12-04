@@ -57,6 +57,8 @@ every spawn. Keep that sweep too — the git envs we inject ourselves are added 
   `refreshWorktreeStatus()` (status only), while `.git` events keep the full-refresh path.
 - Filter only the root `.git` path in the worktree watcher. Do not reuse the `.git` watcher's `index`/`*.lock` name
   filter — worktree files can legitimately be named `index` or end in `.lock`.
+- The `.git` watcher ignores `FETCH_HEAD`: every fetch rewrites it (editors autofetch in the background), and real ref updates
+  still arrive through the `refs` / `packed-refs` events.
 - Every watcher gets an `on('error')` handler that logs and drops it; a watcher error must never crash the main
   process. Focus refresh + the auto-refresh interval remain the fallback.
 

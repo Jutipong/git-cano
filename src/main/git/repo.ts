@@ -314,6 +314,8 @@ function watchRepo(dir: string): void {
         const dirWatcher = fs.watch(gitDir, (_event, filename) => {
             const name = typeof filename === 'string' ? filename : ''
             if (!name || name === 'index' || name.endsWith('.lock')) return
+            // Every fetch rewrites FETCH_HEAD, even a no-op background fetch by an editor; ref updates still arrive via the refs watcher.
+            if (name === 'FETCH_HEAD') return
             // Remotes live in `.git/config` — drop the cached answer so the next refresh re-reads it.
             if (name === 'config') hasRemoteCache.delete(dir)
             emit()
