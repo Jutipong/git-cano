@@ -221,7 +221,8 @@ Panel/modal component patterns. Loaded automatically when working under
   oversized and missing sides report an error). Full width hides the other pane and lets the chosen
   pane span 100%; pressing it again restores 50/50, switching sides swaps the expansion (compare also
   hides its gutter). Both reset on file switch, inline mode and `fullFileView`; the minimap draws the
-  expanded side alone.
+  expanded side alone. The full-file viewer (ALL FILES on an unchanged file) has no pane heads, so it
+  gets one `Copy` button in the header's centre group (`.diff-copy-btn`) that copies the same blob.
 - **Large-view memory**: split mode resolves rows through a segment plan
   (`splitPlan` / `splitRowAt`, virtualized per visible row) instead of a `sideBySide`
   array over every line — do not reintroduce a full row array. Meta rows (diff header,

@@ -1601,6 +1601,22 @@
                         height="13" />
                     Browser
                 </button>
+                <!-- Full-file view has no Old/New pane heads, so its Copy lives here. -->
+                <button
+                    v-if="fullFileView"
+                    class="btn small diff-copy-btn"
+                    title="Copy the full file content"
+                    :disabled="copySide !== null"
+                    @click="copyAll('right')">
+                    <ThinkSpinner
+                        v-if="copySide === 'right'"
+                        compact />
+                    <i-lucide-copy
+                        v-else
+                        width="13"
+                        height="13" />
+                    Copy
+                </button>
                 <div class="segmented diff-header-actions">
                     <button
                         class="icon-btn"
