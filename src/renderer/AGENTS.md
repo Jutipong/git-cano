@@ -137,7 +137,10 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   30px, muted uppercase title on a 15px inset, count as plain right-aligned text before the text
   actions, and a hairline divider between groups (`.file-groups > .group-header ~ .group-header`).
   Folder rows share the file rows' pill (`margin: 1px 6px`, 26px) so chevrons and badges line up,
-  and `.dir-count` is plain text. `CollapseAllButton.vue` is one variant everywhere (sidebar
+  and `.dir-count` is plain text. Folder folds live in two sets in `FilePanel.vue`: `collapsedDirs` for the
+  changed groups (staged / unstaged / commit) and `collapsedAllDirs` for the all-files view, which opens folded
+  on every new view (entering it, another commit, another repo — a plain refresh keeps the folds). Never fold
+  the changed tree from the all-files toggle. `CollapseAllButton.vue` is one variant everywhere (sidebar
   toolbar + group headers): bare lucide `chevrons-down-up`, swapped for `chevrons-up-down` in
   green once every folder is collapsed. The commit box follows suit: the MESSAGE header is a 30px
   muted uppercase row with the title counter as plain right-aligned text (`59 / 72`, orange past 50,

@@ -31,6 +31,8 @@ export interface Fixtures {
     chipRepo: string
     /** Clean repo with `other` (non-overlapping) and `clash` (same-file) branches for the worktree watcher + stash switch specs. */
     watchRepo: string
+    /** Nested folders (`a/`, `b/`, `b/c/`) with `a/x.txt` modified in the worktree, for the Changes panel's folder folding. */
+    treeRepo: string
 }
 
 const META_FILE = path.join(os.tmpdir(), 'git-cano-e2e-fixtures.json')
@@ -436,6 +438,16 @@ function createChipRepo(root: string): string {
     return dir
 }
 
+function createTreeRepo(root: string): string {
+    const dir = path.join(root, 'tree-repo')
+    initRepo(dir)
+    for (const file of ['a/x.txt', 'b/y.txt', 'b/c/z.txt']) write(dir, file, 'one\n')
+    run(dir, ['add', '.'])
+    commit(dir, 'chore: base')
+    write(dir, 'a/x.txt', 'two\n')
+    return dir
+}
+
 export function createFixtures(): Fixtures {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'git-cano-e2e-fixtures-'))
     const fixtures: Fixtures = {
@@ -452,6 +464,7 @@ export function createFixtures(): Fixtures {
         mergeRepo: createMergeRepo(root),
         chipRepo: createChipRepo(root),
         watchRepo: createWatchRepo(root),
+        treeRepo: createTreeRepo(root),
     }
     return fixtures
 }

@@ -101,6 +101,8 @@
     )
     const commitFileList = computed(() => (isWorkdir.value ? [] : (props.files as CommitFile[])))
     const allPaths = ref<string[]>([])
+    /** Set when a new all-files view starts: its folders fold once the list arrives, because the list is loaded after the switch. */
+    let collapseAllOnLoad = false
     let allFilesRequest = 0
     const allFiles = computed(() => {
         const paths = new Set(allPaths.value)
@@ -270,17 +272,23 @@
         }
     }
 
+    /** Folded folders of the changed groups (staged / unstaged / commit), kept apart from the all-files tree's own set. */
     const collapsedDirs = reactive(new Set<string>())
+    const collapsedAllDirs = reactive(new Set<string>())
+    function collapsedSetFor(group: string): Set<string> {
+        return group === 'all' ? collapsedAllDirs : collapsedDirs
+    }
     function dirKey(group: string, path: string) {
         return `${group}:${path}`
     }
     function isDirCollapsed(group: string, path: string) {
-        return collapsedDirs.has(dirKey(group, path))
+        return collapsedSetFor(group).has(dirKey(group, path))
     }
     function toggleDir(group: string, path: string) {
+        const collapsed = collapsedSetFor(group)
         const key = dirKey(group, path)
-        if (collapsedDirs.has(key)) collapsedDirs.delete(key)
-        else collapsedDirs.add(key)
+        if (collapsed.has(key)) collapsed.delete(key)
+        else collapsed.add(key)
     }
     function expandFileDir(row: HTMLElement): boolean {
         if (!row.classList.contains('dir-row')) return false
@@ -305,7 +313,7 @@
     const stagedDirPaths = computed(() => dirPaths(staged.value))
     const unstagedDirPaths = computed(() => dirPaths([...unstaged.value, ...untracked.value]))
     const commitDirPaths = computed(() => dirPaths(commitFileList.value))
-    /** Derived from collapsedDirs so manually collapsed folders stay in sync. Each group collapses on its own. */
+    /** Derived from the group's collapsed set so manually collapsed folders stay in sync. Each group collapses on its own. */
     function allDirsCollapsed(group: string, paths: string[]): boolean {
         return paths.length > 0 && paths.every(path => isDirCollapsed(group, path))
     }
@@ -314,18 +322,19 @@
         return ui.fileViewMode === 'tree' && paths.length > 0
     }
     function toggleAllDirs(group: string, paths: string[]) {
+        const collapsedSet = collapsedSetFor(group)
         const collapsed = allDirsCollapsed(group, paths)
         for (const path of paths) {
             const key = dirKey(group, path)
-            if (collapsed) collapsedDirs.delete(key)
-            else collapsedDirs.add(key)
+            if (collapsed) collapsedSet.delete(key)
+            else collapsedSet.add(key)
         }
     }
     /** The collapsed set `flattenTree` expects only holds this group's folder paths. */
     function collapsedForGroup(group: string): Set<string> {
         const prefix = `${group}:`
         const collapsed = new Set<string>()
-        for (const key of collapsedDirs) {
+        for (const key of collapsedSetFor(group)) {
             if (key.startsWith(prefix)) collapsed.add(key.slice(prefix.length))
         }
         return collapsed
@@ -355,6 +364,11 @@
             )
                 return
             allPaths.value = [...new Set(paths)]
+            if (collapseAllOnLoad) {
+                collapseAllOnLoad = false
+                collapsedAllDirs.clear()
+                for (const path of allDirPaths.value) collapsedAllDirs.add(dirKey('all', path))
+            }
         } catch (error) {
             if (request !== allFilesRequest) return
             allPaths.value = []
@@ -362,9 +376,15 @@
         }
     }
 
-    watch([() => ui.fileFilterMode, () => props.mode, () => props.commitHash, () => repoStore.repo?.path], () => void loadAllFiles(), {
-        immediate: true,
-    })
+    // Each new view of the all-files list (entering it, another commit, another repo) opens folded; a plain refresh keeps the folds.
+    watch(
+        [() => ui.fileFilterMode, () => props.mode, () => props.commitHash, () => repoStore.repo?.path],
+        () => {
+            collapseAllOnLoad = true
+            void loadAllFiles()
+        },
+        { immediate: true }
+    )
 
     async function refreshPanel() {
         if (pending.value) return

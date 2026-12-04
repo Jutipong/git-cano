@@ -25,6 +25,8 @@ Testing rules for the two layers. Overall architecture lives in the root `AGENTS
       toggle, hover preview that opens over the rail without moving the graph, keyboard pin,
       Esc close, and the splitter returning with the full sidebar.
     - `conflict.spec.ts` covers the conflict flow.
+    - `file-tree.spec.ts` covers the Changes panel's folder folding on `treeRepo`: the all-files view opens folded on
+      every entry, and the changed-files tree keeps its own folds.
     - `cherry-pick.spec.ts` covers the cherry-pick flow from the commit menu and by dragging a commit onto a
       branch: dirty-tree block, clean pick + Undo, conflict error dialog (abort), and the switch-then-pick path.
     - `clone.spec.ts` covers the Clone dialog: Root folder prefilled from the last clone root (seeded through
