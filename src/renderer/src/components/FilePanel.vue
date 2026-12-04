@@ -448,22 +448,52 @@
         return run(fn, ok, busyLabel, true)
     }
 
+    /**
+     * Commit, then optionally push. A failed push must not read as a failed commit: the commit already landed, so the message box is
+     * cleared (a retry would only hit "nothing to commit") and the error says the push is what failed.
+     */
+    async function commitThenPush(
+        text: string,
+        push: boolean,
+        repoPath?: string,
+        busyLabel?: string,
+        stageAllFirst = false
+    ): Promise<boolean> {
+        let committed = false
+        const ok = await run(
+            async () => {
+                if (stageAllFirst) await window.api.stageAll(repoPath)
+                await window.api.commitWithAmend(text, false, repoPath)
+                committed = true
+                if (!push) return
+                try {
+                    await window.api.push(false, repoPath)
+                } catch (error) {
+                    throw new Error(`Committed, but push failed: ${errorMessage(error)}`)
+                }
+            },
+            null,
+            busyLabel
+        )
+        if (committed) message.value = ''
+        // run() skips its refresh when the action throws — the new commit still has to show up.
+        if (committed && !ok) void props.refresh()
+        return ok
+    }
+
     async function doCommit(push = false) {
         if (!message.value.trim()) {
             notify('Enter a commit message first', 'warning')
             return
         }
+        // Ctrl/Cmd+Enter reaches here without the Commit button's disabled check.
+        if (staged.value.length === 0) {
+            notify('Stage changes first', 'warning')
+            return
+        }
         const text = message.value.trim()
-        const ok = await run(
-            async () => {
-                await window.api.commitWithAmend(text, false)
-                if (push) await window.api.push()
-            },
-            null,
-            push ? 'Committing and pushing…' : 'Committing…'
-        )
+        const ok = await commitThenPush(text, push, undefined, push ? 'Committing and pushing…' : 'Committing…')
         if (!ok) return
-        message.value = ''
         if (push) notify('Committed and pushed successfully', 'success')
         // A pushed commit already lives on the remote — local undo would desync, so no Undo offered.
         else void notifyUndoable(repoStore.repo?.path, 'Committed successfully')
@@ -513,13 +543,8 @@
             message.value = generated
             if (generated && ui.aiCommitMode !== 'off') {
                 const mode = ui.aiCommitMode
-                const ok = await run(async () => {
-                    await window.api.stageAll(repoPath)
-                    await window.api.commitWithAmend(generated, false, repoPath)
-                    if (mode === 'commit-push') await window.api.push(false, repoPath)
-                }, null)
+                const ok = await commitThenPush(generated, mode === 'commit-push', repoPath, undefined, true)
                 if (!ok) return
-                message.value = ''
                 if (mode === 'commit-push') notify('Committed and pushed successfully', 'success')
                 else void notifyUndoable(repoPath, 'Committed successfully')
             }

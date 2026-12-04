@@ -30,6 +30,8 @@ export async function commitMessage(message: string, amend: boolean, dir?: strin
         .then(out => out.trim())
         .catch(() => null)
     const res = amend ? await g.commit(message, undefined, { '--amend': null }) : await g.commit(message)
+    // "nothing to commit" exits 1 on stdout with an empty stderr, which simple-git resolves with no commit hash.
+    if (!res.commit) throw new Error('Nothing to commit — stage changes first')
     if (headBefore) {
         pushUndo({
             label: amend ? 'amend' : 'commit',
