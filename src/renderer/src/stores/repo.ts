@@ -108,14 +108,15 @@ export const useRepoStore = defineStore('repo', () => {
     const loadedPath = ref<string | null>(null)
     /** When the last successful full refresh() finished — lets the watcher skip its own late echo. */
     let lastRefreshAt = 0
-    const commitFiles = ref<CommitFile[]>([])
+    // shallowRef: a large commit lists thousands of files and the list is only ever replaced wholesale.
+    const commitFiles = shallowRef<CommitFile[]>([])
     const loadingCommitDetails = ref(false)
     /** True while a repo-switch-driven refresh is in flight — drives the small graph spinner (cache is painted underneath). */
     const refreshingRepo = ref(false)
     const commitMessage = ref('')
     const commitAuthor = ref('')
     const commitDate = ref('')
-    const stashFiles = ref<CommitFile[]>([])
+    const stashFiles = shallowRef<CommitFile[]>([])
     const repoState = ref<RepoState>({ merging: false, rebasing: false, cherryPicking: false })
     const loadedSession = loadSavedSession()
     const session = ref<PersistedSession>(loadedSession.session)
