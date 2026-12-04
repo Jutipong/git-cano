@@ -487,12 +487,15 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   the persisted `ui.lastSeenVersion` is compared against `window.api.getVersion()` on
   launch — a mismatch on a non-empty value means the app was just updated, so
   `updater.changelogOpen` flips and the modal opens once. A blank value is a fresh
-  install and must never open it. Notes come from the GitHub release body
-  (`loadChangelog()` → `releases/tags/v<version>`, cached per version, failure leaves
-  `notes` null and the modal says so — never an `ErrorDialog`). `changelogOpen` is the
+  install and must never open it. Notes come from GitHub release bodies
+  (`loadReleases()` → `releases?per_page=10`, loaded once per session, failure leaves
+  `releases` empty and the modal says so — never an `ErrorDialog`). Layout (design 6B): the
+  version list on the left (installed / new badges), the picked release on the right, opening
+  on the pending update, else the installed version; the footer swaps Close for Later +
+  Download update / Downloading n% / Install & restart while that newer release is waiting. `changelogOpen` is the
   single flag behind all three entry points: the auto-open, the What's new link in the
-  Settings nav footer, and the native Window menu. Body text is rendered as plain text inside a
-  `pre-wrap` block via `utils/changelog.ts` `stripMarkdown()` — never `v-html`, never add
-  a markdown library. Its footer follows the app-standard action row (`.changelog-actions`:
-  `border-top` separator, `align-items: center`, plain `btn` + `btn primary`) — do not go
+  Settings nav footer, and the native Window menu. Body text is rendered as plain text — `utils/changelog.ts`
+  `parseReleaseNotes()` splits `## Area` / `### Improvements|Bugfixes` / bullets into sections
+  of `stripMarkdown()`ed strings — never `v-html`, never add a markdown library. Its footer follows the app-standard action row (`.changelog-actions`:
+  `border-top` separator, `align-items: center`, plain `btn` + `btn primary` / `btn success`) — do not go
   back to `btn small`, the 24px (`--control-h-sm`) pill squeezes the 13px icon out of alignment with the label.

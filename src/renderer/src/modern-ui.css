@@ -10891,48 +10891,210 @@ body {
     }
 }
 
-/* What's new modal — release notes shown after an update (plain text, never v-html) */
+/* What's new (design 6B "Version list", picked from a mockup): recent releases in a left nav (installed / new badges),
+   the picked release's notes split into area sections and Improvements / Bugfixes groups (plain text, never v-html),
+   and the update action in the footer while a newer release is waiting. */
 
-.changelog-modal {
-    width: min(520px, 94vw);
-    border-radius: var(--radius-card);
+.confirm-dialog.changelog-modal {
+    position: relative;
+    display: grid;
+    grid-template-columns: 190px minmax(0, 1fr);
+    width: min(740px, 94vw);
+    height: min(500px, 84vh);
+}
+
+.changelog-close {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    z-index: 1;
+}
+
+.changelog-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 14px var(--space-4);
+    overflow: auto;
+    background: var(--surface-0);
+    border-right: 1px solid var(--line-soft);
+}
+
+.changelog-nav-title {
+    padding: 2px var(--space-4) var(--space-4);
+    color: var(--text);
+    font-size: var(--font-md);
+}
+
+.changelog-version {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--space-3);
+    height: 32px;
+    padding: 0 var(--space-5);
+    color: var(--text-secondary);
+    background: transparent;
+    border: 0;
+    border-radius: var(--radius-pill);
+    font-size: var(--font-base);
+    text-align: left;
+    cursor: pointer;
+}
+
+.changelog-version:hover {
+    background: var(--surface-hover);
+}
+
+.changelog-version.active {
+    color: var(--text);
+    background: var(--surface-selected);
+    font-weight: 600;
+}
+
+.changelog-version-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.changelog-badge {
+    flex: none;
+    padding: 1px 7px;
+    color: var(--text-muted);
+    background: var(--surface-3);
+    border-radius: var(--radius-pill);
+    font-size: var(--font-xs);
+    font-weight: 600;
+}
+
+.changelog-badge.new {
+    color: var(--green);
+    background: color-mix(in srgb, var(--green) 16%, transparent);
+}
+
+.changelog-pane {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+}
+
+.changelog-head {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: var(--space-6) 52px var(--space-5) 20px;
+}
+
+.changelog-head strong {
+    color: var(--text);
+    font-size: var(--font-xl);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.changelog-head span {
+    color: var(--text-muted);
+    font-size: var(--font-base);
 }
 
 .changelog-body {
-    padding: 16px 20px;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: var(--space-6);
+    min-height: 0;
+    padding: 0 20px var(--space-6);
     overflow: auto;
-    max-height: min(52vh, 460px);
 }
 
 .changelog-loading {
     display: flex;
+    flex: 1;
+    align-items: center;
     justify-content: center;
-    padding: 18px 0 22px;
-}
-
-.changelog-text {
-    margin: 0;
-    color: var(--text-secondary);
-    font-size: 13px;
-    line-height: 1.55;
-    white-space: pre-wrap;
-    word-break: break-word;
 }
 
 .changelog-empty {
     margin: 0;
-    padding: 8px 0 6px;
+    padding: var(--space-6) 0;
     color: var(--text-muted);
-    font-size: 13px;
+    font-size: var(--font-md);
     text-align: center;
+}
+
+.changelog-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+}
+
+.changelog-area {
+    margin: 0;
+    color: var(--text);
+    font-size: var(--font-md);
+    font-weight: 600;
+}
+
+.changelog-group {
+    --kind-tone: var(--green);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+}
+
+.changelog-group.fix {
+    --kind-tone: var(--orange);
+}
+
+.changelog-group.breaking {
+    --kind-tone: var(--red);
+}
+
+.changelog-kind {
+    color: var(--kind-tone);
+    font-size: var(--font-xs);
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+}
+
+.changelog-group ul {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.changelog-group li {
+    position: relative;
+    padding-left: 15px;
+    color: var(--text-secondary);
+    font-size: var(--font-md);
+    line-height: 1.5;
+    user-select: text;
+}
+
+.changelog-group li::before {
+    position: absolute;
+    top: 0.6em;
+    left: 2px;
+    width: 6px;
+    height: 6px;
+    background: var(--kind-tone);
+    border-radius: 50%;
+    content: '';
 }
 
 .changelog-actions {
     display: flex;
     align-items: center;
     gap: 8px;
-    justify-content: flex-end;
-    padding: 11px 20px 16px;
+    padding: 11px 16px 11px 20px;
     border-top: 1px solid var(--line-soft);
 }
 

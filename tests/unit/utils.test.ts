@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { stripMarkdown } from '../../src/renderer/src/utils/changelog'
+import { parseReleaseNotes, stripMarkdown } from '../../src/renderer/src/utils/changelog'
 import { editorTargetOptions } from '../../src/renderer/src/utils/openIn'
 import { isBrowserPreviewPath, isPreviewablePath } from '../../src/renderer/src/utils/preview'
 import { isFreeZenId, toGoModel } from '../../src/shared/models'
@@ -72,5 +72,37 @@ describe('models', () => {
     it('marks free models in the GoModel wrapper', () => {
         expect(toGoModel('x-free')).toEqual({ id: 'x-free', name: 'x-free', free: true })
         expect(toGoModel('x')).toEqual({ id: 'x', name: 'x' })
+    })
+})
+
+describe('parseReleaseNotes', () => {
+    it('splits area and kind headings into plain-text groups', () => {
+        const body = [
+            '## Core',
+            '### Improvements',
+            '- Watch the **working tree** for changes',
+            '- See [stash](https://x) conflicts',
+            '### Bugfixes',
+            '* Discard in one batch',
+            '',
+            '## UI',
+            '### Improvements',
+            '- Pick the `interface` font',
+        ].join('\n')
+        expect(parseReleaseNotes(body)).toEqual([
+            {
+                area: 'Core',
+                groups: [
+                    { kind: 'Improvements', items: ['Watch the working tree for changes', 'See stash conflicts'] },
+                    { kind: 'Bugfixes', items: ['Discard in one batch'] },
+                ],
+            },
+            { area: 'UI', groups: [{ kind: 'Improvements', items: ['Pick the interface font'] }] },
+        ])
+    })
+
+    it('keeps notes that have no headings and drops empty sections', () => {
+        expect(parseReleaseNotes('Just a fix.\n\n## Empty\n')).toEqual([{ area: '', groups: [{ kind: '', items: ['Just a fix.'] }] }])
+        expect(parseReleaseNotes('')).toEqual([])
     })
 })

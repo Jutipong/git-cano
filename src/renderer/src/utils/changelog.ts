@@ -41,3 +41,47 @@ export function stripMarkdown(body: string): string {
         .replace(/\n{3,}/g, '\n\n')
         .trim()
 }
+
+export interface ReleaseNoteGroup {
+    /** The `###` heading (Improvements / Bugfixes …), empty when the notes have none. */
+    kind: string
+    items: string[]
+}
+
+export interface ReleaseNoteSection {
+    /** The `##` heading (Core / UI …), empty when the notes have none. */
+    area: string
+    groups: ReleaseNoteGroup[]
+}
+
+/**
+ * Splits a release body written in the release-note style (`## Area` → `### Improvements` / `### Bugfixes` → bullets) into
+ * plain-text sections for the What's new modal. Lines outside that shape still land in a section, so no note is dropped.
+ */
+export function parseReleaseNotes(body: string): ReleaseNoteSection[] {
+    const sections: ReleaseNoteSection[] = []
+    const currentGroup = (): ReleaseNoteGroup => {
+        if (!sections.length) sections.push({ area: '', groups: [] })
+        const section = sections[sections.length - 1]!
+        if (!section.groups.length) section.groups.push({ kind: '', items: [] })
+        return section.groups[section.groups.length - 1]!
+    }
+    const withoutCode = body.replace(/```[\s\S]*?```/g, '').replace(/~~~[\s\S]*?~~~/g, '')
+    for (const raw of withoutCode.split('\n')) {
+        const heading = raw.match(/^\s{0,3}(#{1,6})\s+(.*)$/)
+        if (heading) {
+            const title = stripMarkdown(heading[2]!)
+            if (heading[1]!.length <= 2) sections.push({ area: title, groups: [] })
+            else {
+                if (!sections.length) sections.push({ area: '', groups: [] })
+                sections[sections.length - 1]!.groups.push({ kind: title, items: [] })
+            }
+            continue
+        }
+        const text = stripMarkdown(raw.replace(/^\s*([-*+]|\d+[.)])\s+(\[[ xX]\]\s+)?/, ''))
+        if (text) currentGroup().items.push(text)
+    }
+    return sections
+        .map(section => ({ ...section, groups: section.groups.filter(group => group.items.length) }))
+        .filter(section => section.groups.length)
+}

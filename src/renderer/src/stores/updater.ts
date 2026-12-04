@@ -5,16 +5,18 @@ import { ref } from 'vue'
 export type UpdaterStatus = 'idle' | 'checking' | 'available' | 'downloading' | 'downloaded' | 'up-to-date' | 'error'
 
 const RELEASES_URL = 'https://api.github.com/repos/Jutipong/git-cano/releases/latest'
-const RELEASE_TAG_URL = 'https://api.github.com/repos/Jutipong/git-cano/releases/tags/v'
+const RELEASE_LIST_URL = 'https://api.github.com/repos/Jutipong/git-cano/releases?per_page=10'
 
 export interface ReleaseNote {
     version: string
     name: string
     body: string
     htmlUrl: string
+    /** ISO date, empty when GitHub gave none. */
+    publishedAt: string
 }
 
-function compareVersions(a: string, b: string): number {
+export function compareVersions(a: string, b: string): number {
     const norm = (v: string) =>
         v
             .trim()
@@ -53,9 +55,9 @@ export const useUpdaterStore = defineStore('updater', () => {
     const canAuto = ref<boolean | null>(null)
     /** Changelog modal visibility — the single flag behind the auto-open, Settings and Window menu. */
     const changelogOpen = ref(false)
-    /** Release notes of the installed version, loaded on demand. Null = not loaded or unavailable. */
-    const notes = ref<ReleaseNote | null>(null)
-    const notesLoading = ref(false)
+    /** Recent releases (newest first) for the What's new modal, loaded on demand. Empty = not loaded or unavailable. */
+    const releases = ref<ReleaseNote[]>([])
+    const releasesLoading = ref(false)
     let eventsStarted = false
 
     async function checkForUpdate(announce = false, notify?: (m: string, t?: 'success' | 'error') => void): Promise<void> {
@@ -121,32 +123,36 @@ export const useUpdaterStore = defineStore('updater', () => {
     }
 
     /**
-     * Release notes for the running version, from the GitHub release body. Cached per version; a failure leaves `notes` null so the modal
-     * can say so instead of raising an error dialog.
+     * The latest releases (GitHub release bodies) for the What's new version list. Loaded once per session; a failure leaves the list
+     * empty so the modal can say so instead of raising an error dialog.
      */
-    async function loadChangelog(version?: string): Promise<void> {
-        if (notesLoading.value) return
-        const tag = (version || currentVersion.value || '').trim()
-        if (!tag) return
-        // `notes.version` keeps the raw tag ("v1.0.4") for display, so compare without the prefix.
-        if (notes.value && notes.value.version.replace(/^v/i, '') === tag.replace(/^v/i, '')) return
-        notesLoading.value = true
+    async function loadReleases(): Promise<void> {
+        if (releasesLoading.value || releases.value.length) return
+        releasesLoading.value = true
         try {
-            const res = await fetch(`${RELEASE_TAG_URL}${encodeURIComponent(tag)}`, {
-                headers: { Accept: 'application/vnd.github+json' },
-            })
+            const res = await fetch(RELEASE_LIST_URL, { headers: { Accept: 'application/vnd.github+json' } })
             if (!res.ok) throw new Error(`GitHub responded ${res.status}`)
-            const data = (await res.json()) as { tag_name?: string; name?: string; body?: string; html_url?: string }
-            notes.value = {
-                version: String(data.tag_name ?? tag),
-                name: String(data.name ?? tag),
-                body: String(data.body ?? ''),
-                htmlUrl: typeof data.html_url === 'string' ? data.html_url : '',
-            }
+            const data = (await res.json()) as {
+                tag_name?: string
+                name?: string
+                body?: string
+                html_url?: string
+                published_at?: string
+                draft?: boolean
+            }[]
+            releases.value = data
+                .filter(release => !release.draft && release.tag_name)
+                .map(release => ({
+                    version: String(release.tag_name),
+                    name: String(release.name || release.tag_name),
+                    body: String(release.body ?? ''),
+                    htmlUrl: typeof release.html_url === 'string' ? release.html_url : '',
+                    publishedAt: typeof release.published_at === 'string' ? release.published_at : '',
+                }))
         } catch {
-            notes.value = null
+            releases.value = []
         } finally {
-            notesLoading.value = false
+            releasesLoading.value = false
         }
     }
 
@@ -206,12 +212,12 @@ export const useUpdaterStore = defineStore('updater', () => {
         downloadedVersion,
         canAuto,
         changelogOpen,
-        notes,
-        notesLoading,
+        releases,
+        releasesLoading,
         checkForUpdate,
         ensureAutoSupport,
         startUpdateEvents,
-        loadChangelog,
+        loadReleases,
         downloadUpdate,
         installUpdate,
         openRelease,
