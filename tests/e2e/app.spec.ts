@@ -292,6 +292,230 @@ test('compare view lists each side on its own and links the blocks in the gutter
     await expect(page.locator('.diff-body .diff-line').first()).toBeVisible()
 })
 
+/* Design B margins, shared by inline, split and compare: 8px before the line numbers, 12px after the code, 4px above the first row
+   and 8px below the last (below the pane's horizontal scrollbar). Measured from the rendered boxes. */
+const DIFF_MODE_TITLES = {
+    inline: 'Inline (unified) view',
+    split: 'Side-by-side view',
+    compare: 'Compare view — linked change blocks',
+} as const
+
+async function showDiffMode(mode: keyof typeof DIFF_MODE_TITLES): Promise<void> {
+    await page.locator(`.segmented-btn[title="${DIFF_MODE_TITLES[mode]}"]`).click()
+    await expect(page.locator('.diff-body .diff-line').first()).toBeVisible()
+}
+
+async function scrollDiffBody(to: 'top' | 'bottom'): Promise<void> {
+    // oxlint-disable no-await-in-loop -- the virtual height settles between attempts
+    for (let i = 0; i < 4; i++) {
+        await page.locator('.diff-body').evaluate((el, edge) => {
+            el.scrollTop = edge === 'top' ? 0 : el.scrollHeight
+        }, to)
+        await page.waitForTimeout(150)
+    }
+    // oxlint-enable no-await-in-loop
+}
+
+/** Left/right/top room around a pane's rows: from the pane's container (its frame's padding box, or the inline body) to the rows. */
+function paneMargins(side: 'inline' | 'left' | 'right') {
+    return page.evaluate(paneSide => {
+        const body = document.querySelector<HTMLElement>('.diff-body')!
+        const pane = paneSide === 'inline' ? body : document.querySelector<HTMLElement>(`.split-pane.${paneSide}`)!
+        const box = paneSide === 'inline' ? body : document.querySelector<HTMLElement>(`.pane-frame.${paneSide}`)!
+        const boxRect = box.getBoundingClientRect()
+        const innerLeft = boxRect.left + box.clientLeft
+        const innerRight = innerLeft + box.clientWidth
+        const row = pane.querySelector<HTMLElement>('.diff-line')!
+        const rowRect = row.getBoundingClientRect()
+        const lineNumberRect = row.querySelector<HTMLElement>('.ln')!.getBoundingClientRect()
+        const codeRight = paneSide === 'inline' ? rowRect.right : pane.getBoundingClientRect().right
+        return {
+            left: Math.round(lineNumberRect.left - innerLeft),
+            right: Math.round(innerRight - codeRight),
+            top: Math.round(rowRect.top - body.getBoundingClientRect().top),
+        }
+    }, side)
+}
+
+/** Room between the last row and the bottom of the visible area, after the body is scrolled to the end. */
+function bottomMargins(side: 'inline' | 'left' | 'right') {
+    return page.evaluate(paneSide => {
+        const body = document.querySelector<HTMLElement>('.diff-body')!
+        const bodyBottom = body.getBoundingClientRect().top + body.clientHeight
+        if (paneSide === 'inline') {
+            const rows = body.querySelectorAll<HTMLElement>('.diff-line')
+            return { belowRows: bodyBottom - rows[rows.length - 1]!.getBoundingClientRect().bottom, belowPane: 0 }
+        }
+        const pane = document.querySelector<HTMLElement>(`.split-pane.${paneSide}`)!
+        const paneRect = pane.getBoundingClientRect()
+        const lastRow = pane.querySelector<HTMLElement>('.split-pane-content')!.lastElementChild!.getBoundingClientRect()
+        // Rows end at the pane's content edge (above its horizontal scrollbar); the room is either below the rows inside the pane
+        // (compare: the stage is viewport tall) or below the pane in its frame (split).
+        return {
+            belowRows: paneRect.top + pane.clientHeight - lastRow.bottom,
+            belowPane: bodyBottom - paneRect.bottom,
+        }
+    }, side)
+}
+
+test('inline, split and compare share the same margins around the code', async () => {
+    await page.locator('.file-row', { hasText: 'mixed.txt' }).first().click()
+    await expect(page.locator('.diff-view .diff-line').first()).toBeVisible()
+
+    await showDiffMode('inline')
+    await scrollDiffBody('top')
+    expect(await paneMargins('inline')).toEqual({ left: 8, right: 12, top: 4 })
+    // The first line-number column paints the 8px strip beside it, so code scrolled sideways never shows there.
+    const lineNumberShadow = await page.locator('.diff-body .diff-line .ln').first().evaluate(el => getComputedStyle(el).boxShadow)
+    expect(lineNumberShadow).toContain('-8px 0px 0px')
+
+    await showDiffMode('split')
+    await scrollDiffBody('top')
+    expect(await paneMargins('left')).toEqual({ left: 8, right: 12, top: 4 })
+    expect(await paneMargins('right')).toEqual({ left: 8, right: 12, top: 4 })
+
+    await showDiffMode('compare')
+    await scrollDiffBody('top')
+    expect(await paneMargins('left')).toEqual({ left: 8, right: 12, top: 4 })
+    expect(await paneMargins('right')).toEqual({ left: 8, right: 12, top: 4 })
+
+    await showDiffMode('inline')
+})
+
+test('the pane heads line up with the panes, the gutter and the minimap', async () => {
+    // A file long enough to scroll, so the minimap shows.
+    await page.locator('.file-row', { hasText: 'untracked-big.txt' }).first().click()
+    await expect(page.locator('.diff-header strong')).toHaveText('untracked-big.txt')
+
+    const edges = () =>
+        page.evaluate(() => {
+            const rect = (selector: string) => document.querySelector<HTMLElement>(selector)?.getBoundingClientRect()
+            const round = (value: number | undefined) => (value === undefined ? null : Math.round(value))
+            const leftHead = rect('.diff-pane-head.left')!
+            const rightHead = rect('.diff-pane-head.right')!
+            const leftTag = rect('.diff-pane-head.left .diff-pane-tag')!
+            // Compare draws the gutter's two lines over the heads' gap with the right head's ::before (anchored `right: 100%`).
+            const gap = getComputedStyle(document.querySelector('.diff-pane-head.right')!, '::before')
+            const gapBorders = Number.parseFloat(gap.borderLeftWidth) + Number.parseFloat(gap.borderRightWidth)
+            const gapWidth = Number.parseFloat(gap.width) + (gap.boxSizing === 'border-box' ? 0 : gapBorders)
+            return {
+                headGap: gap.content === 'none' ? null : [round(rightHead.left - gapWidth), round(rightHead.left)],
+                leftHead: [round(leftHead.left), round(leftHead.right)],
+                rightHead: [round(rightHead.left), round(rightHead.right)],
+                leftFrame: [round(rect('.pane-frame.left')!.left), round(rect('.pane-frame.left')!.right)],
+                rightFrame: [round(rect('.pane-frame.right')!.left), round(rect('.pane-frame.right')!.right)],
+                gutter: [round(rect('.compare-gutter')?.left), round(rect('.compare-gutter')?.right)],
+                minimapLeft: round(rect('.diff-minimap')?.left),
+                tagInset: round(leftTag.left - leftHead.left),
+            }
+        })
+
+    await showDiffMode('split')
+    await expect(page.locator('.diff-minimap')).toBeVisible()
+    const split = await edges()
+    expect(split.leftHead).toEqual(split.leftFrame)
+    expect(split.rightHead).toEqual(split.rightFrame)
+    expect(split.rightFrame[1]).toBe(split.minimapLeft)
+    expect(split.tagInset).toBe(16)
+
+    await showDiffMode('compare')
+    await expect(page.locator('.diff-minimap')).toBeVisible()
+    const compare = await edges()
+    expect(compare.leftHead).toEqual(compare.leftFrame)
+    expect(compare.rightHead).toEqual(compare.rightFrame)
+    expect(compare.gutter).toEqual([compare.leftFrame[1], compare.rightFrame[0]])
+    expect(compare.gutter[1]! - compare.gutter[0]!).toBe(48)
+    expect(compare.headGap).toEqual(compare.gutter)
+    expect(compare.rightFrame[1]).toBe(compare.minimapLeft)
+    expect(compare.tagInset).toBe(16)
+
+    await showDiffMode('inline')
+})
+
+test('compare draws flat panes with a divided gutter and an uncut hover halo', async () => {
+    await page.locator('.file-row', { hasText: 'mixed.txt' }).first().click()
+    await expect(page.locator('.diff-view .diff-line').first()).toBeVisible()
+    await showDiffMode('compare')
+
+    const chrome = await page.evaluate(() => {
+        const style = (selector: string) => getComputedStyle(document.querySelector(selector)!)
+        // A 1px border snaps to whole device pixels (0.8px at 125% scaling), so only its presence is checked.
+        const hasBorder = (width: string) => Number.parseFloat(width) > 0
+        const frame = style('.pane-frame.left')
+        const gutter = style('.compare-gutter')
+        const minimap = style('.diff-minimap')
+        return {
+            frameBorder: hasBorder(frame.borderTopWidth),
+            frameRadius: frame.borderTopLeftRadius,
+            gutterBorders: [hasBorder(gutter.borderLeftWidth), hasBorder(gutter.borderRightWidth)],
+            minimapBorderLeft: hasBorder(minimap.borderLeftWidth),
+            minimapRadius: minimap.borderTopLeftRadius,
+        }
+    })
+    expect(chrome).toEqual({
+        frameBorder: false,
+        frameRadius: '0px',
+        gutterBorders: [true, true],
+        minimapBorderLeft: true,
+        minimapRadius: '0px',
+    })
+
+    await page.locator('.diff-body.compare .split-pane.right .diff-line.add').first().hover()
+    await expect(page.locator('.compare-scope.right:not(.empty)')).toHaveCount(1)
+    const halo = await page.evaluate(() => {
+        const result: Record<string, { left: number; width: number; outset: string; room: number }> = {}
+        for (const side of ['left', 'right']) {
+            const scope = document.querySelector<HTMLElement>(`.compare-scope.${side}`)!
+            const pane = document.querySelector<HTMLElement>(`.split-pane.${side}`)!
+            const frame = document.querySelector<HTMLElement>(`.pane-frame.${side}`)!
+            const scopeRect = scope.getBoundingClientRect()
+            const paneRect = pane.getBoundingClientRect()
+            // `|| 0` folds the -0 a subpixel offset rounds to.
+            result[side] = {
+                left: Math.round(scopeRect.left - paneRect.left) || 0,
+                width: Math.round(scopeRect.width - pane.clientWidth) || 0,
+                outset: getComputedStyle(scope, '::before').left,
+                // Frame padding left of the outline: it must hold the 4px outset plus the 3px ring.
+                room: Math.round(paneRect.left - frame.getBoundingClientRect().left),
+            }
+        }
+        return result
+    })
+    for (const side of ['left', 'right'] as const) {
+        expect(halo[side]).toEqual({ left: 0, width: 0, outset: '-4px', room: 8 })
+    }
+    await page.locator('.diff-toolbar').hover()
+    await expect(page.locator('.compare-scope')).toHaveCount(0)
+
+    await showDiffMode('inline')
+})
+
+test('the last row keeps 8px of room at the end of a long file in every mode', async () => {
+    // Scroll offsets snap to device pixels (0.8px at 125% scaling), so each room may be off by up to one device pixel.
+    const expectRoom = (actual: number, expected: number) => expect(Math.abs(actual - expected)).toBeLessThanOrEqual(1)
+    await page.locator('.file-row', { hasText: 'untracked-big.txt' }).first().click()
+    await expect(page.locator('.diff-header strong')).toHaveText('untracked-big.txt')
+
+    await showDiffMode('inline')
+    await scrollDiffBody('bottom')
+    expectRoom((await bottomMargins('inline')).belowRows, 8)
+
+    await showDiffMode('split')
+    await scrollDiffBody('bottom')
+    const split = await bottomMargins('right')
+    expectRoom(split.belowRows, 0)
+    expectRoom(split.belowPane, 8)
+
+    await showDiffMode('compare')
+    await scrollDiffBody('bottom')
+    const compare = await bottomMargins('right')
+    expectRoom(compare.belowRows, 8)
+    expectRoom(compare.belowPane, 0)
+
+    await scrollDiffBody('top')
+    await showDiffMode('inline')
+})
+
 test('diff/hunk header rows are hidden by default and come back with the Headers toggle', async () => {
     await page.locator('.file-row', { hasText: 'mixed.txt' }).first().click()
     await page.locator('.segmented-btn[title="Inline (unified) view"]').click()

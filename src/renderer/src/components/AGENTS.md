@@ -150,17 +150,18 @@ Panel/modal component patterns. Loaded automatically when working under
   `.empty` line where the block would sit). The hover colours follow the side, not teal: red on the old
   pane, green on the new, and the ribbon edge blends red→green (`#compare-ribbon-change-edge`). The
   outline is the "halo" design — a 1px line, 7px radius, 4px out from the pane edges, with a soft ring
-  and glow drawn on `.compare-scope::before`. Layout (design C "Inset panes", picked from a mockup):
-  each pane sits in a `.compare-card` (1px border, 8px radius, `--diff-bg`) on the stage, which is inset
-  8px left, right and below on the pane heads' surface (`.diff-main:has(> .diff-body.compare)`); the
-  ribbon gutter has no surface or dividers, the heads drop their dividers, and the minimap becomes its
-  own 6px-radius card. The card's padding (8px left, 12px right) keeps the code off its edge and holds
-  the halo. Rows start `COMPARE_PAD_TOP` (4px) below the card top, and the spacer adds
-  `COMPARE_PAD_BOTTOM` (8px) plus `paneChromeH` (stage height minus the pane's `clientHeight`: bottom
-  inset, card borders, horizontal scrollbar) — the stage is a fixed viewport-tall box, so without that
-  the scrollbar covered the last line at the end of the file. `paneChromeH` is re-read after every
-  render (virtualized rows decide whether the scrollbar shows). The pane shift adds `COMPARE_PAD_TOP`;
-  ribbons and `hoverScopes` (stage coordinates) add `COMPARE_CARD_BORDER` too. Rows come from `buildComparePlan` /
+  and glow drawn on `.compare-scope::before`. Layout (design B "even margins", picked from a mockup —
+  it replaced design C's inset cards): flat panes with dividers, the ribbon gutter carries the heads'
+  surface and a divider on each side (the heads draw the same two lines over their 48px gap), and the
+  minimap is the plain strip. Each pane sits in a `.pane-frame` whose padding (8px left, 12px right)
+  keeps the code off the edges, outside the pane's horizontal scroller, and holds the halo. Split uses
+  the same `.pane-frame` (plus 4px top / 8px bottom padding) and inline puts that room on `.diff-body`
+  itself, so the three modes share one set of margins. Rows start `COMPARE_PAD_TOP` (4px) below the
+  stage top, and the spacer adds `COMPARE_PAD_BOTTOM` (8px) plus `paneChromeH` (stage height minus the
+  pane's `clientHeight`, i.e. the horizontal scrollbar) — the stage is a fixed viewport-tall box, so
+  without that the scrollbar covered the last line at the end of the file. `paneChromeH` is re-read
+  after every render (virtualized rows decide whether the scrollbar shows). The pane shift, ribbons and
+  `hoverScopes` (stage coordinates) add `COMPARE_PAD_TOP`. Rows come from `buildComparePlan` /
   `compareRowAt` / `compareSideOffset` in `utils/diffPlan.ts`: the body still scrolls over the **split
   plan's rows** (a viewport-tall sticky `.compare-stage` + a spacer), and inside a change segment each
   side advances in proportion to its own line count, so the panes never drift apart. Change

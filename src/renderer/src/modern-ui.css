@@ -2576,8 +2576,42 @@ body {
     background: repeating-linear-gradient(-45deg, transparent 0 5px, color-mix(in srgb, var(--text-muted) 10%, transparent) 5px 8px);
 }
 
-.split-pane.right {
+/* A pane's frame (split and compare, design B): the padding keeps the code 8px off the left edge and 12px off the right one. It sits
+   outside the pane's own horizontal scroller, so code is clipped before the divider/minimap and never shows beside the sticky line
+   numbers. In compare the hover outline (`.compare-scope`) reaches 4px into it, so its halo is never cut; there the top/bottom room is
+   COMPARE_PAD_TOP / COMPARE_PAD_BOTTOM in DiffView.vue, in split the frame's own padding. */
+.pane-frame {
+    display: flex;
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 0 var(--space-5) 0 var(--space-3);
+    overflow: hidden;
+}
+
+.diff-body.split:not(.compare) .pane-frame {
+    padding-top: var(--space-1);
+    padding-bottom: var(--space-3);
+}
+
+.pane-frame .split-pane {
+    flex: 1 1 0;
+    max-width: none;
+}
+
+.pane-frame.right {
     border-left: 1px solid var(--line-soft);
+}
+
+/* Inline keeps the same room: 8px before the line numbers, 12px after the code, 4px above the first row and 8px below the last. The
+   body is the scroller here, so the sticky line numbers stick inside that padding; the first column paints the 8px strip beside it,
+   or code scrolled sideways would show through there. */
+.diff-body:not(.split) {
+    padding: var(--space-1) var(--space-5) var(--space-3) var(--space-3);
+}
+
+.diff-body:not(.split) .diff-line .ln:first-of-type,
+.diff-view.full-file .diff-body:not(.split) .diff-line .ln:nth-of-type(2) {
+    box-shadow: calc(-1 * var(--space-3)) 0 0 var(--diff-bg);
 }
 
 /* DiffView header, row 1 — which file this is: dimmed folder + bold name (the folder truncates
@@ -2685,7 +2719,7 @@ body {
     align-items: center;
     gap: 8px;
     min-width: 0;
-    padding: 0 6px 0 12px;
+    padding: 0 var(--space-4) 0 var(--space-6);
 }
 
 .diff-pane-head.right {
@@ -2696,24 +2730,28 @@ body {
     display: none;
 }
 
-/* Compare (design C "Inset panes"): the heads sit on the stage's own surface with no dividers, inset 8px like the pane cards below;
-   with the minimap they also clear its 20px card and the 8px either side of it. */
-.diff-pane-heads.compare {
-    padding: 0 var(--space-3);
-    border-bottom: 0;
-}
-
-.diff-pane-heads.compare.with-minimap {
-    padding-right: calc(20px + 2 * var(--space-3));
-}
-
-.diff-pane-heads.compare .diff-pane-head {
-    padding: 0 var(--space-5) 0 var(--space-6);
+/* Compare: the dividers sit on the ribbon gutter, so the heads leave a 48px gap over it and draw the gutter's two lines there. */
+.diff-pane-heads.compare .diff-pane-head.right {
     border-left: 0;
 }
 
 .diff-pane-heads.compare .diff-pane-head.left:not(.hidden) + .diff-pane-head.right {
+    position: relative;
     margin-left: 48px;
+}
+
+.diff-pane-heads.compare .diff-pane-head.left:not(.hidden) + .diff-pane-head.right::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 100%;
+    bottom: 0;
+    /* The global border-box rule skips pseudo-elements: without this the borders widen the box to 50px and the left line sits 2px off
+       the gutter's. */
+    box-sizing: border-box;
+    width: 48px;
+    border-right: 1px solid var(--line-soft);
+    border-left: 1px solid var(--line-soft);
 }
 
 .diff-pane-tag {
@@ -2763,53 +2801,26 @@ body {
     display: block;
 }
 
-/* The stage, the heads and the minimap's surround share one surface; the panes float on it as cards inset 8px left, right and below
-   (the bottom inset is counted in `paneChromeH` in DiffView.vue). */
-.diff-main:has(> .diff-body.compare) {
-    background: color-mix(in srgb, var(--surface-0) 60%, var(--diff-bg));
-}
-
 .compare-stage {
     position: sticky;
     top: 0;
     display: flex;
-    padding: 0 var(--space-3) var(--space-3);
     overflow: hidden;
 }
 
-/* A pane's card: the padding keeps the code off the card edge (8px left, 12px right) and the hover outline (`.compare-scope`) reaches
-   4px into it, so its halo is never cut. Top/bottom room is COMPARE_PAD_TOP / COMPARE_PAD_BOTTOM, the border COMPARE_CARD_BORDER. */
-.compare-card {
-    display: flex;
-    flex: 1 1 0;
-    min-width: 0;
-    padding: 0 var(--space-5) 0 var(--space-3);
-    overflow: hidden;
-    background: var(--diff-bg);
-    border: 1px solid var(--line-soft);
-    border-radius: var(--radius-md);
-}
-
-.diff-body.compare.expand-left .compare-card.right,
-.diff-body.compare.expand-right .compare-card.left,
-.diff-view.full-file .compare-card.left {
-    display: none;
-}
-
-.diff-body.compare .split-pane {
-    flex: 1 1 0;
-    max-width: none;
-}
-
-.diff-body.compare .split-pane.right {
+/* The dividers live on the gutter here, not on the right pane's frame. */
+.diff-body.compare .pane-frame.right {
     border-left: 0;
 }
 
-/* The ribbons float between the cards: no surface or dividers of its own. */
+/* The ribbon gutter carries the pane heads' surface and a divider on each side. */
 .compare-gutter {
     position: relative;
     flex: 0 0 48px;
     overflow: hidden;
+    background: color-mix(in srgb, var(--surface-0) 60%, var(--diff-bg));
+    border-right: 1px solid var(--line-soft);
+    border-left: 1px solid var(--line-soft);
 }
 
 .diff-body.compare:is(.expand-left, .expand-right) .compare-gutter,
@@ -2817,18 +2828,11 @@ body {
     display: none;
 }
 
-/* The minimap is a card of its own beside the stage, level with the pane cards. */
-.diff-body.compare + .diff-minimap {
-    margin: 0 var(--space-3) var(--space-3) 0;
-    overflow: hidden;
-    border: 1px solid var(--line-soft);
-    border-radius: var(--radius-sm);
-}
-
+/* Anchored on the gutter's outer edge, so the ribbons span its full 48px (COMPARE_GUTTER_W) and run under both dividers. */
 .compare-ribbons {
     position: absolute;
     top: 0;
-    left: 0;
+    left: -1px;
     display: block;
 }
 
@@ -3051,14 +3055,9 @@ body {
     z-index: 2;
 }
 
-.diff-body.split.expand-left .split-pane.left,
-.diff-body.split.expand-right .split-pane.right {
-    flex-basis: 100%;
-    max-width: 100%;
-}
-
-.diff-body.split.expand-left .split-pane.right,
-.diff-body.split.expand-right .split-pane.left {
+/* Full width hides the other pane's frame (split and compare: the compare body carries `.split` too); the one left fills the row. */
+.diff-body.split.expand-left .pane-frame.right,
+.diff-body.split.expand-right .pane-frame.left {
     display: none;
 }
 
@@ -8578,12 +8577,8 @@ body {
 .diff-view.full-file .diff-body:not(.split) .diff-line .ln:nth-of-type(2) {
     left: 0;
 }
-.diff-view.full-file .split-pane.left {
+.diff-view.full-file .pane-frame.left {
     display: none;
-}
-.diff-view.full-file .split-pane.right {
-    flex-basis: 100%;
-    max-width: 100%;
 }
 
 .diff-body::-webkit-scrollbar {

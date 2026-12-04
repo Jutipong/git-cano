@@ -694,15 +694,13 @@
 
     /* ---- Compare view: each pane renders only its own lines; both follow the shared split-row scroll ---- */
     const COMPARE_GUTTER_W = 48
-    /** Breathing room above the first and below the last compare row; the panes' side insets are `.compare-card` padding. */
+    /** Breathing room above the first and below the last compare row; the panes' side insets are `.pane-frame` padding. */
     const COMPARE_PAD_TOP = 4
     const COMPARE_PAD_BOTTOM = 8
-    /** `.compare-card` border width: a pane's rows start this far below the stage top, so ribbons and outlines add it. */
-    const COMPARE_CARD_BORDER = 1
     /**
-     * Stage height a pane cannot show rows in: the stage's bottom inset, the card borders and the horizontal scrollbar. The stage is a
-     * fixed viewport-tall box, so the spacer adds this back or the last line ends up under the scrollbar. Re-read after every render —
-     * the virtualized rows decide whether the scrollbar shows.
+     * Stage height a pane cannot show rows in (its horizontal scrollbar). The stage is a fixed viewport-tall box, so the spacer adds this
+     * back or the last line ends up under the scrollbar. Re-read after every render — the virtualized rows decide whether the scrollbar
+     * shows.
      */
     const paneChromeH = ref(0)
 
@@ -867,7 +865,7 @@
         for (let s = first; s <= last; s++) {
             const segment = plan.segments[s]!
             if (segment.kind !== 'change') continue
-            const rowsTop = COMPARE_PAD_TOP + COMPARE_CARD_BORDER
+            const rowsTop = COMPARE_PAD_TOP
             const leftTop = (geometry.left[s]! - left.top) * h + rowsTop
             const leftBottom = (geometry.left[s + 1]! - left.top) * h + rowsTop
             const rightTop = (geometry.right[s]! - right.top) * h + rowsTop
@@ -906,7 +904,7 @@
             if (!pane || !pane.offsetWidth) continue
             // The hidden-lines band sits above the block's first line, outside the block.
             const band = first && sideGaps.has(first) ? GAP_BAND_PX : 0
-            const y = (starts[s]! - top) * h + band + COMPARE_PAD_TOP + COMPARE_CARD_BORDER
+            const y = (starts[s]! - top) * h + band + COMPARE_PAD_TOP
             const height = Math.max(0, (starts[s + 1]! - starts[s]!) * h - band)
             scopes.push({
                 side,
@@ -1940,7 +1938,7 @@
                         class="compare-stage"
                         :style="{ height: `${viewportH}px` }"
                         @mouseleave="hoveredSegment = null">
-                        <div class="compare-card left">
+                        <div class="pane-frame left">
                             <div
                                 ref="leftPaneEl"
                                 class="split-pane left"
@@ -2035,7 +2033,7 @@
                                     :d="ribbon.d" />
                             </svg>
                         </div>
-                        <div class="compare-card right">
+                        <div class="pane-frame right">
                             <div
                                 ref="rightPaneEl"
                                 class="split-pane right"
@@ -2088,94 +2086,98 @@
                 </template>
 
                 <template v-else-if="ui.diffViewMode === 'split'">
-                    <div
-                        ref="leftPaneEl"
-                        class="split-pane left"
-                        @scroll.passive="onPaneScrollX('left', $event)">
+                    <div class="pane-frame left">
                         <div
-                            class="split-pane-content"
-                            :style="{ paddingTop: `${padTop}px`, paddingBottom: `${padBottom}px` }">
-                            <template
-                                v-for="v in virtualRows"
-                                :key="v.i">
-                                <div
-                                    v-if="v.row.hunkHeader"
-                                    class="split-hunk-separator"
-                                    :title="v.row.hunkHeader.text">
-                                    <pre>{{ v.row.hunkHeader.text }}</pre>
-                                </div>
-                                <div
-                                    v-else
-                                    class="diff-line half"
-                                    :class="[
-                                        v.row.left?.type ?? 'blank',
-                                        lineFlagClass(v.row.left),
-                                        { 'search-current': searchIndexMap.get(v.row.left) === currentMatch, 'gap-before': !!splitRowGap(v.row) },
-                                    ]"
-                                    :style="rowStyle(v.i)"
-                                    :data-change="v.row.change"
-                                    :data-search="searchIndexMap.get(v.row.left)"
-                                    @mouseenter="event => scheduleLens(v.row.left, event)"
-                                    @mouseleave="hideLens">
-                                    <span
-                                        class="ln"
-                                        @click.stop="event => showLensNow(v.row.left, event)"
-                                        >{{ v.row.left?.oldNo ?? '' }}</span
-                                    >
-                                    <pre
-                                        v-if="v.row.left"
-                                        :data-gap="splitRowGap(v.row)"
-                                        v-html="htmlFor(v.row.left, v.row.leftIndex)" />
-                                    <pre
+                            ref="leftPaneEl"
+                            class="split-pane left"
+                            @scroll.passive="onPaneScrollX('left', $event)">
+                            <div
+                                class="split-pane-content"
+                                :style="{ paddingTop: `${padTop}px`, paddingBottom: `${padBottom}px` }">
+                                <template
+                                    v-for="v in virtualRows"
+                                    :key="v.i">
+                                    <div
+                                        v-if="v.row.hunkHeader"
+                                        class="split-hunk-separator"
+                                        :title="v.row.hunkHeader.text">
+                                        <pre>{{ v.row.hunkHeader.text }}</pre>
+                                    </div>
+                                    <div
                                         v-else
-                                        :data-gap="splitRowGap(v.row)"></pre>
-                                </div>
-                            </template>
+                                        class="diff-line half"
+                                        :class="[
+                                            v.row.left?.type ?? 'blank',
+                                            lineFlagClass(v.row.left),
+                                            { 'search-current': searchIndexMap.get(v.row.left) === currentMatch, 'gap-before': !!splitRowGap(v.row) },
+                                        ]"
+                                        :style="rowStyle(v.i)"
+                                        :data-change="v.row.change"
+                                        :data-search="searchIndexMap.get(v.row.left)"
+                                        @mouseenter="event => scheduleLens(v.row.left, event)"
+                                        @mouseleave="hideLens">
+                                        <span
+                                            class="ln"
+                                            @click.stop="event => showLensNow(v.row.left, event)"
+                                            >{{ v.row.left?.oldNo ?? '' }}</span
+                                        >
+                                        <pre
+                                            v-if="v.row.left"
+                                            :data-gap="splitRowGap(v.row)"
+                                            v-html="htmlFor(v.row.left, v.row.leftIndex)" />
+                                        <pre
+                                            v-else
+                                            :data-gap="splitRowGap(v.row)"></pre>
+                                    </div>
+                                </template>
+                            </div>
                         </div>
                     </div>
-                    <div
-                        ref="rightPaneEl"
-                        class="split-pane right"
-                        @scroll.passive="onPaneScrollX('right', $event)">
+                    <div class="pane-frame right">
                         <div
-                            class="split-pane-content"
-                            :style="{ paddingTop: `${padTop}px`, paddingBottom: `${padBottom}px` }">
-                            <template
-                                v-for="v in virtualRows"
-                                :key="v.i">
-                                <div
-                                    v-if="v.row.hunkHeader"
-                                    class="split-hunk-separator"
-                                    :title="v.row.hunkHeader.text">
-                                    <pre>{{ v.row.hunkHeader.text }}</pre>
-                                </div>
-                                <div
-                                    v-else
-                                    class="diff-line half"
-                                    :class="[
-                                        v.row.right?.type ?? 'blank',
-                                        lineFlagClass(v.row.right),
-                                        { 'search-current': searchIndexMap.get(v.row.right) === currentMatch, 'gap-before': !!splitRowGap(v.row) },
-                                    ]"
-                                    :style="rowStyle(v.i)"
-                                    :data-change="v.row.change"
-                                    :data-search="searchIndexMap.get(v.row.right)"
-                                    @mouseenter="event => scheduleLens(v.row.right, event)"
-                                    @mouseleave="hideLens">
-                                    <span
-                                        class="ln"
-                                        @click.stop="event => showLensNow(v.row.right, event)"
-                                        >{{ v.row.right?.newNo ?? '' }}</span
-                                    >
-                                    <pre
-                                        v-if="v.row.right"
-                                        :data-gap="splitRowGap(v.row)"
-                                        v-html="htmlFor(v.row.right, v.row.rightIndex)" />
-                                    <pre
+                            ref="rightPaneEl"
+                            class="split-pane right"
+                            @scroll.passive="onPaneScrollX('right', $event)">
+                            <div
+                                class="split-pane-content"
+                                :style="{ paddingTop: `${padTop}px`, paddingBottom: `${padBottom}px` }">
+                                <template
+                                    v-for="v in virtualRows"
+                                    :key="v.i">
+                                    <div
+                                        v-if="v.row.hunkHeader"
+                                        class="split-hunk-separator"
+                                        :title="v.row.hunkHeader.text">
+                                        <pre>{{ v.row.hunkHeader.text }}</pre>
+                                    </div>
+                                    <div
                                         v-else
-                                        :data-gap="splitRowGap(v.row)"></pre>
-                                </div>
-                            </template>
+                                        class="diff-line half"
+                                        :class="[
+                                            v.row.right?.type ?? 'blank',
+                                            lineFlagClass(v.row.right),
+                                            { 'search-current': searchIndexMap.get(v.row.right) === currentMatch, 'gap-before': !!splitRowGap(v.row) },
+                                        ]"
+                                        :style="rowStyle(v.i)"
+                                        :data-change="v.row.change"
+                                        :data-search="searchIndexMap.get(v.row.right)"
+                                        @mouseenter="event => scheduleLens(v.row.right, event)"
+                                        @mouseleave="hideLens">
+                                        <span
+                                            class="ln"
+                                            @click.stop="event => showLensNow(v.row.right, event)"
+                                            >{{ v.row.right?.newNo ?? '' }}</span
+                                        >
+                                        <pre
+                                            v-if="v.row.right"
+                                            :data-gap="splitRowGap(v.row)"
+                                            v-html="htmlFor(v.row.right, v.row.rightIndex)" />
+                                        <pre
+                                            v-else
+                                            :data-gap="splitRowGap(v.row)"></pre>
+                                    </div>
+                                </template>
+                            </div>
                         </div>
                     </div>
                 </template>

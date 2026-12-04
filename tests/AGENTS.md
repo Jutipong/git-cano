@@ -16,7 +16,10 @@ Testing rules for the two layers. Overall architecture lives in the root `AGENTS
       changes intentionally (e.g. meta rows became separators), update the reference in the test too.
 - `tests/e2e` — Playwright driving the **built** Electron app (`pnpm test:e2e` builds `out/` first).
     - `app.spec.ts` covers the memory/payload work (lazy commit bodies, diff caps, blob-URL images, split plan,
-      compare view, hidden-lines dividers / wrap / hide whitespace on the `layout.txt` fixture, tokenizer state,
+      compare view, the shared design-B margins of inline / split / compare (8px left, 12px right, 4px top, 8px
+      bottom, heads aligned with the panes, gutter and minimap, flat compare chrome and an uncut hover halo — measured
+      from the rendered boxes, with a one-device-pixel tolerance where scroll offsets snap at 125% scaling),
+      hidden-lines dividers / wrap / hide whitespace on the `layout.txt` fixture, tokenizer state,
       graph interactions, AI context cap).
     - `keyboard.spec.ts` covers the graph listbox keys, commit/file/branch menus + submenus, repo/Settings
       tab roving focus, the repo-tab close confirm (cancel + Ctrl+W), list rows (sidebar/files/history/reflog)
