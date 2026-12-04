@@ -33,6 +33,7 @@ import type {
     SshKeyInfo,
     SshTestResult,
     StashEntry,
+    StashApplyResult,
     TerminalData,
     TerminalExit,
     TerminalShell,
@@ -201,7 +202,7 @@ const api = {
 
     stashes: (): Promise<StashEntry[]> => call('stash:list'),
     createStash: (message: string): Promise<void> => call('stash:create', message),
-    applyStash: (index: number, pop: boolean): Promise<void> => call('stash:apply', index, pop),
+    applyStash: (index: number, pop: boolean): Promise<StashApplyResult> => call('stash:apply', index, pop),
     dropStash: (index: number): Promise<void> => call('stash:drop', index),
     stashFiles: (hash: string): Promise<CommitFile[]> => call('stash:files', hash),
     stashFileDiff: (hash: string, file: string, context?: number, ignoreWhitespace?: boolean): Promise<DiffLine[]> =>

@@ -74,6 +74,8 @@ every spawn. Keep that sweep too — the git envs we inject ourselves are added 
   reports `stashKept` while that same tip is still there.
 - The renderer's `resolveCheckoutMode()` opens the dialog straight from the cached store status when it is dirty (main
   re-checks before stashing); a cached-clean tree still gets one verification `git status`.
+- The same simple-git blind spot hits the stash list's Apply/Pop (`applyStash()` returns `{ conflicted }` from
+  `git diff --diff-filter=U`) and `git commit` with nothing staged (empty `res.commit` → `commitMessage()` throws, no Undo entry).
 
 ## Logging
 

@@ -16,7 +16,7 @@ import {
     wholeFileLines,
 } from './util'
 
-import type { CommitFile, DiffLine, DiffMeta, FileContent, GitImage, StashEntry } from '@shared/types'
+import type { CommitFile, DiffLine, DiffMeta, FileContent, GitImage, StashApplyResult, StashEntry } from '@shared/types'
 
 /** Stash slice: stash list/apply/drop plus the stash file tree, diffs and previews. */
 
@@ -38,9 +38,13 @@ export async function createStash(message: string): Promise<void> {
     await g.raw(['stash', 'push', '--include-untracked', '-m', message || 'WIP'])
 }
 
-export async function applyStash(index: number, pop: boolean): Promise<void> {
+export async function applyStash(index: number, pop: boolean): Promise<StashApplyResult> {
     const { git: g } = getRepo()
     await g.raw(['stash', pop ? 'pop' : 'apply', `stash@{${index}}`])
+    // A conflicted apply/pop exits 1 with its report on stdout and an empty stderr, which simple-git resolves as success —
+    // ask the index for unmerged paths instead (git refuses to apply onto an index that already has some).
+    const unmerged = await g.raw(['diff', '--name-only', '--diff-filter=U']).catch(() => '')
+    return { conflicted: unmerged.trim() !== '' }
 }
 
 export async function dropStash(index: number): Promise<void> {

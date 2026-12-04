@@ -110,15 +110,27 @@
         }
     }
 
+    async function applyStash(stash: StashEntry, pop: boolean) {
+        let conflicted = false
+        const success = await run(
+            async () => {
+                conflicted = (await window.api.applyStash(stash.index, pop)).conflicted
+            },
+            null,
+            pop ? 'Popping stash…' : 'Applying stash…'
+        )
+        if (!success) return
+        repoStore.selectedStash = null
+        if (!conflicted) notify(pop ? 'Stash popped' : 'Stash applied', 'success')
+        // A conflicted pop keeps its entry — say so, or the user may drop the only copy of the changes.
+        else if (pop) notify('Stash applied with conflicts — resolve them; the stash entry was kept', 'warning')
+        else notify('Stash applied with conflicts — resolve them', 'warning')
+    }
     function onApply(stash: StashEntry) {
-        void run(() => window.api.applyStash(stash.index, false), 'Stash applied', 'Applying stash…').then(success => {
-            if (success) repoStore.selectedStash = null
-        })
+        void applyStash(stash, false)
     }
     function onPop(stash: StashEntry) {
-        void run(() => window.api.applyStash(stash.index, true), 'Stash popped', 'Popping stash…').then(success => {
-            if (success) repoStore.selectedStash = null
-        })
+        void applyStash(stash, true)
     }
 </script>
 

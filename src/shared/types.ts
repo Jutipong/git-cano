@@ -58,6 +58,11 @@ export interface StashReapplyResult {
     stashKept: boolean
 }
 
+/** Result of applying/popping a stash from the stash list — a conflicted pop keeps its entry. */
+export interface StashApplyResult {
+    conflicted: boolean
+}
+
 export interface DiffLine {
     type: 'add' | 'del' | 'ctx' | 'hunk' | 'meta'
     oldNo: number | null
