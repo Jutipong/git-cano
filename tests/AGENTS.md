@@ -10,6 +10,8 @@ Testing rules for the two layers. Overall architecture lives in the root `AGENTS
     - Split- and compare-view row planning lives in `src/renderer/src/utils/diffPlan.ts` for the same reason,
       and wrapped-row counting in `src/renderer/src/utils/wrapRows.ts` (`tests/unit/wrapRows.test.ts`).
       ErrorDialog's message parsing lives in `src/renderer/src/utils/errorParts.ts` (`tests/unit/errorParts.test.ts`).
+    - `tests/unit/terminalStream.test.ts` stubs `window.api` (`vi.stubGlobal`) to pin the terminal output router: one IPC
+      listener per channel, routing by id, and overlapping subscribers of one id both fed.
     - `tests/unit/diffPlan.test.ts` is a parity fuzz against a reference implementation — when the row mapping
       changes intentionally (e.g. meta rows became separators), update the reference in the test too.
 - `tests/e2e` — Playwright driving the **built** Electron app (`pnpm test:e2e` builds `out/` first).
@@ -55,7 +57,9 @@ Testing rules for the two layers. Overall architecture lives in the root `AGENTS
       order differs from the tab order, and Alt+←/→ not switching tabs in a single pane), edge-zone drops (right half,
       bottom half), a tab already in the split staying put, the split badge on every layout tab
       (persisting while a lone tab is active and clearing when a pane is removed), and the pane-chip move/swap,
-      splitter drag-resize, repo-close (confirm + cancel), repo-tab-menu per-repo kill (scoped to
+      splitter drag-resize, output routed only to its own shell in a split, both splitters (pane + docked height)
+      locking `<body>` (`.terminal-resizing`, resize cursor) so the shells ignore the pointer mid-drag, a shell that
+      exits on its own dropping just its tab, repo-close (confirm + cancel), repo-tab-menu per-repo kill (scoped to
       that tab's shells, hidden without one) and kill-all lifecycles,`Ctrl+`` toggle
       (a visible panel takes the keyboard back from another pane, and hides only from inside itself),
       `Ctrl+W` while the panel is focused (terminal tab, confirm + cancel refocus) vs outside it (repo

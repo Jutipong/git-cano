@@ -7772,6 +7772,14 @@ body {
     cursor: col-resize;
 }
 
+/*
+ * While a terminal splitter is dragged (a pane splitter, or the docked strip's height handle) the shells under the
+ * pointer must not see it: xterm would report the drag to a TUI with mouse tracking on and show its I-beam cursor.
+ */
+.terminal-resizing .terminal-pane {
+    pointer-events: none;
+}
+
 /* Under the column splitter where the two cross, so a 2×2's vertical line stays continuous. */
 .terminal-pane-splitter.row {
     z-index: 1;

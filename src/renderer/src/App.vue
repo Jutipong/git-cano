@@ -826,11 +826,14 @@
         const onEnd = () => {
             document.body.style.cursor = ''
             document.body.style.userSelect = ''
+            document.body.classList.remove('terminal-resizing')
             window.removeEventListener('mousemove', onMove)
             window.removeEventListener('mouseup', onEnd)
         }
         document.body.style.cursor = 'row-resize'
         document.body.style.userSelect = 'none'
+        // Dragging down crosses the panel — keep the shells out of the drag (see `.terminal-resizing` in modern-ui.css).
+        document.body.classList.add('terminal-resizing')
         window.addEventListener('mousemove', onMove)
         window.addEventListener('mouseup', onEnd)
     }

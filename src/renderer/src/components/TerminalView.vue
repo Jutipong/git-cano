@@ -10,9 +10,9 @@
     import { primaryFontFamily, resolveTerminalFontFamily, terminalFontPx } from '../utils/terminalFont'
     import { resolveTerminalColors, type TerminalThemeTokens } from '../utils/terminalSchemes'
     import { shouldActivateTerminalLink } from '../utils/terminalLinks'
+    import { subscribeTerminal } from '../utils/terminalStream'
     import { thaiClusterJoins } from '../utils/terminalThai'
 
-    import type { TerminalData, TerminalExit } from '@shared/types'
     import type { IDisposable, Terminal } from '@xterm/xterm'
 
     import '@xterm/xterm/css/xterm.css'
@@ -53,8 +53,7 @@
     let resizeObserver: ResizeObserver | null = null
     let settleTimer: ReturnType<typeof setInterval> | null = null
     let fontRefitSeq = 0
-    let dataDisposer: (() => void) | null = null
-    let exitDisposer: (() => void) | null = null
+    let streamDisposer: (() => void) | null = null
     let renderDisposer: IDisposable | null = null
     let disposed = false
 
@@ -154,10 +153,11 @@
     /** Re-fit briefly until the grid settles — covers fallback-font landings and debounced cell measure. */
     function startSettleRefits(durationMs: number) {
         stopSettle()
-        settleTimer = setInterval(resizePty, 100)
+        const timer = setInterval(resizePty, 100)
+        settleTimer = timer
+        // Stop only this burst: a reveal or font change may have started its own `fitUntilStable` loop in the meantime.
         setTimeout(() => {
-            if (settleTimer) clearInterval(settleTimer)
-            settleTimer = null
+            if (settleTimer === timer) stopSettle()
         }, durationMs)
     }
 
@@ -363,21 +363,22 @@
         // worse), so the shell starts immediately and its first screen is buffered here until xterm
         // can paint it.
         const pending: string[] = []
-        // Stream output only for this shell — the main process tags every chunk with its id, and
-        // every mounted view of every repo sees the traffic (a string compare per chunk).
-        dataDisposer = window.api.onTerminalData((payload: TerminalData) => {
-            if (payload.terminalId !== props.terminalId) return
-            if (hasVisibleText(payload.data)) started.value = true
-            if (term) term.write(payload.data)
-            else pending.push(payload.data)
-        })
-        exitDisposer = window.api.onTerminalExit((payload: TerminalExit) => {
-            if (payload.terminalId !== props.terminalId) return
-            started.value = true
-            // The shell ended on its own (exit / Ctrl+D / crash) — the panel drops just this tab
-            // exactly like a manual close, so it simply disappears. No confirm and no toast: there is
-            // nothing left to end. The view repaints from `pending` either way.
-            emit('exit')
+        // Stream output only for this shell — the main process tags every chunk with its id and
+        // `subscribeTerminal` routes it here, so other shells' traffic never reaches this view.
+        streamDisposer = subscribeTerminal(props.terminalId, {
+            data: data => {
+                // Only until the shell is up — the check builds two regexes per chunk, and every chunk after that would pay for nothing.
+                if (!started.value && hasVisibleText(data)) started.value = true
+                if (term) term.write(data)
+                else pending.push(data)
+            },
+            exit: () => {
+                started.value = true
+                // The shell ended on its own (exit / Ctrl+D / crash) — the panel drops just this tab
+                // exactly like a manual close, so it simply disappears. No confirm and no toast: there is
+                // nothing left to end. The view repaints from `pending` either way.
+                emit('exit')
+            },
         })
         // 80x24 is only the opening size — the real one arrives with the first fit once xterm exists.
         const spawn = window.api.terminalCreate(props.terminalId, props.repoPath, 80, 24, ui.terminalShell).catch(error => {
@@ -574,11 +575,9 @@
         stopSettle()
         resizeObserver?.disconnect()
         resizeObserver = null
-        dataDisposer?.()
-        exitDisposer?.()
+        streamDisposer?.()
         renderDisposer?.dispose()
-        dataDisposer = null
-        exitDisposer = null
+        streamDisposer = null
         renderDisposer = null
         // The pty is NOT killed here: it is owned by the store's close actions (panel ✕, repo tab
         // close, kill all) and by the app-quit cleanup — a panel unmounting means "hidden", not "dead".

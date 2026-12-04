@@ -533,6 +533,11 @@
         const views = viewsEl.value
         if (!views) return
         event.preventDefault()
+        // Same body lock as the docked strip's splitter (`beginTerminalResize` in App.vue): the pointer leaves the 6px line and crosses
+        // the shells, so keep the resize cursor and keep xterm (mouse reporting to TUIs, the I-beam) out of the drag.
+        document.body.style.cursor = handle.dir === 'col' ? 'col-resize' : 'row-resize'
+        document.body.style.userSelect = 'none'
+        document.body.classList.add('terminal-resizing')
         const box = views.getBoundingClientRect()
         const region = {
             left: box.left + handle.x * box.width,
@@ -546,6 +551,9 @@
             terminalStore.setSplitRatio(props.repoPath, handle.path, ratio)
         }
         const onUp = () => {
+            document.body.style.cursor = ''
+            document.body.style.userSelect = ''
+            document.body.classList.remove('terminal-resizing')
             window.removeEventListener('mousemove', onMove)
             window.removeEventListener('mouseup', onUp)
         }

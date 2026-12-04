@@ -1267,6 +1267,109 @@ test('the splitter reaches the full-mode height and stays a docked strip', async
     await expect(page.locator('.terminal-panel')).toHaveCount(0)
 })
 
+test('split shells get only their own output, and both splitters keep the shells out of a drag', async () => {
+    await page.locator('.graph-terminal-btn').click()
+    const panel = page.locator('.terminal-panel:visible')
+    const tabs = panel.locator('.terminal-tab')
+    const panes = panel.locator('.terminal-pane:visible')
+    const views = panel.locator('.terminal-views')
+    await page.waitForSelector('.terminal-view:visible .xterm', { timeout: 30_000 })
+
+    await panel.locator('.terminal-tab-add').click()
+    await expect(tabs).toHaveCount(2)
+    // The "Starting shell…" hint goes once each prompt draws — the visible-text check runs only until then.
+    await expect(panel.locator('.terminal-starting')).toHaveCount(0, { timeout: 30_000 })
+    await tabs.first().click()
+    const viewsBox = (await views.boundingBox())!
+    await tabs.nth(1).dragTo(views, { targetPosition: { x: viewsBox.width * 0.85, y: viewsBox.height / 2 } })
+    await expect(panes).toHaveCount(2)
+
+    const [leftName, rightName] = (await panel.locator('.terminal-tab-label').allTextContents()).map(name => name.trim())
+    const paneOf = (name: string) =>
+        panel.locator('.terminal-pane', { has: page.locator('.terminal-pane-label', { hasText: name }) })
+
+    // Output is routed by terminal id: a command typed into the right shell never shows up in the left one.
+    await paneOf(rightName).locator('.xterm-helper-textarea').focus()
+    await page.keyboard.type('echo routed-right-only')
+    await page.keyboard.press('Enter')
+    await expect(paneOf(rightName).locator('.xterm-screen')).toContainText('routed-right-only', { timeout: 30_000 })
+    await expect(paneOf(leftName).locator('.xterm-screen')).not.toContainText('routed-right-only')
+
+    /** A point well inside the right shell, re-read because both drags move the panes. */
+    const shellPoint = async () => {
+        const box = (await views.boundingBox())!
+        return { x: box.x + box.width * 0.9, y: box.y + box.height * 0.6 }
+    }
+    /** What the page looks like at `point`: the drag lock on <body>, and whether a press there would reach xterm. */
+    const dragState = (point: { x: number; y: number }) =>
+        page.evaluate(({ x, y }) => {
+            const panesIgnorePointer = [...document.querySelectorAll<HTMLElement>('.terminal-pane')].every(
+                pane => getComputedStyle(pane).pointerEvents === 'none'
+            )
+            return {
+                resizing: document.body.classList.contains('terminal-resizing'),
+                cursor: document.body.style.cursor,
+                userSelect: document.body.style.userSelect,
+                panesIgnorePointer,
+                hitsShell: !!document.elementFromPoint(x, y)?.closest('.xterm'),
+            }
+        }, point)
+    const idle = { resizing: false, cursor: '', userSelect: '', panesIgnorePointer: false, hitsShell: true }
+
+    // Control: at rest the probe point lands in xterm, so the mid-drag `hitsShell: false` below means something.
+    expect(await dragState(await shellPoint())).toEqual(idle)
+
+    // Pane splitter: while it is dragged the shells ignore the pointer and the cursor stays a resize arrow.
+    const splitter = panel.locator('.terminal-pane-splitter.col')
+    await expect(splitter).toHaveAttribute('aria-valuenow', '50')
+    const leftBefore = (await paneOf(leftName).boundingBox())!
+    const line = (await splitter.boundingBox())!
+    const lineY = line.y + line.height / 2
+    await page.mouse.move(line.x + line.width / 2, lineY)
+    await page.mouse.down()
+    await page.mouse.move(line.x + line.width / 2 + 120, lineY, { steps: 8 })
+    expect(await dragState(await shellPoint())).toEqual({
+        resizing: true,
+        cursor: 'col-resize',
+        userSelect: 'none',
+        panesIgnorePointer: true,
+        hitsShell: false,
+    })
+    await page.mouse.up()
+    expect(await dragState(await shellPoint())).toEqual(idle)
+    await expect(splitter).not.toHaveAttribute('aria-valuenow', '50')
+    await expect.poll(async () => (await paneOf(leftName).boundingBox())!.width).toBeGreaterThan(leftBefore.width + 60)
+
+    // The docked strip's height handle: dragging it down crosses the shells, which ignore the pointer too.
+    const handleBox = (await page.locator('.terminal-splitter').boundingBox())!
+    const handleX = (await shellPoint()).x
+    await page.mouse.move(handleX, handleBox.y + handleBox.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(handleX, handleBox.y + 60, { steps: 6 })
+    expect(await dragState(await shellPoint())).toEqual({
+        resizing: true,
+        cursor: 'row-resize',
+        userSelect: 'none',
+        panesIgnorePointer: true,
+        hitsShell: false,
+    })
+    await page.mouse.up()
+    expect(await dragState(await shellPoint())).toEqual(idle)
+
+    // A shell that exits on its own drops just its tab — no confirm — and the other shell keeps working.
+    await paneOf(rightName).locator('.xterm-helper-textarea').focus()
+    await page.keyboard.type('exit')
+    await page.keyboard.press('Enter')
+    await expect(tabs).toHaveCount(1, { timeout: 30_000 })
+    await expect(page.locator('.confirm-dialog')).toHaveCount(0)
+    await expect(panel.locator('.terminal-tab-label')).toHaveText(leftName)
+    await runInTerminal('echo survivor-ok', 'survivor-ok')
+
+    await panel.locator('.diff-close-btn').click()
+    await page.locator('.confirm-dialog button', { hasText: 'Close terminal' }).click()
+    await expect(page.locator('.terminal-panel')).toHaveCount(0)
+})
+
 /** 8×8 gradient PNG — an inline-image payload small enough to hand to the addon in one chunk. */
 const TINY_PNG_BASE64 =
     'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAbUlEQVR4nA3NgQAAMAwDwaAEpShFKUohHiAoRdlO4CRhUaLFiBURJyRjU6bNmDUxZ6TCRRVdTLFFiiukxk013UyzTZprpMFDDT3MsEOGm38sXmrpZZZdstz+IzhU6DBhQ8LlH4ePOvqYY48cdzzNxmUBnNw6XgAAAABJRU5ErkJggg=='
