@@ -29,6 +29,11 @@ Testing rules for the two layers. Overall architecture lives in the root `AGENTS
     - `conflict.spec.ts` covers the conflict flow.
     - `file-tree.spec.ts` covers the Changes panel's folder folding on `treeRepo`: the all-files view opens folded on
       every entry, and the changed-files tree keeps its own folds.
+    - `redesign.spec.ts` covers the redesigned dialogs on `redesignRepo` (fixed commit dates): file history line counts,
+      bars and the This commit / vs working tree scopes, blame heat levels / block initials / hover card → Show in
+      graph, squash Before → After stats, the rebase Result preview (and that letters no longer change a command),
+      reflog filters with an always-visible Restore, What's new versions + plain-text sections (the releases request
+      is answered by stubbing `window.fetch` — no network), and the welcome cards (closes the repo, so it runs last).
     - `cherry-pick.spec.ts` covers the cherry-pick flow from the commit menu and by dragging a commit onto a
       branch: dirty-tree block, clean pick + Undo, conflict error dialog (abort), and the switch-then-pick path.
     - `clone.spec.ts` covers the Clone dialog: Root folder prefilled from the last clone root (seeded through

@@ -33,6 +33,12 @@ export interface Fixtures {
     watchRepo: string
     /** Nested folders (`a/`, `b/`, `b/c/`) with `a/x.txt` modified in the worktree, for the Changes panel's folder folding. */
     treeRepo: string
+    /**
+     * Clean 4-commit repo with fixed dates for the redesigned dialogs: `story.txt` is touched by three commits (+5, +3, +1 −1) so file
+     * history and blame have known counts and ages, `base` sits on the first commit as a rebase target, and a checkout round trip
+     * gives the reflog a checkout entry.
+     */
+    redesignRepo: string
 }
 
 const META_FILE = path.join(os.tmpdir(), 'git-cano-e2e-fixtures.json')
@@ -448,6 +454,35 @@ function createTreeRepo(root: string): string {
     return dir
 }
 
+function commitAt(dir: string, message: string, isoDate: string): void {
+    execFileSync('git', ['commit', '-m', message], {
+        cwd: dir,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        env: { ...process.env, GIT_AUTHOR_DATE: isoDate, GIT_COMMITTER_DATE: isoDate },
+    })
+}
+
+function createRedesignRepo(root: string): string {
+    const dir = path.join(root, 'redesign-repo')
+    initRepo(dir)
+    write(dir, 'story.txt', 'one\ntwo\nthree\nfour\nfive\n')
+    run(dir, ['add', 'story.txt'])
+    commitAt(dir, 'feat: start story', '2024-01-01T10:00:00Z')
+    run(dir, ['branch', 'base'])
+    write(dir, 'story.txt', 'one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\n')
+    run(dir, ['add', 'story.txt'])
+    commitAt(dir, 'feat: extend story', '2024-06-01T10:00:00Z')
+    write(dir, 'story.txt', 'one\nTWO\nthree\nfour\nfive\nsix\nseven\neight\n')
+    run(dir, ['add', 'story.txt'])
+    commitAt(dir, 'fix: reword line two', '2025-01-01T10:00:00Z')
+    write(dir, 'notes.txt', 'notes\n')
+    run(dir, ['add', 'notes.txt'])
+    commitAt(dir, 'docs: add notes', '2025-06-01T10:00:00Z')
+    run(dir, ['checkout', '-q', 'base'])
+    run(dir, ['checkout', '-q', 'main'])
+    return dir
+}
+
 export function createFixtures(): Fixtures {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'git-cano-e2e-fixtures-'))
     const fixtures: Fixtures = {
@@ -465,6 +500,7 @@ export function createFixtures(): Fixtures {
         chipRepo: createChipRepo(root),
         watchRepo: createWatchRepo(root),
         treeRepo: createTreeRepo(root),
+        redesignRepo: createRedesignRepo(root),
     }
     return fixtures
 }
