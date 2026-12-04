@@ -39,6 +39,12 @@ export async function getCommitFileDiff(hash: string, file: string, context?: nu
     return wholeFileLines(file, snapshot, 'ctx')
 }
 
+/** One file from a commit to the working tree — the file history's "vs working tree" view. Empty when nothing changed since. */
+export async function getFileDiffToWorktree(hash: string, file: string): Promise<DiffLine[]> {
+    const { git: g } = getRepo()
+    return capDiffLines(parseDiff(await g.raw(['diff', hash, '--unified=3', '--no-color', '--', file])))
+}
+
 export async function getCommitFileMeta(hash: string, file: string): Promise<DiffMeta> {
     const { path: p } = getRepo()
     const IMAGE_EXTS = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.ico', '.svg']

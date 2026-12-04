@@ -2,6 +2,7 @@ import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 
+import { parseShortStat } from '../parsers'
 import { baseEnv, getRepo, getRepoFor } from './repo'
 import { interactiveRebases } from './state'
 import { pushUndo } from './undo'
@@ -147,7 +148,8 @@ export async function getSquashPlan(targetHash: string): Promise<SquashPlan> {
     if (commits.some(c => c.parents.length > 1)) throw new Error('Merge commits cannot be squashed')
     const dirty = (await g.status()).files.length > 0
     const defaultMessage = commits[0]?.subject ?? ''
-    return { base, target, commits, defaultMessage, dirty }
+    const stats = parseShortStat(await g.raw(['diff', '--shortstat', base, 'HEAD']))
+    return { base, target, commits, defaultMessage, dirty, stats }
 }
 
 export async function squashCommits(baseHash: string, message: string): Promise<string> {

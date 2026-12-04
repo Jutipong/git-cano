@@ -231,6 +231,20 @@ export interface SquashPlan {
     commits: CommitNode[]
     defaultMessage: string
     dirty: boolean
+    /** Combined change of the commits being folded (`git diff --shortstat base HEAD`). */
+    stats: DiffStat
+}
+
+export interface DiffStat {
+    files: number
+    additions: number
+    deletions: number
+}
+
+/** A commit in one file's history with that file's line counts — null when git reports a binary change. */
+export interface FileHistoryEntry extends CommitNode {
+    additions: number | null
+    deletions: number | null
 }
 
 export interface BlameLine {

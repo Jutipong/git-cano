@@ -12,6 +12,8 @@ import {
     parseMergeTreeOutput,
     parseNameStatus,
     parseNumstatMap,
+    parseFileHistory,
+    parseShortStat,
     textToDiffLines,
 } from '../../src/main/parsers'
 
@@ -246,5 +248,42 @@ describe('parseMergeTreeOutput', () => {
     it('falls back to CONFLICT message lines when no names were printed', () => {
         const stdout = 'treeoid\n\nCONFLICT (content): Merge conflict in a.txt\n'
         expect(parseMergeTreeOutput(stdout)).toEqual({ supported: true, fastForward: false, conflicts: ['a.txt'] })
+    })
+})
+
+describe('parseFileHistory', () => {
+    it('sums the numstat lines that trail each record', () => {
+        const text = [
+            `\x1eaaa${SEP}a1${SEP}Ann${SEP}2026-12-04T10:00:00Z${SEP}feat: two`,
+            '',
+            '18\t3\tsrc/a.ts',
+            `\x1ebbb${SEP}b1${SEP}Bob${SEP}2026-12-03T10:00:00Z${SEP}feat: one`,
+            '',
+            '5\t0\tsrc/old.ts',
+            '1\t1\tsrc/a.ts',
+        ].join('\n')
+        const entries = parseFileHistory(text)
+        expect(entries.map(e => [e.shortHash, e.additions, e.deletions])).toEqual([
+            ['a1', 18, 3],
+            ['b1', 6, 1],
+        ])
+        expect(entries[0].subject).toBe('feat: two')
+    })
+
+    it('leaves the counts null for a binary change', () => {
+        const entries = parseFileHistory(`\x1eccc${SEP}c1${SEP}Cy${SEP}2026-12-01T10:00:00Z${SEP}logo\n\n-\t-\tlogo.png`)
+        expect(entries[0].additions).toBeNull()
+        expect(entries[0].deletions).toBeNull()
+    })
+})
+
+describe('parseShortStat', () => {
+    it('reads files, insertions and deletions', () => {
+        expect(parseShortStat(' 3 files changed, 128 insertions(+), 14 deletions(-)\n')).toEqual({ files: 3, additions: 128, deletions: 14 })
+    })
+
+    it('handles singular forms and missing parts', () => {
+        expect(parseShortStat(' 1 file changed, 1 insertion(+)')).toEqual({ files: 1, additions: 1, deletions: 0 })
+        expect(parseShortStat('')).toEqual({ files: 0, additions: 0, deletions: 0 })
     })
 })

@@ -17,6 +17,7 @@ import type {
     DiscardEntry,
     EditorTarget,
     FileContent,
+    FileHistoryEntry,
     GithubUser,
     GitImage,
     GoModel,
@@ -32,8 +33,8 @@ import type {
     SquashPlan,
     SshKeyInfo,
     SshTestResult,
-    StashEntry,
     StashApplyResult,
+    StashEntry,
     TerminalData,
     TerminalExit,
     TerminalShell,
@@ -226,7 +227,8 @@ const api = {
     stageHunks: (file: string, stagedView: boolean, hunks: number[], reverse: boolean): Promise<void> =>
         call('patch:stageHunks', file, stagedView, hunks, reverse),
 
-    fileHistory: (file: string): Promise<CommitNode[]> => call('file:history', file),
+    fileHistory: (file: string): Promise<FileHistoryEntry[]> => call('file:history', file),
+    fileDiffToWorktree: (hash: string, file: string): Promise<DiffLine[]> => call('file:diffWorktree', hash, file),
     blame: (file: string, rev?: string): Promise<BlameLine[]> => call('file:blame', file, rev ?? null),
 
     recentList: (): Promise<string[]> => call('recent:list'),

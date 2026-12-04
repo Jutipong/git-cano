@@ -1,4 +1,4 @@
-import type { CommitFile, CommitNode, DiffLine, MergeCheck } from '@shared/types'
+import type { CommitFile, CommitNode, DiffLine, DiffStat, FileHistoryEntry, MergeCheck } from '@shared/types'
 
 /**
  * Pure git-output parsers shared by the main process. Kept free of electron/simple-git imports so they can be unit-tested directly (see
@@ -209,4 +209,37 @@ export function parseMergeTreeOutput(stdout: string): MergeCheck {
         }
     }
     return { supported: true, fastForward: false, conflicts }
+}
+
+/**
+ * Parses `git log --follow --numstat --pretty=format:<RS>%H<US>%h<US>%an<US>%aI<US>%s` for one file. The record separator leads each
+ * record because numstat lines follow the header, so they belong to the record they trail. A binary change (`-\t-`) has no counts.
+ */
+export function parseFileHistory(text: string): FileHistoryEntry[] {
+    return text
+        .split('\x1e')
+        .filter(record => record.trim())
+        .map(record => {
+            const [header, ...statLines] = record.replace(/^\n/, '').split('\n')
+            const [hash, shortHash, author, date, subject] = header.split('\x1f')
+            let additions: number | null = null
+            let deletions: number | null = null
+            for (const line of statLines) {
+                const [add, del] = line.split('\t')
+                if (add === undefined || del === undefined || add === '-' || del === '-') continue
+                additions = (additions ?? 0) + (Number.parseInt(add, 10) || 0)
+                deletions = (deletions ?? 0) + (Number.parseInt(del, 10) || 0)
+            }
+            return { hash, shortHash, parents: [], author, date, subject, refs: [], lane: 0, additions, deletions }
+        })
+}
+
+/** Parses `git diff --shortstat` ("3 files changed, 12 insertions(+), 4 deletions(-)"); empty output is no change. */
+export function parseShortStat(text: string): DiffStat {
+    const count = (pattern: RegExp) => Number.parseInt(text.match(pattern)?.[1] ?? '0', 10)
+    return {
+        files: count(/(\d+) files? changed/),
+        additions: count(/(\d+) insertions?\(\+\)/),
+        deletions: count(/(\d+) deletions?\(-\)/),
+    }
 }

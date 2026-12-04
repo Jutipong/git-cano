@@ -1,10 +1,10 @@
 import { assignLanes } from '@shared/lanes'
 
-import { parseLog } from '../parsers'
+import { parseFileHistory, parseLog } from '../parsers'
 import { getActiveRepoPath, getRepo, getRepoFor } from './repo'
 import { pushUndo } from './undo'
 
-import type { BlameLine, CommitDetails, CommitNode, ReflogEntry } from '@shared/types'
+import type { BlameLine, CommitDetails, CommitNode, FileHistoryEntry, ReflogEntry } from '@shared/types'
 
 /** History slice: commit log, solo log, commit details/body, file history, blame and the reflog recovery net. */
 
@@ -236,20 +236,11 @@ export async function restoreReflog(ref: string): Promise<string> {
     return (await g.revparse(['HEAD'])).trim()
 }
 
-export async function getFileHistory(file: string, limit = 200): Promise<CommitNode[]> {
+export async function getFileHistory(file: string, limit = 200): Promise<FileHistoryEntry[]> {
     const { git: g } = getRepo()
-    const SEP = '\x1f'
-    const REC = '\x1e'
-    const fmt = ['%H', '%h', '%an', '%aI', '%s'].join(SEP)
-    const text = await g.raw(['log', '--follow', `--pretty=format:${fmt}${REC}`, `--max-count=${limit}`, '--', file])
-    return text
-        .split(REC)
-        .map(line => line.replace(/^\n/, ''))
-        .filter(line => line.trim())
-        .map(line => {
-            const [hash, shortHash, author, date, subject] = line.split(SEP)
-            return { hash, shortHash, parents: [], author, date, subject, refs: [], lane: 0 }
-        })
+    const fmt = ['%H', '%h', '%an', '%aI', '%s'].join('\x1f')
+    const text = await g.raw(['log', '--follow', '--numstat', `--pretty=format:\x1e${fmt}`, `--max-count=${limit}`, '--', file])
+    return parseFileHistory(text)
 }
 
 export async function getBlame(file: string, rev?: string): Promise<BlameLine[]> {
