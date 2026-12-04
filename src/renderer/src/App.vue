@@ -370,7 +370,8 @@
         if (!minutes || minutes <= 0) return
         autoRefreshTimer.value = setInterval(
             () => {
-                if (repoStore.repo) void repoStore.refresh()
+                // Hidden/minimized window: skip — the focus refresh catches up when the user comes back.
+                if (repoStore.repo && !document.hidden) void repoStore.refresh()
             },
             minutes * 60 * 1000
         )
