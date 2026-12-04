@@ -144,8 +144,8 @@ Panel/modal component patterns. Loaded automatically when working under
   two sides (`.compare-ribbon.change/.add/.del`, red→green gradient for a modification). Highlighting is
   hover-only (product decision — a permanent highlight on the counter's change was rejected): the
   segment under the pointer (`hoveredSegment`, set by a changed row on either side or its ribbon,
-  cleared on a context row or leaving `.compare-stage`) gets `.compare-ribbon.hovered`, a bar
-  on its rows (`.diff-line.change-hovered`) and an outline per pane (`hoverScopes` → `.compare-scope`,
+  cleared on a context row or leaving `.compare-stage`) gets `.compare-ribbon.hovered` and an
+  outline per pane (`hoverScopes` → `.compare-scope`,
   absolute in `.compare-stage` from the ribbons' coordinates; a side with no lines gets a dashed
   `.empty` line where the block would sit). The hover colours follow the side, not teal: red on the old
   pane, green on the new, and the ribbon edge blends red→green (`#compare-ribbon-change-edge`). The

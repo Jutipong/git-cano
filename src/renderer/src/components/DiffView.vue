@@ -758,7 +758,6 @@
             lineFlagClass(row.line),
             {
                 'search-current': searchIndexMap.value.get(row.line) === currentMatch.value,
-                'change-hovered': changed && row.segment === hoveredSegment.value,
                 'change-flash': changed && isFlashedSegment(row.segment),
                 'gap-before': !!row.line && gaps.has(row.line),
             },

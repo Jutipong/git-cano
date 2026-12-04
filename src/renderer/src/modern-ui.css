@@ -2814,15 +2814,6 @@ body {
     stop-opacity: 1;
 }
 
-/* The change block under the pointer: a bar on its rows in the side's colour, matching its highlighted ribbon. */
-.diff-line.del.change-hovered .ln {
-    box-shadow: inset 3px 0 0 var(--red);
-}
-
-.diff-line.add.change-hovered .ln {
-    box-shadow: inset 3px 0 0 var(--green);
-}
-
 /* Outline of the hovered change block on each pane (above the rows, never catching the pointer): a thin line with a soft halo in the
    side's colour, drawn 4px out from the pane edges into the pane's side inset. A side with no lines in the block gets a dashed line
    where the block would sit. */

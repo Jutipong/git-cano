@@ -276,7 +276,6 @@ test('compare view lists each side on its own and links the blocks in the gutter
     await expect(page.locator('.compare-ribbon.hovered')).toHaveCount(0)
     await page.locator('.diff-body.compare .split-pane.right .diff-line.add').first().hover()
     await expect(page.locator('.compare-ribbon.hovered')).toHaveCount(1)
-    expect(await page.locator('.diff-body.compare .diff-line.change-hovered').count()).toBeGreaterThan(1)
     // The hovered block is outlined on both panes.
     await expect(page.locator('.compare-scope.left:not(.empty)')).toHaveCount(1)
     await expect(page.locator('.compare-scope.right:not(.empty)')).toHaveCount(1)
