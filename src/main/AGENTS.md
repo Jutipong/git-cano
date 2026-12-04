@@ -92,6 +92,15 @@ every spawn. Keep that sweep too — the git envs we inject ourselves are added 
 
 ## Ref names (ambiguous short names)
 
+## Push & force push
+
+- `push()` reads the branch and upstream from one `for-each-ref` (`headBranch()`), never `git status`. Keep `%(upstream)`:
+  `rev-parse @{upstream}` fails on a `[gone]` upstream, which would silently switch the push to the `--set-upstream` path.
+- Force push leases on the **remote-tracking ref** (`forceLeaseFlags()`): a remote that moved since the last fetch must reject
+  with "(stale info)", because that is the commits the user has not seen. The `ls-remote` tip is only for the cases with nothing
+  to protect: no tracking ref (lease = live tip) or a branch gone from the remote (lease = empty). Never lease on the live tip
+  when a tracking ref exists — that turns the lease into a plain `--force`.
+
 When a branch and a tag share a name (e.g. `backup`), Git's short ref names get ambiguous, and that leaks
 into every command fed a name from the UI:
 

@@ -6,30 +6,37 @@ import { baseEnv, getRepo, getRepoFor, withAuthEnv, withAuthEnvFor } from './rep
 import { hasRemoteCache } from './state'
 
 import type { RemoteTestResult } from '@shared/types'
+import type { SimpleGit } from 'simple-git'
 
 /** Remote slice: fetch/push/pull, remote config and connectivity checks. */
 
 export async function fetchAll(): Promise<string> {
-    await withAuthEnv(git => git.fetch(['--all', '--tags', '--force']))
+    await withAuthEnv(git => git.fetch(['--all', '--tags', '--force', '--prune']))
     return 'Fetch completed'
 }
 
 /**
- * --force-with-lease compares against the local remote-tracking ref, which can be stale, missing (never fetched), or left over
- * from a branch deleted on the remote — each rejects with "(stale info)". Lease on the live remote tip instead, so a stale or
- * absent tracking ref no longer blocks the push while a concurrent push still does.
+ * --force-with-lease must expect the remote-tracking ref: a remote that moved since the last fetch holds commits the user has not
+ * seen, and that rejection is the whole point of the lease. It only misfires when there is nothing to protect — no tracking ref
+ * (never fetched) or a remote branch that is gone — so the live tip (one ls-remote) settles exactly those two cases.
  */
 async function forceLeaseFlags(remote: string, branch: string, dir?: string): Promise<string[]> {
     const ref = `refs/heads/${branch}`
-    let expected = ''
+    const { git: g } = dir ? getRepoFor(dir) : getRepo()
+    // null = remote unreachable; '' = the branch does not exist on the remote.
+    let live: string | null = null
     try {
         const out = dir
             ? await withAuthEnvFor(dir, git => git.raw(['ls-remote', remote, ref]))
             : await withAuthEnv(git => git.raw(['ls-remote', remote, ref]))
-        expected = out.trim().split(/\s+/)[0] ?? ''
-    } catch {
-        // Unreachable remote: the empty lease is just a guess, and the push reports the real failure.
-    }
+        live = out.trim().split(/\s+/)[0] ?? ''
+    } catch {}
+    const tracking = await g.raw(['rev-parse', '--verify', '--quiet', `refs/remotes/${remote}/${branch}`]).then(
+        out => out.trim(),
+        () => ''
+    )
+    let expected = live ?? ''
+    if (live !== '' && tracking) expected = tracking
     return [`--force-with-lease=${ref}:${expected}`]
 }
 
@@ -38,29 +45,51 @@ function leaseError(error: unknown, branch: string): Error {
     const message = error instanceof Error ? error.message : String(error)
     if (!message.includes('(stale info)')) return error instanceof Error ? error : new Error(message)
     return new Error(
-        `error: Could not force push "${branch}": the remote branch changed while preparing the push. Review it and try again.\n\n${message}`
+        `error: Could not force push "${branch}": the remote branch has commits you have not fetched. Fetch, review them, and try again.\n\n${message}`
+    )
+}
+
+/**
+ * Checked-out branch and its upstream from one `for-each-ref` — far cheaper than `git status`, which walks the whole worktree.
+ * `%(upstream)` comes from config, so a `[gone]` upstream is still reported, exactly like status' tracking field.
+ */
+async function headBranch(g: SimpleGit): Promise<{ branch: string; upstream: string } | null> {
+    const out = await g.raw(['for-each-ref', '--format=%(HEAD)%00%(refname:lstrip=2)%00%(upstream:lstrip=2)', 'refs/heads'])
+    for (const line of out.split('\n')) {
+        const [headFlag, branch, upstream = ''] = line.split('\0')
+        if (headFlag === '*' && branch) return { branch, upstream }
+    }
+    return null
+}
+
+/** Name of the checked-out branch, or '' on a detached HEAD. */
+function currentBranch(g: SimpleGit): Promise<string> {
+    return g.raw(['symbolic-ref', '--quiet', '--short', 'HEAD']).then(
+        out => out.trim(),
+        () => ''
     )
 }
 
 export async function push(force = false, dir?: string): Promise<string> {
     const { git: g } = dir ? getRepoFor(dir) : getRepo()
     const authedPush = (args: string[]) => (dir ? withAuthEnvFor(dir, git => git.push(args)) : withAuthEnv(git => git.push(args)))
-    const status = await g.status()
-    const branch = status.current
-    const tracking = status.tracking
+    // An unborn branch (no commit yet) has no ref for for-each-ref to list, but symbolic-ref still names it.
+    const head = (await headBranch(g)) ?? { branch: await currentBranch(g), upstream: '' }
+    if (!head.branch) throw new Error('Cannot push a detached HEAD — create a branch first')
+    const { branch, upstream: tracking } = head
     try {
         if (tracking) {
             const slash = tracking.indexOf('/')
             const remote = slash > 0 ? tracking.slice(0, slash) : 'origin'
-            const remoteBranch = slash > 0 ? tracking.slice(slash + 1) : (branch as string)
+            const remoteBranch = slash > 0 ? tracking.slice(slash + 1) : branch
             const flags = force ? await forceLeaseFlags(remote, remoteBranch, dir) : []
             await authedPush(flags)
         } else {
-            const flags = force ? await forceLeaseFlags('origin', branch as string, dir) : []
-            await authedPush(['--set-upstream', 'origin', `refs/heads/${branch as string}`, ...flags])
+            const flags = force ? await forceLeaseFlags('origin', branch, dir) : []
+            await authedPush(['--set-upstream', 'origin', `refs/heads/${branch}`, ...flags])
         }
     } catch (error) {
-        throw leaseError(error, branch ?? 'branch')
+        throw leaseError(error, branch)
     }
     return force ? 'Force-pushed successfully' : 'Pushed successfully'
 }
@@ -98,7 +127,7 @@ export async function pushBranch(name: string, force = false): Promise<string> {
 
 export async function pullBranch(name: string): Promise<string> {
     const { git: g } = getRepo()
-    if ((await g.status()).current === name) {
+    if ((await currentBranch(g)) === name) {
         const res = await withAuthEnv(git => git.pull(['--no-rebase']))
         return `Pulled (${res.summary.changes} changes)`
     }
