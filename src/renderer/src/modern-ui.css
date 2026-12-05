@@ -2913,15 +2913,17 @@ body {
     background: color-mix(in srgb, var(--wash-color) var(--compare-hover-tint), transparent);
 }
 
-/* The mark sits between two context rows, so it goes above their opaque line numbers (z-index 1). */
+/* A dashed line where the missing lines would sit. It is between two context rows, so it goes above their opaque line numbers
+   (z-index 1). */
 .compare-wash.empty {
     z-index: 2;
     pointer-events: none;
-    background: color-mix(in srgb, var(--wash-color) 40%, transparent);
+    background: none;
+    border-top: 1.5px dashed color-mix(in srgb, var(--wash-color) 60%, transparent);
 }
 
 .compare-wash.empty.hovered {
-    background: color-mix(in srgb, var(--wash-color) 70%, transparent);
+    border-top-color: var(--wash-color);
 }
 
 /* The band is the rows' colour here; only the sticky line numbers repaint it, opaque, so sideways-scrolled code stays hidden. */

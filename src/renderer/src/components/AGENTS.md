@@ -149,8 +149,8 @@ Panel/modal component patterns. Loaded automatically when working under
   band per block runs across the old pane, the gutter and the new pane, with **no outline, glow or
   accent bar**. Each pane draws it as `.compare-wash` behind its rows (inside `.pane-frame`, so it
   covers the side padding and meets the ribbon without a seam; no DOM measuring), red on the old side
-  and green on the new, one colour for a pure add/delete; a side with no lines gets a 2px `.empty`
-  mark. Add/del rows are transparent over it, only the sticky `.ln` repaints the same colour opaque
+  and green on the new, one colour for a pure add/delete; a side with no lines gets a dashed
+  `.empty` line. Add/del rows are transparent over it, only the sticky `.ln` repaints the same colour opaque
   (`.segment-hovered` for the hover strength; `--compare-hover-tint` is lower on the paper themes for
   contrast). Layout (design B "even margins", picked from a mockup —
   it replaced design C's inset cards): flat panes with dividers, the ribbon gutter carries the heads'

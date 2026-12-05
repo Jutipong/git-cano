@@ -717,7 +717,7 @@
         kind: 'change' | 'add' | 'del'
         flash: boolean
     }
-    /** Background band behind one side of a change segment; a side with no lines in it gets a 2px mark where they would sit. */
+    /** Background band behind one side of a change segment; a side with no lines in it gets a dashed line where they would sit. */
     interface CompareWash {
         key: number
         tone: 'add' | 'del'
