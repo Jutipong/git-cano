@@ -1368,7 +1368,8 @@ body {
     min-width: 0;
     min-height: 34px;
     gap: 2px;
-    padding: 2px 4px;
+    /* the 2px left inset (+ the button's 1px) keeps the workspace avatar concentric with the pill's end */
+    padding: 2px 4px 2px 2px;
     background: var(--surface-2);
     border: 1px solid var(--line-soft);
     border-radius: var(--radius-pill);
@@ -1460,7 +1461,8 @@ body {
     gap: var(--space-3);
     min-width: 0;
     max-width: 100%;
-    padding: 0 10px 0 2px;
+    /* left gap = top gap (5px from the pill's outer edge), so the chip follows the rounded end */
+    padding: 0 10px 0 1px;
 }
 
 .workspace-avatar {
@@ -1598,7 +1600,8 @@ body {
     position: relative;
     max-width: 240px;
     margin: 0;
-    padding: 0 12px;
+    /* right: 6.5px + the 1px border = the (32 - 17) / 2 top gap, so the round ✕ is concentric with the pill's end */
+    padding: 0 6.5px 0 12px;
     min-height: var(--control-h-lg);
     color: var(--text-muted);
     background: transparent;
@@ -5291,7 +5294,8 @@ body {
     gap: 9px;
     width: 100%;
     min-height: 30px;
-    padding: 0 10px 0 5px;
+    /* 4px left = (30 - 22) / 2, so the round .ctx-ic sits concentric with the pill's left end */
+    padding: 0 10px 0 4px;
     color: var(--text-secondary);
     background: transparent;
     border: 0;
@@ -6971,7 +6975,8 @@ body {
     align-items: center;
     gap: var(--space-3);
     height: var(--control-h-lg);
-    padding: 0 var(--space-5);
+    /* left 6px = (32 - 20) / 2, so the round avatar is concentric with the pill's left end */
+    padding: 0 var(--space-5) 0 var(--space-2);
     color: var(--text-secondary);
     background: var(--surface-2);
     border-radius: var(--radius-pill);
@@ -7466,8 +7471,9 @@ body {
     width: 18px;
     height: 18px;
     min-height: 18px;
-    /* Push the ✕ to the tab's right edge so it never hugs the shell name. */
-    margin-right: 3px;
+    /* Push the ✕ to the tab's right edge so it never hugs the shell name. 5px + the 1px border = the
+       (30 - 18) / 2 top gap, so the ring stays concentric with the pill's rounded end. */
+    margin-right: 5px;
     margin-left: auto;
     padding: 0;
     color: var(--text-muted);
@@ -12095,7 +12101,8 @@ body {
     align-items: center;
     gap: var(--space-4);
     min-height: 40px;
-    padding: 0 var(--space-2);
+    /* insets match the top gaps — (40 - 24) / 2 for the chip, (40 - 26) / 2 for Restore — so both ends sit concentric */
+    padding: 0 7px 0 var(--space-3);
     border-radius: var(--radius-pill);
     outline: none;
 }
