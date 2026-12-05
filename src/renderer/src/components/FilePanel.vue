@@ -404,6 +404,27 @@
 
     watch(showIgnored, () => void loadAllFiles())
 
+    /** Twenty rows of scroll, like the commit graph's button. */
+    const TO_TOP_AFTER_PX = 28 * 20
+    const fileGroups = ref<HTMLElement | null>(null)
+    const showToTop = ref(false)
+    function onFileGroupsScroll() {
+        showToTop.value = (fileGroups.value?.scrollTop ?? 0) > TO_TOP_AFTER_PX
+    }
+    /** Same 160ms ease-out as the to-top buttons of the graph and the diff view. */
+    function scrollToTop() {
+        const list = fileGroups.value
+        if (!list) return
+        const from = list.scrollTop
+        const start = performance.now()
+        const step = (now: number) => {
+            const progress = Math.min((now - start) / 160, 1)
+            list.scrollTop = from * Math.pow(1 - progress, 3)
+            if (progress < 1) requestAnimationFrame(step)
+        }
+        requestAnimationFrame(step)
+    }
+
     async function refreshPanel() {
         if (pending.value) return
         pending.value = true
@@ -902,8 +923,10 @@
         </div>
 
         <div
+            ref="fileGroups"
             class="file-groups"
             tabindex="0"
+            @scroll.passive="onFileGroupsScroll"
             role="listbox"
             aria-label="Files"
             @keydown="
@@ -1535,6 +1558,19 @@
                 @show-history="path => emit('show-history', path)"
                 @show-blame="path => emit('show-blame', path)"
                 @show-preview="path => emit('show-preview', path)" />
+        </div>
+
+        <div class="to-top-anchor">
+            <button
+                v-if="showToTop"
+                class="to-top-btn"
+                title="Back to top"
+                aria-label="Back to top"
+                @click="scrollToTop">
+                <i-lucide-arrow-up
+                    width="16"
+                    height="16" />
+            </button>
         </div>
 
         <div class="commit-box">

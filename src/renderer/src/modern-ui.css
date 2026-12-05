@@ -8584,6 +8584,16 @@ body {
     min-width: 0;
 }
 
+/* The Changes list's to-top button hangs from a zero-height line just above the commit box. */
+.to-top-anchor {
+    position: relative;
+}
+
+.to-top-anchor .to-top-btn {
+    right: 14px;
+    bottom: 10px;
+}
+
 .diff-minimap {
     position: relative;
     flex: 0 0 20px;
