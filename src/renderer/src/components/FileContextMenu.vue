@@ -202,9 +202,10 @@
         if (!menu) return
         emit('close')
         try {
-            await window.api.addIgnoreRule(rule, menu.repoPath)
+            const { added } = await window.api.addIgnoreRule(rule, menu.repoPath)
             await props.refresh()
-            notify(`Added ${rule} to .gitignore. Tracked files remain tracked.`, 'success')
+            if (added) notify(`Added ${rule} to .gitignore. Tracked files remain tracked.`, 'success')
+            else notify(`${rule} is already in .gitignore. Tracked files and ! rules can still show it.`, 'warning')
         } catch (error) {
             notify(errorMessage(error), 'error')
         }

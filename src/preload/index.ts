@@ -22,6 +22,7 @@ import type {
     GithubUser,
     GitImage,
     GoModel,
+    IgnoreRuleResult,
     MergeCheck,
     RemoteTestResult,
     RepoChangeSource,
@@ -165,7 +166,7 @@ const api = {
     markdownImage: (mdFile: string, src: string, commitHash?: string | null, stashHash?: string | null): Promise<GitImage | null> =>
         call('markdown:image', mdFile, src, commitHash ?? null, stashHash ?? null),
     listFiles: (commitHash?: string): Promise<string[]> => call('file:list', commitHash),
-    addIgnoreRule: (rule: string, repoPath?: string): Promise<string> => call('file:addIgnoreRule', rule, repoPath),
+    addIgnoreRule: (rule: string, repoPath?: string): Promise<IgnoreRuleResult> => call('file:addIgnoreRule', rule, repoPath),
 
     diff: (file: string, staged: boolean, context?: number, ignoreWhitespace?: boolean): Promise<DiffLine[]> =>
         call('file:diff', file, staged, context, ignoreWhitespace),

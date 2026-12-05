@@ -98,6 +98,12 @@ export interface ConflictVersions {
 
 export type GitignoreRuleKind = 'file' | 'extension' | 'directory'
 
+export interface IgnoreRuleResult {
+    rule: string
+    /** False when `.gitignore` already listed the rule, so nothing was written. */
+    added: boolean
+}
+
 export interface CommitFile {
     path: string
     status: string
