@@ -298,8 +298,9 @@ Panel/modal component patterns. Loaded automatically when working under
   An empty commit list must never collapse the window: commits load after the first
   `ResizeObserver` callback at boot, and zeroing the range there left the graph blank
   until a window resize.
-  The floating to-top button (`.to-top-btn`, styles in `styles.css`) appears after ~20
-  rows of scroll in both the graph and the DiffView overlay (mounted in `.diff-main`
+  The floating to-top button (`.to-top-btn`, styles in `styles.css`) appears after ~8
+  rows of scroll in the graph, ~5 in the Changes panel (`FilePanel.vue`, a short list) and
+  ~20 in the DiffView overlay (mounted in `.diff-main`
   with `right: 30px` to clear the minimap strip — `position: relative` on `.diff-main`
   in `modern-ui.css` is what anchors it). Both scroll back with the same rAF ease-out
   (160ms, cancels an in-flight animation, jumps instantly under 120px): GraphView's

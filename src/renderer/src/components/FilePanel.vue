@@ -38,6 +38,7 @@
     import CollapseAllButton from './CollapseAllButton.vue'
     import FileContextMenu, { type FileMenuState } from './FileContextMenu.vue'
     import ThinkSpinner from './ThinkSpinner.vue'
+    import ToTopIcon from './ToTopIcon.vue'
 
     import type { CommitFile, FileEntry } from '@shared/types'
 
@@ -404,8 +405,8 @@
 
     watch(showIgnored, () => void loadAllFiles())
 
-    /** Twenty rows of scroll, like the commit graph's button. */
-    const TO_TOP_AFTER_PX = 28 * 20
+    /** About five rows. Sooner than the graph's eight, because this list is short and may not scroll far. */
+    const TO_TOP_AFTER_PX = 28 * 5
     const fileGroups = ref<HTMLElement | null>(null)
     const showToTop = ref(false)
     function onFileGroupsScroll() {
@@ -1567,9 +1568,7 @@
                 title="Back to top"
                 aria-label="Back to top"
                 @click="scrollToTop">
-                <i-lucide-arrow-up
-                    width="16"
-                    height="16" />
+                <ToTopIcon />
             </button>
         </div>
 

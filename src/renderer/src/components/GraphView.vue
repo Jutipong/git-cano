@@ -278,7 +278,7 @@
         hideTip()
         const el = scrollEl.value
         if (!el) return
-        showToTop.value = el.scrollTop > rowH * 20
+        showToTop.value = el.scrollTop > rowH * 8
         updateVisibleRange()
         const nearBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - rowH * 10
         if (props.hasMore && nearBottom && loadMoreArmed) {
