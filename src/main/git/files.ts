@@ -1,11 +1,11 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 
-import { escapeGitignorePath } from '../parsers'
+import { escapeGitignorePath, parseCheckIgnore } from '../parsers'
 import { getRepo, getRepoFor } from './repo'
 import { gitBinaryBuffer } from './util'
 
-import type { GitignoreRuleKind, IgnoreRuleResult } from '@shared/types'
+import type { GitignoreRuleKind, IgnoreRuleResult, IgnoreSource } from '@shared/types'
 
 /** Repository file-list slice: tracked/untracked listing and `.gitignore` rules. */
 
@@ -19,6 +19,19 @@ export async function listFiles(commitHash?: string): Promise<string[]> {
         ? ['ls-tree', '-r', '-z', '--name-only', commitHash]
         : ['ls-files', '-z', '--cached', '--others', '--exclude-standard']
     return parseNulPaths(await gitBinaryBuffer(p, args))
+}
+
+/** Ignored working-tree paths. A fully ignored folder is one entry ending in `/`, so `node_modules` is never listed file by file. */
+export async function listIgnored(dir?: string): Promise<string[]> {
+    const { path: p } = dir ? getRepoFor(dir) : getRepo()
+    const args = ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory', '--no-empty-directory']
+    return parseNulPaths(await gitBinaryBuffer(p, args))
+}
+
+export async function getIgnoreSource(file: string, dir?: string): Promise<IgnoreSource | null> {
+    const { git: g } = dir ? getRepoFor(dir) : getRepo()
+    // `check-ignore` exits 1 with no output when nothing matches, which simple-git resolves as an empty string.
+    return parseCheckIgnore(await g.raw(['-c', 'core.quotepath=false', 'check-ignore', '-v', '--', file]))
 }
 
 function normalizeGitignorePath(repoRoot: string, target: string): string {

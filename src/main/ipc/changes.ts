@@ -9,11 +9,13 @@ import {
     getDiff,
     getDiffMeta,
     getFileDiffToWorktree,
+    getIgnoreSource,
     getImageVersion,
     getMarkdownImage,
     getRawPatch,
     getWorkdirFileContent,
     listFiles,
+    listIgnored,
     stage,
     stageAll,
     stageHunks,
@@ -53,6 +55,10 @@ export function registerChangesIpc(): void {
         )
     )
     handleRepo('file:list', (hash?: string) => listFiles(typeof hash === 'string' && hash.trim() ? hash : undefined))
+    handleRepo('file:listIgnored', (dir?: string) => listIgnored(typeof dir === 'string' && dir ? dir : undefined))
+    handleRepo('file:ignoreSource', (file: string, dir?: string) =>
+        getIgnoreSource(file as string, typeof dir === 'string' && dir ? dir : undefined)
+    )
     handleRepo('file:addIgnoreRule', (rule: string, dir?: string) =>
         addIgnoreRule(rule as string, typeof dir === 'string' && dir ? dir : undefined)
     )

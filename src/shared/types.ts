@@ -104,6 +104,14 @@ export interface IgnoreRuleResult {
     added: boolean
 }
 
+/** The ignore rule behind one ignored path (`git check-ignore -v`). */
+export interface IgnoreSource {
+    /** Rule file: repo-relative, or absolute for the user's global excludes file. */
+    source: string
+    line: number
+    pattern: string
+}
+
 export interface CommitFile {
     path: string
     status: string

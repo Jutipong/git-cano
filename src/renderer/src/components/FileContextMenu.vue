@@ -23,7 +23,7 @@
     import MenuHeader from './MenuHeader.vue'
 
     import type { ToastKind } from '../stores/uiTransient'
-    import type { EditorTarget, OpenInTargets } from '@shared/types'
+    import type { EditorTarget, IgnoreSource, OpenInTargets } from '@shared/types'
 
     export interface FileMenuState {
         x: number
@@ -32,6 +32,8 @@
         directory?: boolean
         untracked?: boolean
         deleted?: boolean
+        /** Listed by "Show ignored": the menu explains the rule instead of offering to add one. */
+        ignored?: boolean
         /** False while viewing a commit's files — ignore rules only make sense for the worktree. */
         workdir?: boolean
         /** The worktree file is gone (staged or unstaged deletion), so there is nothing to open. */
@@ -145,6 +147,38 @@
         { immediate: true }
     )
 
+    /** `undefined` while loading, `null` when no rule matches the path itself. */
+    const ignoreSource = ref<IgnoreSource | null | undefined>(undefined)
+    const ignoreSourceText = computed(() => {
+        const rule = ignoreSource.value
+        if (rule === undefined) return 'Looking up the rule…'
+        if (rule === null) return 'No rule matches this folder itself, only the files inside it.'
+        return `${rule.pattern} (${rule.source}, line ${rule.line})`
+    })
+
+    watch(
+        () => props.menu,
+        menu => {
+            ignoreSource.value = undefined
+            if (!menu?.ignored || !menu.repoPath) return
+            window.api
+                .getIgnoreSource(menu.path, menu.repoPath)
+                .then(result => {
+                    if (props.menu === menu) ignoreSource.value = result
+                })
+                .catch(error => notify(errorMessage(error), 'error'))
+        },
+        { immediate: true }
+    )
+
+    function openIgnoreSource() {
+        const menu = props.menu
+        const rule = ignoreSource.value
+        if (!menu?.repoPath || !rule) return
+        emit('close')
+        window.api.openFileInEditor('default', menu.repoPath, rule.source).catch(error => notify(errorMessage(error), 'error'))
+    }
+
     function onDocMouseDown(event: MouseEvent) {
         if (props.menu && root.value && !root.value.contains(event.target as Node)) close()
     }
@@ -164,7 +198,7 @@
         if (!menu) return {}
         // Header + section labels ≈ 110px, rows 30px, the Open in strip ≈ 44px.
         const rows = 3 + (isPreviewable.value ? 1 : 0) + (canOpenInBrowser.value ? 1 : 0) + (menu.workdir && !menu.deleted ? 1 : 0)
-        const estimatedHeight = 110 + rows * 30 + (canOpenInEditor.value ? 44 : 0)
+        const estimatedHeight = 110 + rows * 30 + (canOpenInEditor.value ? 44 : 0) + (menu.ignored ? 90 : 0)
         return {
             left: `${Math.max(8, Math.min(menu.x, window.innerWidth - 350))}px`,
             top: `${Math.max(8, Math.min(menu.y, window.innerHeight - estimatedHeight))}px`,
@@ -318,8 +352,23 @@
             </div>
         </template>
         <div class="ctx-sep" />
+        <template v-if="menu.ignored">
+            <div class="ctx-label">Ignored by</div>
+            <span class="ctx-note">{{ ignoreSourceText }}</span>
+            <button
+                class="file-context-menu-item ctx-item"
+                :disabled="!ignoreSource"
+                @click="openIgnoreSource()">
+                <FileText
+                    class="ctx-ic"
+                    width="14"
+                    height="14" />
+                <span class="ctx-text">Open rule file</span>
+            </button>
+            <div class="ctx-sep" />
+        </template>
         <div
-            v-if="menu.workdir && !menu.deleted"
+            v-if="menu.workdir && !menu.deleted && !menu.ignored"
             class="file-context-menu-wrap ctx-wrap"
             :class="{ 'keyboard-open': submenuOpen }">
             <button

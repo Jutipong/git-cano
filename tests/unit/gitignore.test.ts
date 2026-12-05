@@ -5,6 +5,7 @@ import * as path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { addIgnoreRule } from '../../src/main/git/files'
+import { buildTree } from '../../src/renderer/src/utils/fileTree'
 
 let repoRoot = ''
 
@@ -60,5 +61,16 @@ describe('addIgnoreRule', () => {
     it('rejects a blank rule and a path outside the repository', async () => {
         expect(() => addIgnoreRule('   ')).toThrow('A gitignore rule is required')
         await expect(addIgnoreRule('../outside.txt')).rejects.toThrow('inside the repository')
+    })
+})
+
+describe('buildTree with folder entries', () => {
+    it('keeps a path ending in a slash as one leaf, sorted with the folders', () => {
+        const nodes = buildTree(['a.txt', 'node_modules/', 'src/main.ts'])
+        expect(nodes.map(node => [node.name, node.path, node.isDir])).toEqual([
+            ['node_modules/', 'node_modules/', false],
+            ['src', 'src', true],
+            ['a.txt', 'a.txt', false],
+        ])
     })
 })

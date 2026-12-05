@@ -7,6 +7,7 @@ import {
     capDiffLines,
     commitDiffMeta,
     escapeGitignorePath,
+    parseCheckIgnore,
     normalizeRef,
     parseCommitShow,
     parseDiff,
@@ -181,6 +182,24 @@ describe('textToDiffLines', () => {
         expect(capped[MAX_DIFF_LINES - 1]).toMatchObject({ type: 'add', newNo: MAX_DIFF_LINES - 2 })
         // 2 header lines + (MAX + 10) content lines, MAX shown → 12 hidden — what capDiffLines reports for the uncapped list.
         expect(capped[MAX_DIFF_LINES]!.text).toContain('12 more lines')
+    })
+})
+
+describe('parseCheckIgnore', () => {
+    it('reads the rule file, line and pattern', () => {
+        expect(parseCheckIgnore('.gitignore:2:*.log\tsrc/debug.log\n')).toEqual({ source: '.gitignore', line: 2, pattern: '*.log' })
+    })
+
+    it('keeps the drive colon of an absolute global excludes file', () => {
+        expect(parseCheckIgnore('C:/Users/me/.gitignore_global:7:*.tmp\ta.tmp\n')).toEqual({
+            source: 'C:/Users/me/.gitignore_global',
+            line: 7,
+            pattern: '*.tmp',
+        })
+    })
+
+    it('returns null when nothing matched', () => {
+        expect(parseCheckIgnore('')).toBeNull()
     })
 })
 

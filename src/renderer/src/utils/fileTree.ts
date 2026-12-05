@@ -21,7 +21,8 @@ export function buildTree(paths: string[]): FileNode[] {
             root.children.push({ name: path, path, isDir: false, children: [] })
             continue
         }
-        const parts = path.split('/')
+        // A trailing slash marks a folder listed as one entry (an ignored folder or nested repo): it stays a leaf.
+        const parts = path.replace(/\/$/, '').split('/')
         let node = root
         for (let i = 0; i < parts.length - 1; i++) {
             const dirPath = parts.slice(0, i + 1).join('/')
@@ -32,8 +33,9 @@ export function buildTree(paths: string[]): FileNode[] {
             }
             node = child
         }
+        const leafName = parts[parts.length - 1]
         node.children.push({
-            name: parts[parts.length - 1],
+            name: path.endsWith('/') ? `${leafName}/` : leafName,
             path,
             isDir: false,
             children: [],
@@ -45,7 +47,9 @@ export function buildTree(paths: string[]): FileNode[] {
 
 function sortNodes(nodes: FileNode[]) {
     nodes.sort((a, b) => {
-        if (a.isDir !== b.isDir) return a.isDir ? -1 : 1
+        const aIsFolder = a.isDir || a.path.endsWith('/')
+        const bIsFolder = b.isDir || b.path.endsWith('/')
+        if (aIsFolder !== bIsFolder) return aIsFolder ? -1 : 1
         return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
     })
     for (const node of nodes) if (node.isDir) sortNodes(node.children)

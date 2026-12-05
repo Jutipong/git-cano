@@ -1,4 +1,14 @@
-import type { CommitDetails, CommitFile, CommitNode, DiffLine, DiffMeta, DiffStat, FileHistoryEntry, MergeCheck } from '@shared/types'
+import type {
+    CommitDetails,
+    CommitFile,
+    CommitNode,
+    DiffLine,
+    DiffMeta,
+    DiffStat,
+    FileHistoryEntry,
+    IgnoreSource,
+    MergeCheck,
+} from '@shared/types'
 
 /**
  * Pure git-output parsers shared by the main process. Kept free of electron/simple-git imports so they can be unit-tested directly (see
@@ -150,6 +160,14 @@ export function parseDiff(text: string, file?: string): DiffLine[] {
  */
 export function escapeGitignorePath(relativePath: string): string {
     return relativePath.replace(/[\\*?[\]]/g, '\\$&')
+}
+
+/** Parses one `git check-ignore -v` line (`<source>:<line>:<pattern>\t<path>`); null when git printed no match. */
+export function parseCheckIgnore(text: string): IgnoreSource | null {
+    // The source is matched lazily so a Windows drive colon (`C:/…`) stays part of it.
+    const match = /^(.+?):(\d+):(.*)\t/.exec(text)
+    if (!match) return null
+    return { source: match[1], line: Number(match[2]), pattern: match[3] }
 }
 
 /**

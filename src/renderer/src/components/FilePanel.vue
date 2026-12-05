@@ -8,6 +8,8 @@
     import ILucideChevronDown from '~icons/lucide/chevron-down'
     import ILucideChevronRight from '~icons/lucide/chevron-right'
     import ILucideCopy from '~icons/lucide/copy'
+    import ILucideEye from '~icons/lucide/eye'
+    import ILucideEyeOff from '~icons/lucide/eye-off'
     import ILucideFileDiff from '~icons/lucide/file-diff'
     import ICodiconFolder from '~icons/codicon/folder'
     import ILucideFolderTree from '~icons/lucide/folder-tree'
@@ -104,6 +106,10 @@
     /** Set when a new all-files view starts: its folders fold once the list arrives, because the list is loaded after the switch. */
     let collapseAllOnLoad = false
     let allFilesRequest = 0
+    const showIgnored = ref(false)
+    const ignoredPaths = ref<string[]>([])
+    const ignoredSet = computed(() => new Set(isWorkdir.value ? ignoredPaths.value : []))
+    const ignoredFiles = computed(() => [...ignoredSet.value].map(path => ({ path, staged: '', unstaged: '' })))
     const allFiles = computed(() => {
         const paths = new Set(allPaths.value)
         if (isWorkdir.value) {
@@ -304,7 +310,7 @@
     function dirPaths(files: { path: string }[]): string[] {
         const dirs = new Set<string>()
         for (const file of files) {
-            const parts = file.path.split('/')
+            const parts = file.path.replace(/\/$/, '').split('/')
             for (let i = 1; i < parts.length; i++) dirs.add(parts.slice(0, i).join('/'))
         }
         return [...dirs]
@@ -313,6 +319,7 @@
     const stagedDirPaths = computed(() => dirPaths(staged.value))
     const unstagedDirPaths = computed(() => dirPaths([...unstaged.value, ...untracked.value]))
     const commitDirPaths = computed(() => dirPaths(commitFileList.value))
+    const ignoredDirPaths = computed(() => dirPaths(ignoredFiles.value))
     /** Derived from the group's collapsed set so manually collapsed folders stay in sync. Each group collapses on its own. */
     function allDirsCollapsed(group: string, paths: string[]): boolean {
         return paths.length > 0 && paths.every(path => isDirCollapsed(group, path))
@@ -347,24 +354,32 @@
         const mode = props.mode
         const commitHash = props.commitHash
         const repoPath = repoStore.repo?.path
+        const wantsAll = ui.fileFilterMode === 'all'
+        // Ignored files show in both the all-files and the changed view, but only for the working directory.
+        const wantsIgnored = showIgnored.value && mode === 'workdir'
         // No active repo (a workspace switch empties the tab bar while the panel stays mounted):
         // `listFiles` targets whatever repo main considers active — never ask for a stale one.
-        if (ui.fileFilterMode !== 'all' || !repoPath) {
+        if (!repoPath || (!wantsAll && !wantsIgnored)) {
             allPaths.value = []
+            ignoredPaths.value = []
             return
         }
         try {
-            const paths = await window.api.listFiles(mode !== 'workdir' ? commitHash || undefined : undefined)
+            const [paths, ignored] = await Promise.all([
+                wantsAll ? window.api.listFiles(mode !== 'workdir' ? commitHash || undefined : undefined) : Promise.resolve([]),
+                wantsIgnored ? window.api.listIgnored(repoPath) : Promise.resolve([]),
+            ])
             if (
                 request !== allFilesRequest ||
-                ui.fileFilterMode !== 'all' ||
+                (ui.fileFilterMode === 'all') !== wantsAll ||
                 props.mode !== mode ||
                 props.commitHash !== commitHash ||
                 repoStore.repo?.path !== repoPath
             )
                 return
             allPaths.value = [...new Set(paths)]
-            if (collapseAllOnLoad) {
+            ignoredPaths.value = ignored
+            if (wantsAll && collapseAllOnLoad) {
                 collapseAllOnLoad = false
                 collapsedAllDirs.clear()
                 for (const path of allDirPaths.value) collapsedAllDirs.add(dirKey('all', path))
@@ -372,6 +387,7 @@
         } catch (error) {
             if (request !== allFilesRequest) return
             allPaths.value = []
+            ignoredPaths.value = []
             notify(errorMessage(error), 'error')
         }
     }
@@ -385,6 +401,8 @@
         },
         { immediate: true }
     )
+
+    watch(showIgnored, () => void loadAllFiles())
 
     async function refreshPanel() {
         if (pending.value) return
@@ -421,7 +439,15 @@
     const stagedRows = computed(() => makeRows(staged.value, 'staged'))
     const unstagedRows = computed(() => makeRows([...unstaged.value, ...untracked.value], 'unstaged'))
     const commitRows = computed(() => makeRows(commitFileList.value, 'commit'))
-    const allRows = computed(() => makeRows<FileEntry | CommitFile>(allFiles.value, 'all'))
+    /** Ignored entries join only the rows, so the header count stays that of the normal files. */
+    const allRows = computed(() => makeRows<FileEntry | CommitFile>([...allFiles.value, ...ignoredFiles.value], 'all'))
+    const ignoredRows = computed(() => makeRows(ignoredFiles.value, 'ignored'))
+    const isIgnoredFolder = (path: string) => path.endsWith('/') && ignoredSet.value.has(path)
+    /** An ignored folder has no single file to show, so clicking it does nothing. */
+    function selectUnlessIgnoredFolder(path: string, file: FileEntry | CommitFile) {
+        if (isIgnoredFolder(path)) return
+        emit('select', { path, staged: unifiedStaged(file) })
+    }
 
     async function run(fn: () => Promise<unknown>, ok: string | null, busyLabel = 'Working…', light = false): Promise<boolean> {
         if (pending.value) return false
@@ -606,6 +632,19 @@
     function openFileMenu(event: MouseEvent, path: string, file?: FileEntry | CommitFile) {
         const workdirFile = isWorkdir.value ? (file as FileEntry | undefined) : undefined
         const worktreeEntry = repoStore.repo?.files.find(entry => entry.path === path)
+        if (ignoredSet.value.has(path)) {
+            menu.value = {
+                x: event.clientX,
+                y: event.clientY,
+                path: path.replace(/\/$/, ''),
+                directory: path.endsWith('/'),
+                untracked: true,
+                ignored: true,
+                workdir: true,
+                repoPath: repoStore.repo?.path,
+            }
+            return
+        }
         menu.value = {
             x: event.clientX,
             y: event.clientY,
@@ -820,6 +859,22 @@
                     <template v-if="mode === 'workdir'">
                         <span class="file-controls-divider" />
                         <button
+                            class="file-mode-btn file-ignored-btn"
+                            :class="{ active: showIgnored }"
+                            :title="showIgnored ? 'Hide ignored files' : 'Show ignored files'"
+                            :aria-label="showIgnored ? 'Hide ignored files' : 'Show ignored files'"
+                            @click="showIgnored = !showIgnored">
+                            <i-lucide-eye
+                                v-if="showIgnored"
+                                width="15"
+                                height="15" />
+                            <i-lucide-eye-off
+                                v-else
+                                width="15"
+                                height="15" />
+                        </button>
+                        <span class="file-controls-divider" />
+                        <button
                             class="file-mode-btn refresh-btn"
                             title="Refresh changes"
                             :disabled="pending"
@@ -918,9 +973,12 @@
                         tabindex="-1"
                         role="option"
                         :aria-selected="selected?.path === row.fullPath"
-                        :class="{ selected: selected?.path === row.fullPath, 'file-dimmed': dimmedBySolo(row.file!) }"
+                        :class="{
+                            selected: selected?.path === row.fullPath,
+                            'file-dimmed': ignoredSet.has(row.fullPath) || dimmedBySolo(row.file!),
+                        }"
                         :style="{ paddingLeft: `${12 + row.depth * 14}px` }"
-                        @click="emit('select', { path: row.fullPath, staged: unifiedStaged(row.file!) })"
+                        @click="selectUnlessIgnoredFolder(row.fullPath, row.file!)"
                         @contextmenu.prevent="openFileMenu($event, row.fullPath, row.file!)">
                         <span
                             v-if="unifiedStatus(row.file!)"
@@ -928,6 +986,11 @@
                             :class="badgeClass(unifiedStatus(row.file!))"
                             >{{ badgeText(unifiedStatus(row.file!)) }}</span
                         >
+                        <i-codicon-folder
+                            v-else-if="isIgnoredFolder(row.fullPath)"
+                            class="dir-icon"
+                            width="14"
+                            height="14" />
                         <span
                             v-else
                             class="file-status-spacer" />
@@ -1278,6 +1341,85 @@
                     class="group-empty">
                     {{ files.length === 0 ? 'Working tree clean' : 'No unstaged changes' }}
                 </div>
+
+                <template v-if="showIgnored">
+                    <div class="group-header">
+                        <h4
+                            :class="{ 'can-toggle': canToggleAll(ignoredDirPaths) }"
+                            @click="canToggleAll(ignoredDirPaths) && toggleAllDirs('ignored', ignoredDirPaths)">
+                            <CollapseAllButton
+                                v-if="canToggleAll(ignoredDirPaths)"
+                                :all-collapsed="allDirsCollapsed('ignored', ignoredDirPaths)"
+                                @toggle="toggleAllDirs('ignored', ignoredDirPaths)" />
+                            Ignored <span>{{ ignoredFiles.length }}</span>
+                        </h4>
+                    </div>
+                    <template
+                        v-for="row in ignoredRows"
+                        :key="row.key">
+                        <div
+                            v-if="row.kind === 'dir'"
+                            class="dir-row"
+                            tabindex="-1"
+                            role="option"
+                            :aria-expanded="!isDirCollapsed('ignored', row.fullPath)"
+                            :style="{ paddingLeft: `${12 + row.depth * 14}px` }"
+                            @click="toggleDir('ignored', row.fullPath)"
+                            @contextmenu.prevent="openDirectoryMenu($event, row.fullPath)">
+                            <i-lucide-chevron-right
+                                v-if="isDirCollapsed('ignored', row.fullPath)"
+                                class="dir-chevron"
+                                width="13"
+                                height="13" />
+                            <i-lucide-chevron-down
+                                v-else
+                                class="dir-chevron"
+                                width="13"
+                                height="13" />
+                            <i-codicon-folder
+                                class="dir-icon"
+                                width="14"
+                                height="14" />
+                            <span class="dir-label">
+                                <span
+                                    class="file-path dir-name"
+                                    :title="row.fullPath"
+                                    >{{ row.name }}</span
+                                >
+                                <span class="dir-count">{{ row.count }}</span>
+                            </span>
+                        </div>
+                        <div
+                            v-else
+                            class="file-row file-dimmed"
+                            tabindex="-1"
+                            role="option"
+                            :aria-selected="selected?.path === row.fullPath"
+                            :class="{ selected: selected?.path === row.fullPath }"
+                            :style="{ paddingLeft: `${12 + row.depth * 14}px` }"
+                            @click="selectUnlessIgnoredFolder(row.fullPath, row.file!)"
+                            @contextmenu.prevent="openFileMenu($event, row.fullPath, row.file!)">
+                            <i-codicon-folder
+                                v-if="isIgnoredFolder(row.fullPath)"
+                                class="dir-icon"
+                                width="14"
+                                height="14" />
+                            <span
+                                v-else
+                                class="file-status-spacer" />
+                            <span
+                                class="file-path"
+                                :title="row.fullPath"
+                                >{{ row.name }}</span
+                            >
+                        </div>
+                    </template>
+                    <div
+                        v-if="ignoredFiles.length === 0"
+                        class="group-empty">
+                        No ignored files
+                    </div>
+                </template>
             </template>
 
             <template v-else>
