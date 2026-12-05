@@ -109,8 +109,13 @@
     let allFilesRequest = 0
     const showIgnored = ref(false)
     const ignoredPaths = ref<string[]>([])
-    const ignoredSet = computed(() => new Set(isWorkdir.value ? ignoredPaths.value : []))
-    const ignoredFiles = computed(() => [...ignoredSet.value].map(path => ({ path, staged: '', unstaged: '' })))
+    /** Ignored folders the user opened, each with its one level of entries. */
+    const openIgnoredFolders = reactive(new Map<string, string[]>())
+    const toIgnoredEntry = (path: string) => ({ path, staged: '', unstaged: '' })
+    const ignoredSet = computed(
+        () => new Set(isWorkdir.value ? [...ignoredPaths.value, ...[...openIgnoredFolders.values()].flat()] : [])
+    )
+    const ignoredFiles = computed(() => (isWorkdir.value ? ignoredPaths.value.map(toIgnoredEntry) : []))
     const allFiles = computed(() => {
         const paths = new Set(allPaths.value)
         if (isWorkdir.value) {
@@ -265,6 +270,7 @@
         () => repoStore.repo?.path,
         () => {
             message.value = ''
+            openIgnoredFolders.clear()
         }
     )
     const menu = ref<FileMenuState | null>(null)
@@ -298,12 +304,12 @@
         else collapsed.add(key)
     }
     function expandFileDir(row: HTMLElement): boolean {
-        if (!row.classList.contains('dir-row')) return false
+        if (!row.hasAttribute('aria-expanded')) return false
         if (row.getAttribute('aria-expanded') === 'false') row.click()
         return true
     }
     function collapseFileDir(row: HTMLElement): boolean {
-        if (!row.classList.contains('dir-row')) return false
+        if (!row.hasAttribute('aria-expanded')) return false
         if (row.getAttribute('aria-expanded') === 'true') row.click()
         return true
     }
@@ -358,6 +364,7 @@
         const wantsAll = ui.fileFilterMode === 'all'
         // Ignored files show in both the all-files and the changed view, but only for the working directory.
         const wantsIgnored = showIgnored.value && mode === 'workdir'
+        if (!wantsIgnored) openIgnoredFolders.clear()
         // No active repo (a workspace switch empties the tab bar while the panel stays mounted):
         // `listFiles` targets whatever repo main considers active — never ask for a stale one.
         if (!repoPath || (!wantsAll && !wantsIgnored)) {
@@ -380,6 +387,7 @@
                 return
             allPaths.value = [...new Set(paths)]
             ignoredPaths.value = ignored
+            for (const folder of openIgnoredFolders.keys()) void loadIgnoredFolder(folder)
             if (wantsAll && collapseAllOnLoad) {
                 collapseAllOnLoad = false
                 collapsedAllDirs.clear()
@@ -462,13 +470,52 @@
     const unstagedRows = computed(() => makeRows([...unstaged.value, ...untracked.value], 'unstaged'))
     const commitRows = computed(() => makeRows(commitFileList.value, 'commit'))
     /** Ignored entries join only the rows, so the header count stays that of the normal files. */
-    const allRows = computed(() => makeRows<FileEntry | CommitFile>([...allFiles.value, ...ignoredFiles.value], 'all'))
-    const ignoredRows = computed(() => makeRows(ignoredFiles.value, 'ignored'))
+    const allRows = computed(() =>
+        addIgnoredChildren(makeRows<FileEntry | CommitFile>([...allFiles.value, ...ignoredFiles.value], 'all'), 'all')
+    )
+    const ignoredRows = computed(() => addIgnoredChildren(makeRows(ignoredFiles.value, 'ignored'), 'ignored'))
     const isIgnoredFolder = (path: string) => path.endsWith('/') && ignoredSet.value.has(path)
-    /** An ignored folder has no single file to show, so clicking it does nothing. */
-    function selectUnlessIgnoredFolder(path: string, file: FileEntry | CommitFile) {
-        if (isIgnoredFolder(path)) return
-        emit('select', { path, staged: unifiedStaged(file) })
+
+    /** Puts the entries of every opened ignored folder right below its row, one indent deeper. */
+    function addIgnoredChildren<T extends FileEntry | CommitFile>(rows: AnyRow<T>[], group: string): AnyRow<T | FileEntry>[] {
+        return rows.flatMap((row): AnyRow<T | FileEntry>[] => {
+            const children = openIgnoredFolders.get(row.fullPath)
+            if (row.kind !== 'file' || !children) return [row]
+            const names = children.map(child => child.slice(row.fullPath.length))
+            const childRows = buildTree(names).map(node => {
+                const path = `${row.fullPath}${node.path}`
+                return {
+                    key: `${group}:${path}`,
+                    kind: 'file' as const,
+                    name: node.name,
+                    fullPath: path,
+                    depth: row.depth + 1,
+                    file: toIgnoredEntry(path),
+                }
+            })
+            return [row, ...addIgnoredChildren(childRows, group)]
+        })
+    }
+
+    async function loadIgnoredFolder(folder: string) {
+        const repoPath = repoStore.repo?.path
+        if (!repoPath) return
+        try {
+            const children = await window.api.listIgnoredFolder(folder, repoPath)
+            if (repoStore.repo?.path === repoPath) openIgnoredFolders.set(folder, children)
+        } catch (error) {
+            openIgnoredFolders.delete(folder)
+            notify(errorMessage(error), 'error')
+        }
+    }
+
+    /** An ignored folder has no single file to show, so clicking it opens or closes it instead. */
+    function selectOrToggleFolder(path: string, file: FileEntry | CommitFile) {
+        if (!isIgnoredFolder(path)) {
+            emit('select', { path, staged: unifiedStaged(file) })
+            return
+        }
+        if (!openIgnoredFolders.delete(path)) void loadIgnoredFolder(path)
     }
 
     async function run(fn: () => Promise<unknown>, ok: string | null, busyLabel = 'Working…', light = false): Promise<boolean> {
@@ -997,12 +1044,13 @@
                         tabindex="-1"
                         role="option"
                         :aria-selected="selected?.path === row.fullPath"
+                        :aria-expanded="isIgnoredFolder(row.fullPath) ? openIgnoredFolders.has(row.fullPath) : undefined"
                         :class="{
                             selected: selected?.path === row.fullPath,
                             'file-dimmed': ignoredSet.has(row.fullPath) || dimmedBySolo(row.file!),
                         }"
                         :style="{ paddingLeft: `${12 + row.depth * 14}px` }"
-                        @click="selectUnlessIgnoredFolder(row.fullPath, row.file!)"
+                        @click="selectOrToggleFolder(row.fullPath, row.file!)"
                         @contextmenu.prevent="openFileMenu($event, row.fullPath, row.file!)">
                         <span
                             v-if="unifiedStatus(row.file!)"
@@ -1010,11 +1058,22 @@
                             :class="badgeClass(unifiedStatus(row.file!))"
                             >{{ badgeText(unifiedStatus(row.file!)) }}</span
                         >
-                        <i-codicon-folder
-                            v-else-if="isIgnoredFolder(row.fullPath)"
-                            class="dir-icon"
-                            width="14"
-                            height="14" />
+                        <template v-else-if="isIgnoredFolder(row.fullPath)">
+                            <i-lucide-chevron-down
+                                v-if="openIgnoredFolders.has(row.fullPath)"
+                                class="dir-chevron"
+                                width="13"
+                                height="13" />
+                            <i-lucide-chevron-right
+                                v-else
+                                class="dir-chevron"
+                                width="13"
+                                height="13" />
+                            <i-codicon-folder
+                                class="dir-icon"
+                                width="14"
+                                height="14" />
+                        </template>
                         <span
                             v-else
                             class="file-status-spacer" />
@@ -1419,15 +1478,27 @@
                             tabindex="-1"
                             role="option"
                             :aria-selected="selected?.path === row.fullPath"
+                            :aria-expanded="isIgnoredFolder(row.fullPath) ? openIgnoredFolders.has(row.fullPath) : undefined"
                             :class="{ selected: selected?.path === row.fullPath }"
                             :style="{ paddingLeft: `${12 + row.depth * 14}px` }"
-                            @click="selectUnlessIgnoredFolder(row.fullPath, row.file!)"
+                            @click="selectOrToggleFolder(row.fullPath, row.file!)"
                             @contextmenu.prevent="openFileMenu($event, row.fullPath, row.file!)">
-                            <i-codicon-folder
-                                v-if="isIgnoredFolder(row.fullPath)"
-                                class="dir-icon"
-                                width="14"
-                                height="14" />
+                            <template v-if="isIgnoredFolder(row.fullPath)">
+                                <i-lucide-chevron-down
+                                    v-if="openIgnoredFolders.has(row.fullPath)"
+                                    class="dir-chevron"
+                                    width="13"
+                                    height="13" />
+                                <i-lucide-chevron-right
+                                    v-else
+                                    class="dir-chevron"
+                                    width="13"
+                                    height="13" />
+                                <i-codicon-folder
+                                    class="dir-icon"
+                                    width="14"
+                                    height="14" />
+                            </template>
                             <span
                                 v-else
                                 class="file-status-spacer" />

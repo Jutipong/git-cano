@@ -16,6 +16,7 @@ import {
     getWorkdirFileContent,
     listFiles,
     listIgnored,
+    listIgnoredFolder,
     stage,
     stageAll,
     stageHunks,
@@ -56,6 +57,9 @@ export function registerChangesIpc(): void {
     )
     handleRepo('file:list', (hash?: string) => listFiles(typeof hash === 'string' && hash.trim() ? hash : undefined))
     handleRepo('file:listIgnored', (dir?: string) => listIgnored(typeof dir === 'string' && dir ? dir : undefined))
+    handleRepo('file:listIgnoredFolder', (folder: string, dir?: string) =>
+        listIgnoredFolder(folder as string, typeof dir === 'string' && dir ? dir : undefined)
+    )
     handleRepo('file:ignoreSource', (file: string, dir?: string) =>
         getIgnoreSource(file as string, typeof dir === 'string' && dir ? dir : undefined)
     )

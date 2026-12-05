@@ -28,6 +28,21 @@ export async function listIgnored(dir?: string): Promise<string[]> {
     return parseNulPaths(await gitBinaryBuffer(p, args))
 }
 
+/** One level of an ignored folder, read from disk because git only reports the folder itself. */
+export async function listIgnoredFolder(folder: string, dir?: string): Promise<string[]> {
+    const { path: p } = dir ? getRepoFor(dir) : getRepo()
+    const relative = normalizeGitignorePath(p, folder)
+    let entries: fs.Dirent[]
+    try {
+        entries = await fs.promises.readdir(path.join(p, relative), { withFileTypes: true })
+    } catch (err) {
+        // An opened folder can be deleted before the next refresh.
+        if ((err as NodeJS.ErrnoException).code === 'ENOENT') return []
+        throw err
+    }
+    return entries.filter(entry => entry.name !== '.git').map(entry => `${relative}/${entry.name}${entry.isDirectory() ? '/' : ''}`)
+}
+
 export async function getIgnoreSource(file: string, dir?: string): Promise<IgnoreSource | null> {
     const { git: g } = dir ? getRepoFor(dir) : getRepo()
     // `check-ignore` exits 1 with no output when nothing matches, which simple-git resolves as an empty string.
