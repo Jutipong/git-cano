@@ -104,6 +104,8 @@ export const useRepoStore = defineStore('repo', () => {
     const selectedStash = ref<StashEntry | null>(null)
     const booted = ref(false)
     const switchingWorkspace = ref(false)
+    /** What the switch splash shows — never cleared, because the splash outlives `switchingWorkspace`. */
+    const workspaceSwitch = ref({ from: '', to: '', opened: 0, total: 0 })
     /** Path of the repo whose status/commits are actually loaded — used to detect a mid-switch tab. */
     const loadedPath = ref<string | null>(null)
     /** When the last successful full refresh() finished — lets the watcher skip its own late echo. */
@@ -598,6 +600,12 @@ export const useRepoStore = defineStore('repo', () => {
         await refresh()
     }
 
+    async function openForSwitch(path: string) {
+        const status = await window.api.openPath(path).catch(() => null)
+        if (status) workspaceSwitch.value.opened++
+        return status
+    }
+
     /**
      * Switches to `name` and restores its saved session. `focusPath` selects one of the restored repos instead of the session's own active
      * tab (used by the command palette's cross-workspace repo search) — resolving it here keeps the single `selectTab` and avoids a second
@@ -606,13 +614,14 @@ export const useRepoStore = defineStore('repo', () => {
     async function switchWorkspace(name: string, focusPath?: string) {
         if (useUiTransientStore().busy) return
         if (name === ws.active || !ws.names.includes(name)) return
+        const saved = ws.getSession(name) ?? { paths: [], active: 0 }
+        workspaceSwitch.value = { from: ws.active, to: name, opened: 0, total: saved.paths.length }
         switchingWorkspace.value = true
         syncSession()
         ws.select(name)
         restoringSession = true
         try {
             const currentPaths = tabs.value.map(tab => tab.path)
-            const saved = ws.getSession(name) ?? { paths: [], active: 0 }
             const targetPaths = new Set(saved.paths)
             // Recycle every repo the destination workspace does not open — nothing of it is left to
             // keep alive, so its git instance (and file watcher) can go.
@@ -630,7 +639,7 @@ export const useRepoStore = defineStore('repo', () => {
             // Open concurrently (order preserved by Promise.all) — sequential spawning dominates
             // the switch cost on Windows. Shared repos reuse their existing git instance. addTab
             // skips refresh/sync while restoringSession is set, so exactly one full refresh happens below.
-            const statuses = await Promise.all(saved.paths.map(path => window.api.openPath(path).catch(() => null)))
+            const statuses = await Promise.all(saved.paths.map(openForSwitch))
             for (const status of statuses) {
                 if (status) addTab(status)
             }
@@ -788,6 +797,7 @@ export const useRepoStore = defineStore('repo', () => {
         theirsLabel,
         booted,
         switchingWorkspace,
+        workspaceSwitch,
         loadingRepo,
         addTab,
         pickAndOpen,

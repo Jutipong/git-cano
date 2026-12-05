@@ -194,6 +194,9 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   fade plus `pointer-events: none` (the app is ready underneath), and the empty state is hidden while
   switching (`v-if="!repo && !switchingWorkspace"`). Do not re-add the enter fade or bind these
   overlays to their raw source booleans.
+  A workspace switch shows `WorkspaceSwitchSplash.vue` (design C, picked from a mockup: looping
+  commit graph, `from → to` pills, opened counter) on the same cover; the boot splash keeps the logo.
+  It reads `repoStore.workspaceSwitch`, which is never cleared because the cover outlives the switch.
 - **Styling** has two layers: `styles.css` (base) and `modern-ui.css` (loaded after, overrides
   look & feel). Put visual tweaks in `modern-ui.css`. Keep cards/panels/modals at a consistent
   `12px` radius; rows/buttons use pill (`999px`) shapes, context-menu rows included. Icon chips are circles. Dark palettes use `color-mix` for tints;

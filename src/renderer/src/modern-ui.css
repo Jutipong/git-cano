@@ -6912,6 +6912,102 @@ body {
     letter-spacing: 0.01em;
 }
 
+/* Workspace switch splash: a looping commit graph over "from → to" and the open counter */
+.ws-switch {
+    gap: var(--space-7);
+}
+
+.ws-switch-graph path {
+    fill: none;
+    stroke-width: 2;
+    stroke-dasharray: 100;
+    stroke-dashoffset: 100;
+    animation: ws-switch-draw 1.6s ease-in-out infinite;
+}
+
+.ws-switch-graph circle {
+    fill: var(--canvas);
+    stroke-width: 2.5;
+    opacity: 0;
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: ws-switch-node 1.6s ease-in-out infinite;
+}
+
+.ws-switch-route {
+    display: flex;
+    align-items: center;
+    gap: var(--space-5);
+    color: var(--text-muted);
+}
+
+.ws-switch-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-3);
+    height: var(--control-h-lg);
+    padding: 0 var(--space-5);
+    color: var(--text-secondary);
+    background: var(--surface-2);
+    border-radius: var(--radius-pill);
+    font-size: var(--font-base);
+}
+
+.ws-switch-pill.to {
+    color: var(--text);
+    box-shadow: inset 0 0 0 1.5px var(--teal);
+}
+
+.ws-switch-pill .workspace-avatar {
+    width: 20px;
+    height: 20px;
+    font-size: var(--font-sm);
+}
+
+.ws-switch-name {
+    max-width: 180px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ws-switch .splash-muted {
+    font-variant-numeric: tabular-nums;
+}
+
+@keyframes ws-switch-draw {
+    0% {
+        stroke-dashoffset: 100;
+    }
+
+    55%,
+    85% {
+        stroke-dashoffset: 0;
+    }
+
+    100% {
+        stroke-dashoffset: 0;
+        opacity: 0;
+    }
+}
+
+@keyframes ws-switch-node {
+    0% {
+        opacity: 0;
+        transform: scale(0.4);
+    }
+
+    12%,
+    85% {
+        opacity: 1;
+        transform: scale(1);
+    }
+
+    100% {
+        opacity: 0;
+    }
+}
+
 @keyframes splash-breathe {
     0%,
     100% {

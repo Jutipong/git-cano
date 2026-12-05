@@ -26,6 +26,7 @@
     import TerminalPanel from './components/TerminalPanel.vue'
     import ThinkSpinner from './components/ThinkSpinner.vue'
     import WorkspaceButton from './components/WorkspaceButton.vue'
+    import WorkspaceSwitchSplash from './components/WorkspaceSwitchSplash.vue'
     import { useAiStore } from './stores/ai'
     import { useAuthStore } from './stores/auth'
     import type { ConfirmOptions } from './stores/confirm'
@@ -125,6 +126,7 @@
         toolsOpen,
         booted,
         switchingWorkspace,
+        workspaceSwitch,
     } = storeToRefs(repoStore)
     const repo = computed(() => repoStore.repo)
 
@@ -331,7 +333,6 @@
     const bootSplashVisible = useMinVisible(() => !booted.value, { minVisibleMs: SPLASH_MIN_MS })
     const switchSplashVisible = useMinVisible(() => switchingWorkspace.value, { minVisibleMs: SPLASH_MIN_MS })
     const splashVisible = computed(() => bootSplashVisible.value || switchSplashVisible.value)
-    const splashText = computed(() => (switchSplashVisible.value ? 'Switching workspace…' : 'Restoring your repositories…'))
 
     // Cached tab switches finish before the delay, so they never flash the "Loading repository…" overlay.
     const loadingRepoVisible = useMinVisible(() => repoStore.loadingRepo, { showDelayMs: 150, minVisibleMs: 400 })
@@ -1774,7 +1775,12 @@
             <div
                 v-if="splashVisible"
                 class="splash-screen">
-                <div class="splash-card">
+                <WorkspaceSwitchSplash
+                    v-if="switchSplashVisible"
+                    v-bind="workspaceSwitch" />
+                <div
+                    v-else
+                    class="splash-card">
                     <div class="splash-logo">
                         <img
                             :src="canoIcon"
@@ -1783,7 +1789,7 @@
                     </div>
                     <strong class="splash-title">Git Cano</strong>
                     <KittScanner />
-                    <span class="splash-muted">{{ splashText }}</span>
+                    <span class="splash-muted">Restoring your repositories…</span>
                 </div>
             </div>
         </Transition>
