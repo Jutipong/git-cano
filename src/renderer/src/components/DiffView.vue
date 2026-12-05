@@ -717,6 +717,13 @@
         kind: 'change' | 'add' | 'del'
         flash: boolean
     }
+    /** Background band behind one side of a change segment; a side with no lines in it gets a 2px mark where they would sit. */
+    interface CompareWash {
+        key: number
+        tone: 'add' | 'del'
+        empty: boolean
+        style: { top: string; height: string }
+    }
 
     /** Change segment under the pointer (a changed row on either side, or its ribbon) — highlighted on both sides and in the gutter. */
     const hoveredSegment = ref<number | null>(null)
@@ -759,6 +766,7 @@
             {
                 'search-current': searchIndexMap.value.get(row.line) === currentMatch.value,
                 'change-flash': changed && isFlashedSegment(row.segment),
+                'segment-hovered': changed && row.segment === hoveredSegment.value,
                 'gap-before': !!row.line && gaps.has(row.line),
             },
         ]
@@ -825,6 +833,12 @@
         }
     })
 
+    function compareWash(key: number, tone: CompareWash['tone'], top: number, bottom: number): CompareWash {
+        const empty = bottom - top < 1
+        const style = empty ? { top: `${top - 1}px`, height: '2px' } : { top: `${top}px`, height: `${bottom - top}px` }
+        return { key, tone, empty, style }
+    }
+
     const compareView = computed(() => {
         const plan = splitPlan.value
         const compare = comparePlan.value
@@ -864,57 +878,33 @@
         const ribbons: CompareRibbon[] = []
         const w = COMPARE_GUTTER_W
         const mid = w / 2
+        const gaps = hiddenGaps.value
+        // The hidden-lines band sits above a block's first line, outside the block.
+        const bandAbove = (line: DiffLine | undefined, sideGaps: Map<DiffLine, string>) => (line && sideGaps.has(line) ? GAP_BAND_PX : 0)
+        const leftWashes: CompareWash[] = []
+        const rightWashes: CompareWash[] = []
         for (let s = first; s <= last; s++) {
             const segment = plan.segments[s]!
             if (segment.kind !== 'change') continue
             const rowsTop = COMPARE_PAD_TOP
-            const leftTop = (geometry.left[s]! - left.top) * h + rowsTop
+            const leftTop = (geometry.left[s]! - left.top) * h + rowsTop + bandAbove(segment.dels[0], gaps.left)
             const leftBottom = (geometry.left[s + 1]! - left.top) * h + rowsTop
-            const rightTop = (geometry.right[s]! - right.top) * h + rowsTop
+            const rightTop = (geometry.right[s]! - right.top) * h + rowsTop + bandAbove(segment.adds[0], gaps.right)
             const rightBottom = (geometry.right[s + 1]! - right.top) * h + rowsTop
+            const kind = ribbonKind(segment.dels.length, segment.adds.length)
+            // A pure add / delete is one colour everywhere, its empty side's mark included.
+            leftWashes.push(compareWash(s, kind === 'add' ? 'add' : 'del', leftTop, leftBottom))
+            rightWashes.push(compareWash(s, kind === 'del' ? 'del' : 'add', rightTop, rightBottom))
             ribbons.push({
                 key: s,
-                kind: ribbonKind(segment.dels.length, segment.adds.length),
+                kind,
                 flash: isFlashedSegment(s),
                 d:
                     `M0 ${leftTop} C${mid} ${leftTop} ${mid} ${rightTop} ${w} ${rightTop} ` +
                     `L${w} ${rightBottom} C${mid} ${rightBottom} ${mid} ${leftBottom} 0 ${leftBottom}Z`,
             })
         }
-        return { left, right, ribbons }
-    })
-
-    /**
-     * Outline (red old side, green new side) around the hovered change block on each pane, in the ribbons' coordinates (relative to `.compare-stage`). A side with
-     * no lines in the block (pure add/delete) gets a zero-height line where the block would sit.
-     */
-    const hoverScopes = computed(() => {
-        const view = compareView.value
-        const geometry = compareGeometry.value
-        const plan = splitPlan.value
-        const s = hoveredSegment.value
-        const segment = s === null ? undefined : plan?.segments[s]
-        if (!view || !geometry || s === null || segment?.kind !== 'change') return []
-        const h = rowHeight.value
-        const gaps = hiddenGaps.value
-        const sides = [
-            { side: 'left', pane: leftPaneEl.value, starts: geometry.left, top: view.left.top, first: segment.dels[0], gaps: gaps.left },
-            { side: 'right', pane: rightPaneEl.value, starts: geometry.right, top: view.right.top, first: segment.adds[0], gaps: gaps.right },
-        ] as const
-        const scopes: { side: CompareSide; empty: boolean; style: Record<string, string> }[] = []
-        for (const { side, pane, starts, top, first, gaps: sideGaps } of sides) {
-            if (!pane || !pane.offsetWidth) continue
-            // The hidden-lines band sits above the block's first line, outside the block.
-            const band = first && sideGaps.has(first) ? GAP_BAND_PX : 0
-            const y = (starts[s]! - top) * h + band + COMPARE_PAD_TOP
-            const height = Math.max(0, (starts[s + 1]! - starts[s]!) * h - band)
-            scopes.push({
-                side,
-                empty: height < 1,
-                style: { top: `${y}px`, height: `${height}px`, left: `${pane.offsetLeft}px`, width: `${pane.clientWidth}px` },
-            })
-        }
-        return scopes
+        return { left: { ...left, washes: leftWashes }, right: { ...right, washes: rightWashes }, ribbons }
     })
 
     const marks = computed(() => {
@@ -1942,6 +1932,12 @@
                         @mouseleave="hoveredSegment = null">
                         <div class="pane-frame left">
                             <div
+                                v-for="wash in compareView.left.washes"
+                                :key="wash.key"
+                                class="compare-wash"
+                                :class="[`tone-${wash.tone}`, { empty: wash.empty, hovered: wash.key === hoveredSegment }]"
+                                :style="wash.style" />
+                            <div
                                 ref="leftPaneEl"
                                 class="split-pane left"
                                 @scroll.passive="onPaneScrollX('left', $event)">
@@ -2012,19 +2008,6 @@
                                             offset="1"
                                             class="compare-stop-add hovered" />
                                     </linearGradient>
-                                    <linearGradient
-                                        id="compare-ribbon-change-edge"
-                                        x1="0"
-                                        x2="1"
-                                        y1="0"
-                                        y2="0">
-                                        <stop
-                                            offset="0"
-                                            class="compare-stop-del edge" />
-                                        <stop
-                                            offset="1"
-                                            class="compare-stop-add edge" />
-                                    </linearGradient>
                                 </defs>
                                 <path
                                     v-for="ribbon in compareView.ribbons"
@@ -2036,6 +2019,12 @@
                             </svg>
                         </div>
                         <div class="pane-frame right">
+                            <div
+                                v-for="wash in compareView.right.washes"
+                                :key="wash.key"
+                                class="compare-wash"
+                                :class="[`tone-${wash.tone}`, { empty: wash.empty, hovered: wash.key === hoveredSegment }]"
+                                :style="wash.style" />
                             <div
                                 ref="rightPaneEl"
                                 class="split-pane right"
@@ -2074,12 +2063,6 @@
                                 </div>
                             </div>
                         </div>
-                        <div
-                            v-for="scope in hoverScopes"
-                            :key="scope.side"
-                            class="compare-scope"
-                            :class="[scope.side, { empty: scope.empty }]"
-                            :style="scope.style" />
                     </div>
                     <div
                         :style="{

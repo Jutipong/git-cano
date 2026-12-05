@@ -144,31 +144,33 @@ Panel/modal component patterns. Loaded automatically when working under
   two sides (`.compare-ribbon.change/.add/.del`, red→green gradient for a modification). Highlighting is
   hover-only (product decision — a permanent highlight on the counter's change was rejected): the
   segment under the pointer (`hoveredSegment`, set by a changed row on either side or its ribbon,
-  cleared on a context row or leaving `.compare-stage`) gets `.compare-ribbon.hovered` and an
-  outline per pane (`hoverScopes` → `.compare-scope`,
-  absolute in `.compare-stage` from the ribbons' coordinates; a side with no lines gets a dashed
-  `.empty` line where the block would sit). The hover colours follow the side, not teal: red on the old
-  pane, green on the new, and the ribbon edge blends red→green (`#compare-ribbon-change-edge`). The
-  outline is the "halo" design — a 1px line, 7px radius, 4px out from the pane edges, with a soft ring
-  and glow drawn on `.compare-scope::before`. Layout (design B "even margins", picked from a mockup —
+  cleared on a context row or leaving `.compare-stage`) only gets a stronger band. Change blocks are
+  design E "borderless wash" (picked from a mockup — it replaced the outlined "halo" boxes): one flat
+  band per block runs across the old pane, the gutter and the new pane, with **no outline, glow or
+  accent bar**. Each pane draws it as `.compare-wash` behind its rows (inside `.pane-frame`, so it
+  covers the side padding and meets the ribbon without a seam; no DOM measuring), red on the old side
+  and green on the new, one colour for a pure add/delete; a side with no lines gets a 2px `.empty`
+  mark. Add/del rows are transparent over it, only the sticky `.ln` repaints the same colour opaque
+  (`.segment-hovered` for the hover strength; `--compare-hover-tint` is lower on the paper themes for
+  contrast). Layout (design B "even margins", picked from a mockup —
   it replaced design C's inset cards): flat panes with dividers, the ribbon gutter carries the heads'
   surface and a divider on each side (the heads draw the same two lines over their 48px gap), and the
   minimap is the plain strip. Each pane sits in a `.pane-frame` whose padding (8px left, 12px right)
-  keeps the code off the edges, outside the pane's horizontal scroller, and holds the halo. Split uses
+  keeps the code off the edges, outside the pane's horizontal scroller. Split uses
   the same `.pane-frame` (plus 4px top / 8px bottom padding) and inline puts that room on `.diff-body`
   itself, so the three modes share one set of margins. Rows start `COMPARE_PAD_TOP` (4px) below the
   stage top, and the spacer adds `COMPARE_PAD_BOTTOM` (8px) plus `paneChromeH` (stage height minus the
   pane's `clientHeight`, i.e. the horizontal scrollbar) — the stage is a fixed viewport-tall box, so
   without that the scrollbar covered the last line at the end of the file. `paneChromeH` is re-read
   after every render (virtualized rows decide whether the scrollbar shows). The pane shift, ribbons and
-  `hoverScopes` (stage coordinates) add `COMPARE_PAD_TOP`. Rows come from `buildComparePlan` /
+  washes add `COMPARE_PAD_TOP`; ribbons and washes both start below a hidden-lines band. Rows come from `buildComparePlan` /
   `compareRowAt` / `compareSideOffset` in `utils/diffPlan.ts`: the body still scrolls over the **split
   plan's rows** (a viewport-tall sticky `.compare-stage` + a spacer), and inside a change segment each
   side advances in proportion to its own line count, so the panes never drift apart. Change
   navigation, search rows and the minimap therefore reuse the split plan unchanged (`usesPlan`).
   The gutter carries no stage button (tried and removed on request) — hunk staging lives in inline.
   Jumping with the change counter flashes the target block once (`flashChange`, `.change-flash` /
-  `.compare-ribbon.flash`, 900ms) — the only non-hover highlight.
+  `.compare-ribbon.flash`, 900ms).
 - **Open in editor**: the DiffView header shows one-click editor buttons (the OS default —
   Notepad / system text editor — plus VS Code; Rider, Kiro and Notepad++/Nextpad++ when detected) for
   workdir, commit and stash diffs; `FileContextMenu` mirrors them as flat items. Both call
@@ -207,7 +209,7 @@ Panel/modal component patterns. Loaded automatically when working under
   for the whole line** — never tokenize per mark segment, or strings/comments split across a
   mark change color. Search hits and diff marks are merged in `renderOne()`, with search
   winning overlaps. Syntax token colors win inside add/del rows except inside word-level marks (marks use `var(--text)` with inner token spans inheriting, so dim tokens like comments stay readable). The row tint
-  (`--diff-row-tint`) and the 2px inset accent bar are the only add/del signals, so do not
+  (`--diff-row-tint`) and the 2px inset accent bar (compare has no bar) are the only add/del signals, so do not
   reintroduce `.diff-line.add pre { color: … }` or `.diff-line.moved pre` (a moved row keeps
   the purple background). Mark strength (`--diff-mark-strength`) and row tint live as CSS
   variables in `modern-ui.css` (light overrides the strength per paper contrast);

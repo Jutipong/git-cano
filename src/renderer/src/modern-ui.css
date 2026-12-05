@@ -2574,7 +2574,7 @@ body {
 
 /* A pane's frame (split and compare, design B): the padding keeps the code 8px off the left edge and 12px off the right one. It sits
    outside the pane's own horizontal scroller, so code is clipped before the divider/minimap and never shows beside the sticky line
-   numbers. In compare the hover outline (`.compare-scope`) reaches 4px into it, so its halo is never cut; there the top/bottom room is
+   numbers. In compare the change bands (`.compare-wash`) paint across it up to the gutter; there the top/bottom room is
    COMPARE_PAD_TOP / COMPARE_PAD_BOTTOM in DiffView.vue, in split the frame's own padding. */
 .pane-frame {
     display: flex;
@@ -2832,96 +2832,121 @@ body {
     display: block;
 }
 
+/* Change blocks (design E "borderless wash", picked from a mockup): one flat band per block runs across the old pane, the gutter and
+   the new pane — no outline, glow or accent bar anywhere. Hover only makes the band stronger. The transparent stroke is what the
+   jump flash fades back to. */
 .compare-ribbon {
-    stroke-width: 1;
+    stroke: transparent;
 }
 
 .compare-ribbon.change {
     fill: url('#compare-ribbon-change');
-    stroke: color-mix(in srgb, var(--text-muted) 40%, transparent);
 }
 
 .compare-ribbon.add {
-    fill: color-mix(in srgb, var(--green) 22%, transparent);
-    stroke: color-mix(in srgb, var(--green) 55%, transparent);
+    fill: color-mix(in srgb, var(--green) var(--diff-row-tint), transparent);
 }
 
 .compare-ribbon.del {
-    fill: color-mix(in srgb, var(--red) 22%, transparent);
-    stroke: color-mix(in srgb, var(--red) 55%, transparent);
-}
-
-/* The hovered ribbon's edge carries each side's colour: red from the old pane, green into the new one, blended across a modification. */
-.compare-ribbon.hovered {
-    stroke-width: 1.5;
+    fill: color-mix(in srgb, var(--red) var(--diff-row-tint), transparent);
 }
 
 .compare-ribbon.change.hovered {
     fill: url('#compare-ribbon-change-hovered');
-    stroke: url('#compare-ribbon-change-edge');
 }
 
 .compare-ribbon.add.hovered {
-    fill: color-mix(in srgb, var(--green) 40%, transparent);
-    stroke: var(--green);
+    fill: color-mix(in srgb, var(--green) var(--compare-hover-tint), transparent);
 }
 
 .compare-ribbon.del.hovered {
-    fill: color-mix(in srgb, var(--red) 40%, transparent);
-    stroke: var(--red);
+    fill: color-mix(in srgb, var(--red) var(--compare-hover-tint), transparent);
 }
 
 .compare-stop-del {
-    stop-color: var(--red);
-    stop-opacity: 0.24;
+    stop-color: color-mix(in srgb, var(--red) var(--diff-row-tint), transparent);
 }
 
 .compare-stop-add {
-    stop-color: var(--green);
-    stop-opacity: 0.24;
+    stop-color: color-mix(in srgb, var(--green) var(--diff-row-tint), transparent);
 }
 
-.compare-stop-del.hovered,
+.compare-stop-del.hovered {
+    stop-color: color-mix(in srgb, var(--red) var(--compare-hover-tint), transparent);
+}
+
 .compare-stop-add.hovered {
-    stop-opacity: 0.45;
+    stop-color: color-mix(in srgb, var(--green) var(--compare-hover-tint), transparent);
 }
 
-.compare-stop-del.edge,
-.compare-stop-add.edge {
-    stop-opacity: 1;
+.compare-stage {
+    --compare-hover-tint: 34%;
 }
 
-/* Outline of the hovered change block on each pane (above the rows, never catching the pointer): a thin line with a soft halo in the
-   side's colour, drawn 4px out from the pane edges into the pane's side inset. A side with no lines in the block gets a dashed line
-   where the block would sit. */
-.compare-scope {
-    --scope-color: var(--red);
+/* Paper themes have near-black reds and greens: a stronger band would sink the code under 4.5:1. */
+:root:is([data-theme='light'], [data-theme='light-retro']) .compare-stage {
+    --compare-hover-tint: 24%;
+}
+
+.diff-body.compare .pane-frame {
+    position: relative;
+}
+
+/* Behind the rows (the sticky stage is the stacking context), spanning the frame's side padding too. */
+.compare-wash {
+    --wash-color: var(--red);
     position: absolute;
-    z-index: 4;
+    right: 0;
+    left: 0;
+    z-index: -1;
+    background: color-mix(in srgb, var(--wash-color) var(--diff-row-tint), transparent);
+}
+
+.compare-wash.tone-add {
+    --wash-color: var(--green);
+}
+
+.compare-wash.hovered {
+    background: color-mix(in srgb, var(--wash-color) var(--compare-hover-tint), transparent);
+}
+
+/* The mark sits between two context rows, so it goes above their opaque line numbers (z-index 1). */
+.compare-wash.empty {
+    z-index: 2;
     pointer-events: none;
+    background: color-mix(in srgb, var(--wash-color) 40%, transparent);
 }
 
-.compare-scope.right {
-    --scope-color: var(--green);
+.compare-wash.empty.hovered {
+    background: color-mix(in srgb, var(--wash-color) 70%, transparent);
 }
 
-.compare-scope::before {
-    content: '';
-    position: absolute;
-    inset: 0 calc(-1 * var(--space-1));
-    border: 1px solid color-mix(in srgb, var(--scope-color) 85%, transparent);
-    border-radius: 7px;
-    box-shadow:
-        0 0 0 3px color-mix(in srgb, var(--scope-color) 16%, transparent),
-        0 0 16px color-mix(in srgb, var(--scope-color) 22%, transparent);
-}
-
-.compare-scope.empty::before {
-    border-width: 1.5px 0 0;
-    border-style: dashed;
-    border-color: var(--scope-color);
-    border-radius: 0;
+/* The band is the rows' colour here; only the sticky line numbers repaint it, opaque, so sideways-scrolled code stays hidden. */
+.diff-body.compare .diff-line:is(.add, .del) {
+    background-color: transparent;
     box-shadow: none;
+}
+
+.diff-body.compare .diff-line:is(.add, .del).moved {
+    background-color: color-mix(in srgb, var(--purple) 14%, var(--diff-bg));
+}
+
+.diff-body.compare .diff-line.add .ln {
+    background: color-mix(in srgb, var(--green) var(--diff-row-tint), var(--diff-bg));
+    border-right-color: transparent;
+}
+
+.diff-body.compare .diff-line.del .ln {
+    background: color-mix(in srgb, var(--red) var(--diff-row-tint), var(--diff-bg));
+    border-right-color: transparent;
+}
+
+.diff-body.compare .diff-line.add.segment-hovered .ln {
+    background: color-mix(in srgb, var(--green) var(--compare-hover-tint), var(--diff-bg));
+}
+
+.diff-body.compare .diff-line.del.segment-hovered .ln {
+    background: color-mix(in srgb, var(--red) var(--compare-hover-tint), var(--diff-bg));
 }
 
 /* The change the counter just jumped to flashes once and fades, so the eye finds it without a permanent highlight. */

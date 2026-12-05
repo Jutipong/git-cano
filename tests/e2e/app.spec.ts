@@ -276,12 +276,12 @@ test('compare view lists each side on its own and links the blocks in the gutter
     await expect(page.locator('.compare-ribbon.hovered')).toHaveCount(0)
     await page.locator('.diff-body.compare .split-pane.right .diff-line.add').first().hover()
     await expect(page.locator('.compare-ribbon.hovered')).toHaveCount(1)
-    // The hovered block is outlined on both panes.
-    await expect(page.locator('.compare-scope.left:not(.empty)')).toHaveCount(1)
-    await expect(page.locator('.compare-scope.right:not(.empty)')).toHaveCount(1)
+    // The hovered block's band lights up on both panes.
+    await expect(page.locator('.pane-frame.left .compare-wash.hovered:not(.empty)')).toHaveCount(1)
+    await expect(page.locator('.pane-frame.right .compare-wash.hovered:not(.empty)')).toHaveCount(1)
     await page.locator('.diff-toolbar').hover()
     await expect(page.locator('.compare-ribbon.hovered')).toHaveCount(0)
-    await expect(page.locator('.compare-scope')).toHaveCount(0)
+    await expect(page.locator('.compare-wash.hovered')).toHaveCount(0)
 
     await page.locator('.diff-search-input').fill('MAGIC_TOKEN')
     await page.locator('.diff-search-input').press('Enter')
@@ -432,7 +432,7 @@ test('the pane heads line up with the panes, the gutter and the minimap', async 
     await showDiffMode('inline')
 })
 
-test('compare draws flat panes with a divided gutter and an uncut hover halo', async () => {
+test('compare draws flat panes with a divided gutter and bands that meet it', async () => {
     await page.locator('.file-row', { hasText: 'mixed.txt' }).first().click()
     await expect(page.locator('.diff-view .diff-line').first()).toBeVisible()
     await showDiffMode('compare')
@@ -460,32 +460,19 @@ test('compare draws flat panes with a divided gutter and an uncut hover halo', a
         minimapRadius: '0px',
     })
 
-    await page.locator('.diff-body.compare .split-pane.right .diff-line.add').first().hover()
-    await expect(page.locator('.compare-scope.right:not(.empty)')).toHaveCount(1)
-    const halo = await page.evaluate(() => {
-        const result: Record<string, { left: number; width: number; outset: string; room: number }> = {}
-        for (const side of ['left', 'right']) {
-            const scope = document.querySelector<HTMLElement>(`.compare-scope.${side}`)!
-            const pane = document.querySelector<HTMLElement>(`.split-pane.${side}`)!
-            const frame = document.querySelector<HTMLElement>(`.pane-frame.${side}`)!
-            const scopeRect = scope.getBoundingClientRect()
-            const paneRect = pane.getBoundingClientRect()
+    // The change bands cover each frame edge to edge, so they meet the gutter ribbon with no seam.
+    const bands = await page.evaluate(() =>
+        ['left', 'right'].map(side => {
+            const frame = document.querySelector(`.pane-frame.${side}`)!.getBoundingClientRect()
+            const band = document.querySelector(`.pane-frame.${side} .compare-wash`)!.getBoundingClientRect()
             // `|| 0` folds the -0 a subpixel offset rounds to.
-            result[side] = {
-                left: Math.round(scopeRect.left - paneRect.left) || 0,
-                width: Math.round(scopeRect.width - pane.clientWidth) || 0,
-                outset: getComputedStyle(scope, '::before').left,
-                // Frame padding left of the outline: it must hold the 4px outset plus the 3px ring.
-                room: Math.round(paneRect.left - frame.getBoundingClientRect().left),
-            }
-        }
-        return result
-    })
-    for (const side of ['left', 'right'] as const) {
-        expect(halo[side]).toEqual({ left: 0, width: 0, outset: '-4px', room: 8 })
-    }
-    await page.locator('.diff-toolbar').hover()
-    await expect(page.locator('.compare-scope')).toHaveCount(0)
+            return { left: Math.round(band.left - frame.left) || 0, right: Math.round(band.right - frame.right) || 0 }
+        })
+    )
+    expect(bands).toEqual([
+        { left: 0, right: 0 },
+        { left: 0, right: 0 },
+    ])
 
     await showDiffMode('inline')
 })
