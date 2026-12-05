@@ -261,8 +261,8 @@ const api = {
         getConfig: (): Promise<AiConfig> => call('ai:getConfig'),
         saveConfig: (cfg: AiConfig): Promise<void> => call('ai:saveConfig', cfg),
         test: (provider: AiProvider, token: string, modelId: string): Promise<AiTestResult> => call('ai:test', provider, token, modelId),
-        generateCommitMessage: (formatFirst: boolean, scope: AiContextScope = 'staged', repoPath?: string): Promise<string> =>
-            call('ai:generateCommitMessage', formatFirst, scope, repoPath),
+        generateCommitMessage: (scope: AiContextScope = 'staged', repoPath?: string): Promise<string> =>
+            call('ai:generateCommitMessage', scope, repoPath),
         listModels: (provider: AiProvider, token: string): Promise<GoModel[]> => call('ai:listModels', provider, token),
         cancelGenerate: (repoPath?: string): Promise<boolean> => call('ai:cancelGenerate', repoPath),
     },

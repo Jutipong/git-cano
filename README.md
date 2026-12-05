@@ -170,7 +170,7 @@ Right-click **Git Cano → Open** the first time you launch it.
 
 - OpenCode Go or OpenRouter, with a model list scoped to your catalog.
 - Generate only, auto commit, or auto commit and push.
-- Custom rules for generated messages and optional auto-format before generating.
+- Custom rules for generated messages.
 
 ### Interface
 

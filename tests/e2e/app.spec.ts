@@ -765,7 +765,7 @@ test('AI context cap keeps a huge staged diff bounded', async () => {
             const started = Date.now()
             let error = ''
             try {
-                await api.ai.generateCommitMessage(false, 'all', main)
+                await api.ai.generateCommitMessage('all', main)
             } catch (e) {
                 error = String(e)
             }

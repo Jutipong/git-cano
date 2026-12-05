@@ -564,8 +564,8 @@
     async function generateMessage() {
         if (generating.value) return
         aiMenuOpen.value = false
-        // Pin the repo for the whole flow: generation takes seconds (formatter +
-        // model round-trip), and every follow-up step must target this repo even if
+        // Pin the repo for the whole flow: generation takes seconds (model
+        // round-trip), and every follow-up step must target this repo even if
         // the user switches tabs meanwhile — never the newly activated one.
         const repoPath = repoStore.repo?.path
         if (!repoPath) {
@@ -578,7 +578,7 @@
             const scope = ui.aiCommitMode === 'off' ? 'staged' : 'all'
             const generated = (
                 await uiTransient.withBusy(
-                    () => window.api.ai.generateCommitMessage(ui.formatBeforeGenerate, scope, repoPath),
+                    () => window.api.ai.generateCommitMessage(scope, repoPath),
                     'Generating commit message…'
                 )
             ).trim()

@@ -84,9 +84,6 @@ export const DEFAULT_UPDATE_CHECK_HOURS = 2
 export const TOAST_DURATION_OPTIONS = [5, 10, 20, 30, 40, 50, 60]
 export const DEFAULT_TOAST_DURATION_SEC = 10
 
-/** Run the repo formatter (when it has .oxfmtrc.json) before AI commit-message generation. */
-export const DEFAULT_FORMAT_BEFORE_GENERATE = false
-
 /** App-wide UI font size options (applied via CSS zoom relative to the base size). */
 export const FONT_SIZE_OPTIONS = [12, 13, 14, 15, 16]
 export const DEFAULT_FONT_SIZE = 14
@@ -196,7 +193,6 @@ export const useUiStore = defineStore(
         /** DiffView loads diffs with `git diff -w` (hunk staging is off meanwhile — the patch would not match). */
         const diffIgnoreWhitespace = ref(false)
         const aiCommitMode = ref<AiCommitMode>('off')
-        const formatBeforeGenerate = ref(DEFAULT_FORMAT_BEFORE_GENERATE)
         /**
          * One-shot AI run requested from the command palette ('off' | 'commit' | 'commit-push') — FilePanel consumes and clears it. Not
          * persisted.
@@ -511,7 +507,6 @@ export const useUiStore = defineStore(
             diffWrap,
             diffIgnoreWhitespace,
             aiCommitMode,
-            formatBeforeGenerate,
             aiRunRequest,
             tagPushToOrigin,
             localChangesMode,
@@ -572,7 +567,6 @@ export const useUiStore = defineStore(
                 'diffWrap',
                 'diffIgnoreWhitespace',
                 'aiCommitMode',
-                'formatBeforeGenerate',
                 'tagPushToOrigin',
                 'localChangesMode',
                 'refreshInterval',

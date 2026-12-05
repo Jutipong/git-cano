@@ -5,7 +5,7 @@ import * as path from 'node:path'
 import { toGoModel } from '@shared/models'
 import { app } from 'electron'
 
-import { formatRepoIfConfigured, getChangesContext } from './git'
+import { getChangesContext } from './git'
 import { log } from './logger'
 
 import type { AiConfig, AiContextScope, AiProvider, AiProviderConfig, AiTestResult, GoModel } from '@shared/types'
@@ -351,7 +351,7 @@ function cleanModelMessage(text: string): string {
     return (quoted ? quoted[2].trim() : stripped).slice(0, 2500)
 }
 
-export async function generateCommitMessage(formatFirst = false, scope: AiContextScope = 'staged', dir?: string): Promise<string> {
+export async function generateCommitMessage(scope: AiContextScope = 'staged', dir?: string): Promise<string> {
     const cfg = getConfig()
     if (cfg.provider === 'none') throw new Error('AI is disabled — select a provider in Settings first')
     const selected = cfg.provider === 'openrouter' ? cfg.openrouter : cfg.opencodeGo
@@ -361,10 +361,6 @@ export async function generateCommitMessage(formatFirst = false, scope: AiContex
         throw new Error(
             `No AI configured — set your ${cfg.provider === 'openrouter' ? 'OpenRouter API key' : 'OpenCode token'} and model-id in Settings first`
         )
-    // The formatter only touches the worktree, so for the 'staged' scope its output
-    // could never reach the message (Generate Only must not touch the index either) —
-    // skip it instead of pointlessly dirtying the worktree.
-    if (formatFirst && scope === 'all') await formatRepoIfConfigured(dir)
     const changes = await getChangesContext(scope, dir)
     if (!changes.trim()) throw new Error('No uncommitted changes to summarize')
     const extra = cfg.commitInstructions.trim().slice(0, 2000)

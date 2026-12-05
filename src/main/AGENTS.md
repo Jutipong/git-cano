@@ -216,11 +216,6 @@ it goes through the `ai:*` IPC handlers in `main/ipc/ai.ts` → `preload/index.t
   Free-tier detection (`-free` suffix) lives only in `isFreeZenId()` (`shared/models.ts`)
   — never re-implement it. Offline fallback is per-provider (`lastKnownModels(provider)` —
   OpenRouter falls back to its own persisted list, not `[]`).
-- **Format-before-generate** (`formatRepoIfConfigured()`): the formatter only touches
-  the worktree, so it runs only for scope `'all'` (auto commit modes, where a later
-  `stageAll()` picks the formatted result up). For `'staged'` (Generate Only) it is
-  skipped — formatting would dirty the worktree without ever reaching the message,
-  and Generate Only must not touch the index.
 - `COMMIT_SYSTEM_PROMPT` enforces one-line Conventional Commits output; keep it terse.
 
 ## Undo journaling

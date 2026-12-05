@@ -9,12 +9,8 @@ export function registerAiIpc(): void {
     handleSensitive('ai:test', (provider: string, token: string, modelId: string) =>
         testConnection(provider as 'opencode-go' | 'openrouter', token as string, modelId as string)
     )
-    handleSensitiveRepo('ai:generateCommitMessage', (shouldFormat: boolean, scope: string, _dir?: string) =>
-        generateCommitMessage(
-            Boolean(shouldFormat),
-            scope === 'all' ? 'all' : 'staged',
-            typeof _dir === 'string' && _dir ? (_dir as string) : undefined
-        )
+    handleSensitiveRepo('ai:generateCommitMessage', (scope: string, _dir?: string) =>
+        generateCommitMessage(scope === 'all' ? 'all' : 'staged', typeof _dir === 'string' && _dir ? (_dir as string) : undefined)
     )
     handleSensitive('ai:listModels', (provider: string, token: string) =>
         listModels(provider as 'opencode-go' | 'openrouter', token as string)

@@ -8,16 +8,12 @@
     import ILucideSave from '~icons/lucide/save'
 
     import { useAiStore } from '../../stores/ai'
-    import { useUiStore } from '../../stores/ui'
-    import AppSwitch from '../AppSwitch.vue'
     import ThinkSpinner from '../ThinkSpinner.vue'
 
     import type { ToastKind } from '../../stores/uiTransient'
     import type { AiConfig, AiProvider, AiProviderConfig, GoModel } from '@shared/types'
 
     const notify = inject<(m: string, t?: ToastKind) => void>('notify', () => {})
-    const ui = useUiStore()
-
     const ai = useAiStore()
     const PROVIDER_OPTIONS: { value: AiProvider; label: string; hint: string }[] = [
         { value: 'none', label: 'None', hint: 'AI features off' },
@@ -344,12 +340,12 @@
         </div>
     </section>
 
-    <section class="settings-group">
+    <section
+        v-if="selectedProvider !== 'none'"
+        class="settings-group">
         <h3 class="settings-group-label">Commit message</h3>
         <div class="settings-card">
-            <div
-                v-if="selectedProvider !== 'none'"
-                class="settings-row stack">
+            <div class="settings-row stack">
                 <div class="settings-row-text">
                     <span
                         id="ai-instructions-label"
@@ -365,23 +361,6 @@
                     placeholder="e.g. Always include a scope like (api) or (ui). Use Thai for the description."
                     autocomplete="off"
                     aria-labelledby="ai-instructions-label" />
-            </div>
-            <div class="settings-row">
-                <div class="settings-row-text">
-                    <span
-                        id="format-before-label"
-                        class="settings-row-label"
-                        >Format before generating</span
-                    >
-                    <span class="settings-row-hint">
-                        When enabled, the repository's format command runs first if it has an <code>.oxfmtrc.json</code>; otherwise the
-                        message is generated as-is. Formatting worktree files cannot affect a staged-only message, so it applies to the Auto
-                        Commit modes and is skipped for Generate Only.
-                    </span>
-                </div>
-                <AppSwitch
-                    v-model="ui.formatBeforeGenerate"
-                    labelled-by="format-before-label" />
             </div>
         </div>
     </section>
