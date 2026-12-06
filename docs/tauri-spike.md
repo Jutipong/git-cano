@@ -353,9 +353,9 @@ Branch `tauri` (10 commit จาก `main` 1.9.12) ทำให้ git-cano ร�
    - ข้ามเมื่อตั้ง `GIT_CANO_DATA_DIR` (เทสต์ไม่อ่านไฟล์จริงของผู้ใช้)
    - **ยังไม่ครอบคลุม localStorage** (tab ของ workspace, ค่าตั้ง UI) — ต้องให้ Electron รุ่นสุดท้าย export
    - `workspace.json` ใน `userData` เป็นไฟล์เก่าที่ไม่มีโค้ดไหนใช้แล้ว จึงไม่ย้าย
-2. **CI บน Windows (`.github/workflows/tauri.yml`)** — push branch `tauri` แล้วรันบน `windows-latest`: `cargo test`, e2e ทั้งชุดกับ
-   backend Rust บน Chromium (engine เดียวกับ WebView2) และ build NSIS installer อัปโหลดเป็น artifact
-   - ใช้แทนการทดสอบบนเครื่อง Windows ได้บางส่วน (ยังไม่ใช่ WebView2 จริง และไม่ได้ทดสอบภาษาไทยใน TUI)
+2. ~~**CI บน Windows (`.github/workflows/tauri.yml`)**~~ — เพิ่มแล้วลบออก: ทดสอบบนเครื่อง Windows จริงแทนตาม
+   [`tauri-windows-test.md`](./tauri-windows-test.md) (CI รอบที่รันไปเจอว่าเทสต์ interactive rebase ต้อง `cargo build` ก่อน
+   `cargo test` — แก้แล้วและอยู่ในแผน Windows)
 3. **`pnpm test:e2e:tauri`** เปลี่ยนเป็น `scripts/test-e2e-tauri.mjs` ให้ใช้ได้บน Windows ด้วย (รับชื่อ spec ต่อท้ายได้)
 4. integration test ของ Rust ตั้ง `core.autocrlf=false` เพื่อให้ผลเหมือนกันบน Windows
 5. **ปิดช่องว่างความเสี่ยงข้อ 6:** helper ใน `launch.ts` ที่ใช้ได้ทั้งสอง shell — `stubOpenDialog()` (Tauri ผ่าน test channel
