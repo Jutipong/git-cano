@@ -17,7 +17,7 @@
     "test:unit": "vitest run",
     "test:unit:watch": "vitest",
     "test:e2e": "node scripts/fix-electron-path.mjs && electron-vite build && playwright test",
-    "test:e2e:tauri": "vite build --config vite.tauri.config.ts && cargo build --manifest-path src-tauri/Cargo.toml --features e2e && GITCANO_E2E_TARGET=tauri playwright test",
+    "test:e2e:tauri": "node scripts/test-e2e-tauri.mjs",
     "test": "node scripts/test-all.mjs",
     "format": "oxfmt --write --ignore-path .oxfmtignore",
     "dist:mac": "node scripts/fix-electron-path.mjs && electron-vite build && electron-builder --mac dmg --arm64",

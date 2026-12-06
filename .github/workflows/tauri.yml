@@ -1,0 +1,55 @@
+name: Tauri (spike)
+
+# Builds and tests the Tauri shell on Windows — the platform the spike could not test locally. Runs on pushes to the `tauri`
+# branch and on demand; the Electron CI (ci.yml) is unchanged.
+on:
+    push:
+        branches: [tauri]
+    workflow_dispatch:
+
+concurrency:
+    group: tauri-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    windows:
+        name: Rust tests / E2E / NSIS build (Windows)
+        runs-on: windows-latest
+        timeout-minutes: 45
+        steps:
+            - uses: actions/checkout@v4
+            - uses: pnpm/action-setup@v4
+              with:
+                  version: 10
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+                  cache: pnpm
+            - uses: dtolnay/rust-toolchain@stable
+            - uses: Swatinem/rust-cache@v2
+              with:
+                  workspaces: src-tauri
+            - run: pnpm install --frozen-lockfile
+            - name: Rust unit + integration tests
+              run: cargo test --manifest-path src-tauri/Cargo.toml
+            # Chromium is WebView2's engine — the closest Playwright browser to what Windows users run.
+            - run: pnpm exec playwright install chromium
+            - name: E2E against the Tauri backend
+              run: pnpm test:e2e:tauri
+              env:
+                  GITCANO_E2E_BROWSER: chromium
+                  GITCANO_E2E_ARTIFACTS: ${{ github.workspace }}/e2e-artifacts
+            - name: Upload E2E artifacts
+              if: failure()
+              uses: actions/upload-artifact@v4
+              with:
+                  name: tauri-e2e-artifacts
+                  path: ${{ github.workspace }}/e2e-artifacts
+                  if-no-files-found: ignore
+            - name: Build NSIS installer
+              run: pnpm tauri build --bundles nsis
+            - name: Upload installer
+              uses: actions/upload-artifact@v4
+              with:
+                  name: git-cano-tauri-windows
+                  path: src-tauri/target/release/bundle/nsis/*.exe

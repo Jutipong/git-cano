@@ -343,3 +343,18 @@ Branch `tauri` (10 commit จาก `main` 1.9.12) ทำให้ git-cano ร�
 - **รันคู่กันระยะยาว** — ไม่แนะนำ: ทุกฟีเจอร์ใหม่ต้องเขียน backend สองรอบ (TS + Rust)
 - **หยุด** — ถ้าทดสอบ Windows แล้วเจอปัญหาที่แก้ไม่ได้ (เช่น ไทยใน TUI บน ConPTY) ยังเก็บของที่ได้ไว้ได้ (`createApi`, แก้ WebKit,
   เทสต์ที่ normalize แล้ว)
+
+## หลัง Phase 10 — งานที่ทำได้โดยไม่ต้องรอ
+
+1. **ย้ายไฟล์ตั้งค่าจาก Electron (`migrate.rs`)** — ตอนเปิดครั้งแรก คัดลอก `settings.json`, `auth.json`, `opencode.json`, `recent.json`,
+   `github-profile.json`, `github-avatar.bin` จาก `userData` ของ Electron (`~/Library/Application Support/git-cano`,
+   `%APPDATA%\git-cano`, `~/.config/git-cano`) มาไว้ในโฟลเดอร์ของ Tauri
+   - คัดลอกอย่างเดียว ไม่แตะไฟล์ของ Electron; ไม่ทับไฟล์ที่ Tauri มีอยู่แล้ว; ทำครั้งเดียว (ไฟล์ marker); ไฟล์ที่มี token ตั้งสิทธิ์ 600
+   - ข้ามเมื่อตั้ง `GIT_CANO_DATA_DIR` (เทสต์ไม่อ่านไฟล์จริงของผู้ใช้)
+   - **ยังไม่ครอบคลุม localStorage** (tab ของ workspace, ค่าตั้ง UI) — ต้องให้ Electron รุ่นสุดท้าย export
+   - `workspace.json` ใน `userData` เป็นไฟล์เก่าที่ไม่มีโค้ดไหนใช้แล้ว จึงไม่ย้าย
+2. **CI บน Windows (`.github/workflows/tauri.yml`)** — push branch `tauri` แล้วรันบน `windows-latest`: `cargo test`, e2e ทั้งชุดกับ
+   backend Rust บน Chromium (engine เดียวกับ WebView2) และ build NSIS installer อัปโหลดเป็น artifact
+   - ใช้แทนการทดสอบบนเครื่อง Windows ได้บางส่วน (ยังไม่ใช่ WebView2 จริง และไม่ได้ทดสอบภาษาไทยใน TUI)
+3. **`pnpm test:e2e:tauri`** เปลี่ยนเป็น `scripts/test-e2e-tauri.mjs` ให้ใช้ได้บน Windows ด้วย (รับชื่อ spec ต่อท้ายได้)
+4. integration test ของ Rust ตั้ง `core.autocrlf=false` เพื่อให้ผลเหมือนกันบน Windows

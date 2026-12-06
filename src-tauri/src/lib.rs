@@ -9,6 +9,7 @@ mod clone_name;
 mod git;
 mod ipc;
 mod menu;
+mod migrate;
 mod open_in;
 mod settings;
 mod state;
@@ -64,6 +65,16 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(state::AppState::default())
         .setup(|app| {
+            // First run after switching from the Electron build: bring its config files over (copy only, once). Skipped when the
+            // data dir is overridden (tests must never read the user's real Electron files).
+            if std::env::var_os("GIT_CANO_DATA_DIR").is_none()
+                && let Some(from) = migrate::electron_user_data()
+            {
+                let imported = migrate::import(&from, &settings::data_dir(app.handle()));
+                if !imported.is_empty() {
+                    log::info!(target: "app", "imported from the Electron build: {}", imported.join(", "));
+                }
+            }
             let stored = settings::read(app.handle());
             let state = app.state::<state::AppState>();
             state.set_status_accelerators(stored.status_accelerators == Some(true));

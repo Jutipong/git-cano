@@ -32,7 +32,8 @@ impl TempRepo {
 
     async fn init(&self) {
         self.git(&["init", "-b", "main"]).await;
-        for (k, v) in [("user.name", "Test"), ("user.email", "t@example.com"), ("commit.gpgsign", "false")] {
+        // core.autocrlf=false: Windows runners default to true, which would rewrite line endings under the assertions.
+        for (k, v) in [("user.name", "Test"), ("user.email", "t@example.com"), ("commit.gpgsign", "false"), ("core.autocrlf", "false")] {
             self.git(&["config", k, v]).await;
         }
     }
@@ -206,7 +207,7 @@ async fn clone_push_fetch_pull_and_remote_refs() {
     let a = root.0.join("a");
     clone(bare.to_str().unwrap(), &a, &auth).await.unwrap();
     let a = TempRepo(a);
-    for (k, v) in [("user.name", "A"), ("user.email", "a@x"), ("commit.gpgsign", "false")] {
+    for (k, v) in [("user.name", "A"), ("user.email", "a@x"), ("commit.gpgsign", "false"), ("core.autocrlf", "false")] {
         a.git(&["config", k, v]).await;
     }
     a.commit("one.txt", "one").await;
@@ -216,7 +217,7 @@ async fn clone_push_fetch_pull_and_remote_refs() {
     // Second clone pushes a commit; the first pulls it.
     let b = TempRepo(root.0.join("b"));
     clone(bare.to_str().unwrap(), &b.0, &auth).await.unwrap();
-    for (k, v) in [("user.name", "B"), ("user.email", "b@x"), ("commit.gpgsign", "false")] {
+    for (k, v) in [("user.name", "B"), ("user.email", "b@x"), ("commit.gpgsign", "false"), ("core.autocrlf", "false")] {
         b.git(&["config", k, v]).await;
     }
     b.commit("two.txt", "two").await;
