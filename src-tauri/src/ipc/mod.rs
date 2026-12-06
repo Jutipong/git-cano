@@ -15,6 +15,7 @@ mod merge;
 mod refs;
 mod remotes;
 mod repo;
+mod terminal;
 
 use serde_json::Value;
 use tauri::{AppHandle, Manager};
@@ -81,6 +82,9 @@ pub async fn ipc(app: AppHandle, channel: String, args: Vec<Value>) -> IpcResult
                     break 'found Some(result);
                 }
             };
+        }
+        if let Some(result) = terminal::handle(&app, &channel, &args) {
+            break 'found Some(result);
         }
         try_slice!(repo::handle(&app, &state, &channel, &args));
         try_slice!(history::handle(&state, &channel, &args));

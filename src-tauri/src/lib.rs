@@ -9,6 +9,7 @@ mod ipc;
 mod open_in;
 mod settings;
 mod state;
+mod terminal;
 mod watcher;
 
 pub use git::merge::{REBASE_EDITOR_FLAG, run_rebase_editor};
@@ -17,7 +18,7 @@ use tauri::Manager;
 
 /// The main window is built here rather than auto-created from `tauri.conf.json` (`create: false`) so tests and benchmarks can seed
 /// it: `GIT_CANO_E2E_SEED` (repo paths separated by the OS path-list separator) opens those repos as the `Main` workspace — the same
-/// localStorage seed `tests/e2e/launch.ts` injects into the Electron build.
+/// localStorage seed `tests/e2e/launch.ts` injects into the Electron build. `GIT_CANO_E2E_SCRIPT` adds extra JS for smoke tests.
 fn create_main_window(app: &mut tauri::App) -> tauri::Result<()> {
     let config = app.config().app.windows.first().cloned().expect("main window config");
     let mut builder = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?;
@@ -28,6 +29,10 @@ fn create_main_window(app: &mut tauri::App) -> tauri::Result<()> {
             "try {{ localStorage.setItem('workspace', {}) }} catch {{}}",
             serde_json::to_string(&workspace.to_string())?
         );
+        builder = builder.initialization_script(script);
+    }
+    // Test hook (screenshots / smoke checks): extra JS run on every page load, e.g. clicking a toolbar button.
+    if let Ok(script) = std::env::var("GIT_CANO_E2E_SCRIPT") {
         builder = builder.initialization_script(script);
     }
     builder.build()?;
@@ -55,10 +60,19 @@ pub fn run() {
             state.set_status_accelerators(stored.status_accelerators == Some(true));
             state.set_worktree_watcher(stored.worktree_watcher != Some(false));
             app.manage(watcher::RepoWatcher::new(app.handle().clone()));
+            app.manage(terminal::Terminals::default());
             create_main_window(app)?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![ipc::ipc, ipc::ipc_send])
-        .run(tauri::generate_context!())
-        .expect("error while running git-cano");
+        .build(tauri::generate_context!())
+        .expect("error while building git-cano")
+        .run(|app, event| {
+            // A shell must never outlive the app.
+            if let tauri::RunEvent::Exit = event
+                && let Some(terminals) = app.try_state::<terminal::Terminals>()
+            {
+                terminals.dispose_all();
+            }
+        });
 }

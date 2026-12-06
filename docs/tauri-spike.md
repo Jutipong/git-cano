@@ -190,5 +190,21 @@
 **ยังไม่ได้ทดสอบกับบริการจริง:** GitHub API, OpenCode Go / OpenRouter (ต้องใช้ token ของผู้ใช้) และการเปิดแอปภายนอกจริง
 
 ### ยังเหลือ (นอก Phase 5)
-- `terminal:*` (7) → Phase 6
+- ~~`terminal:*` (7) → Phase 6~~ ✅
 - `update:*` (3) → Phase 8
+
+## Phase 6 — Terminal ✅ (146 / 149 channel)
+
+1. **`terminal.rs`** — `portable-pty` (ตัวเดียวกับ WezTerm), 1 shell ต่อ terminal id, ไม่ผูกกับอายุ repo
+   - `create` ซ้ำด้วย id เดิม → ได้ shell เดิม (resize แทน); clamp ขนาด 0 ตอน panel ซ่อน
+   - Windows: บังคับ UTF-8 (`chcp 65001` / `UTF8Encoding($false)`), `pwsh` ไม่มี → ใช้ cmd, ตรวจ pwsh แบบรองรับ Store alias
+   - เติม PATH ด้วย user bin ที่มีจริง (port `mergePathValue`), `TERM` / `COLORTERM` / `LANG`
+   - ถอด UTF-8 ข้ามรอบการอ่าน (ไทยไม่ขาดกลางตัว), ส่ง `terminal:data` / `terminal:exit`, ปิดทุก shell ตอนออกจากแอป
+2. **แก้ระหว่างทาง:** ตั้ง `PWD` = repo — ไม่งั้น zsh เห็น `PWD` ที่สืบทอดจาก process แม่ไม่ตรงกับ cwd แล้วแสดง
+   `/private/var/…` แทน `/var/…` (เจอจากการเทียบภาพกับ Electron)
+3. **Windows / ไทยใน TUI:** `portable-pty` ใช้ `conpty.dll` + `OpenConsole.exe` ที่วางข้าง exe ก่อน ConPTY ของระบบ
+   (เทียบเท่า `useConptyDll: true` ของ Electron) → **Phase 8 ต้องแนบสองไฟล์นี้ไปกับ installer**; ยังไม่ได้ทดสอบบน Windows
+4. **เทสต์:** PTY จริงบน macOS — spawn, echo, id เดิมได้ shell เดิม, ไทยผ่าน, exit code 3 กลับมา, session ถูกล้าง; ภาพจากแอปจริง:
+   เปิด terminal, `echo สวัสดี จาก Tauri`, `git log`, `pwd` ตรงกับ Electron
+5. **Test hook ใหม่:** `GIT_CANO_E2E_SCRIPT` — JS ที่รันตอนโหลดหน้า (ใช้คลิก/พิมพ์สำหรับ smoke test + ภาพ)
+6. ไอคอนใน prompt เป็นสี่เหลี่ยมทั้ง Tauri และ Electron (prompt ต้องใช้ Nerd Font) — ไม่ใช่ปัญหาของ Tauri

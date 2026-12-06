@@ -73,7 +73,6 @@ pub async fn handle(app: &AppHandle, state: &AppState, channel: &str, args: &Arg
             .and_then(ok),
         "app:getLastCloneRoot" => ok(settings::read(app).last_clone_root.unwrap_or_default()),
         // Not ported yet — answer like a machine without the feature so the UI stays usable.
-        "terminal:available" => ok(false),
         "update:canAuto" => ok(false),
         "app:clipboardHasImage" => ok(false),
         _ => return None,

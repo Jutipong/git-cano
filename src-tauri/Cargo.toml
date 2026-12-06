@@ -23,6 +23,7 @@ tauri-plugin-log = "2"
 tauri-plugin-dialog = "2"
 notify = "8"
 tauri-plugin-opener = "2"
+portable-pty = "0.9"
 ureq = { version = "3", features = ["json"] }
 tokio = { version = "1", features = ["process", "sync", "time", "macros", "rt"] }
 

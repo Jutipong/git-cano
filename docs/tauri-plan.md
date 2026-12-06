@@ -1,7 +1,7 @@
 # แผนย้าย git-cano จาก Electron ไป Tauri 2
 
 > Branch: `tauri` (แตกจาก `main` ที่ `66a62ba`, release 1.9.11)
-> สถานะ: Phase 0–5 เสร็จ (ผลวัดและบันทึกอยู่ใน [`tauri-spike.md`](./tauri-spike.md)) — ถัดไป Phase 6 (terminal)
+> สถานะ: Phase 0–6 เสร็จ (ผลวัดและบันทึกอยู่ใน [`tauri-spike.md`](./tauri-spike.md)) — ถัดไป Phase 7 (app shell)
 
 ## เป้าหมาย
 
