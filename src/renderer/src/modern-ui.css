@@ -657,11 +657,6 @@
     color: inherit;
 }
 
-/* steady green dot for the active branch — no pulse in this theme */
-:root[data-theme='win9x-opencode'] .branch-active-dot {
-    animation: none;
-}
-
 /* graph reads as a white ListView sunk into the gray face */
 :root[data-theme='win9x-opencode'] .graph-scroll {
     background: #ffffff;
@@ -1084,11 +1079,6 @@
     )
     :is(span, div, svg, button) {
     color: inherit;
-}
-
-/* steady green dot for the active branch — no pulse in this theme */
-:root[data-theme='win9x-dark'] .branch-active-dot {
-    animation: none;
 }
 
 /* graph reads as a sunken ListView cut into the navy face */
@@ -3623,18 +3613,8 @@ body {
     height: 9px;
     margin: 0 2.5px;
     border-radius: 50%;
+    /* Steady, never pulsing: an infinite box-shadow animation repaints every frame and kept an idle window at ~25% CPU. */
     background: var(--dot-color, var(--green));
-    animation: active-dot-pulse 2.4s ease-out infinite;
-}
-
-@keyframes active-dot-pulse {
-    0% {
-        box-shadow: 0 0 0 0 color-mix(in srgb, var(--dot-color, var(--green)) 55%, transparent);
-    }
-
-    100% {
-        box-shadow: 0 0 0 8px transparent;
-    }
 }
 
 .branch-row.tag-row.active {
@@ -4453,25 +4433,6 @@ body {
     min-height: var(--control-h-md);
     padding: 0 12px;
     font-weight: 600;
-}
-
-.commit-selection-ring {
-    transform-box: fill-box;
-    transform-origin: center;
-    animation: commit-ring-pulse 1.8s ease-in-out infinite;
-}
-
-@keyframes commit-ring-pulse {
-    0%,
-    100% {
-        opacity: 0.55;
-        transform: scale(0.9);
-    }
-
-    50% {
-        opacity: 0.95;
-        transform: scale(1.08);
-    }
 }
 
 .file-row.selected {
@@ -5484,10 +5445,6 @@ body {
     color: var(--orange);
 }
 
-.tag-row .tag-remote-ic.spinning {
-    color: var(--orange);
-}
-
 .commit-btn {
     min-height: 33px;
 }
@@ -5543,11 +5500,6 @@ body {
 .commit-group .commit-btn svg,
 .commit-group .commit-push-btn svg {
     flex: none;
-}
-
-.commit-group .commit-btn .spinning,
-.commit-group .commit-push-btn .spinning {
-    margin-right: -2px;
 }
 
 .commit-group .commit-btn:hover {
@@ -7111,20 +7063,11 @@ body {
     color: var(--teal);
 }
 
-/* The active repo owns a live shell: only the glyph blinks (green), never the count badge, so
-   shells running behind a hidden panel stay noticeable. Reduced motion stops it globally. */
+/* The active repo owns a live shell: the glyph turns a steady green, so shells running behind a
+   hidden panel stay noticeable. Never blink it — an infinite animation here keeps the GPU and
+   renderer busy (~5% CPU) for as long as a shell lives. */
 .graph-terminal-btn.live {
     color: var(--green);
-}
-
-.graph-terminal-btn.live .terminal-count-icon > svg {
-    animation: terminal-live-blink 1.6s ease-in-out infinite;
-}
-
-@keyframes terminal-live-blink {
-    50% {
-        opacity: 0.25;
-    }
 }
 
 /* The docked strip's drag handle rides the panel's top edge via the `--terminal-height` custom

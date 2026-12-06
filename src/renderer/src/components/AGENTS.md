@@ -631,9 +631,9 @@ Panel/modal component patterns. Loaded automatically when working under
   `TerminalCountIcon` sits on each repo tab (`.repo-tab-terminal`), counted per repo path through
   `terminalStore.terminalCount(tab.path)` and shown whenever that repo owns a shell — a hidden panel
   keeps its badge. The graph button tooltip repeats the active repo's count, so a hidden panel stays
-  visible. While the active repo owns a live shell the button carries `.live`: the glyph turns
-  green and blinks (`terminal-live-blink`, opacity only, the badge stays steady) — no tint or ring
-  around the button itself.
+  visible. While the active repo owns a live shell the button carries `.live`: the glyph turns a
+  steady green (never blinking — an infinite animation there cost ~5% CPU for as long as a shell
+  lived) — no tint or ring around the button itself.
   Maximize teleports the panel into `.app`
   as `.terminal-overlay` (`top: 60px` keeps it under the repo tab bar,
   `right: calc(var(--right-panel-width) + 12px)` clears the Changes pane — Settings → Terminal →
@@ -758,7 +758,7 @@ Panel/modal component patterns. Loaded automatically when working under
   `.close-x-svg { position: static; width/height: N }`.
 - **Button loading state** always swaps the icon for a compact `ThinkSpinner` (`v-if` on the busy
   flag / `v-else` the icon — `compact` inherits the button color), never spins the icon itself
-  with `.spinning`. Precedents: `TabBar.vue` sync buttons, `FilePanel.vue` commit + refresh buttons,
+  (there is no spin class). Precedents: `TabBar.vue` sync buttons, `FilePanel.vue` commit + refresh buttons,
   `Sidebar.vue` tags refresh button.
 - **Modal text inputs** take focus programmatically: `v-if` modals (`TagCreateModal.vue`,
   `StashCreateModal.vue`, `CloneRepoModal.vue`) use `useTemplateRef` + `nextTick(() => el?.focus())`
