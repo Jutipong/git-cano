@@ -2,6 +2,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use crate::ai::AiCalls;
 use crate::git::commits::UndoJournal;
 use crate::git::log::LogCache;
 use crate::git::merge::InteractiveRebases;
@@ -15,6 +16,7 @@ pub struct AppState {
     pub ref_caches: RefCaches,
     pub undo: UndoJournal,
     pub rebases: InteractiveRebases,
+    pub ai_calls: AiCalls,
     status_accelerators: AtomicBool,
     worktree_watcher: AtomicBool,
 }

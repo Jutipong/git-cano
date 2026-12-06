@@ -49,6 +49,28 @@ pub async fn handle(app: &AppHandle, state: &AppState, channel: &str, args: &Arg
             .open_path(args.str(0), None::<&str>)
             .map_err(|e| e.to_string())
             .and_then(|_| ok(())),
+        "app:openTerminal" => crate::open_in::open_terminal(&args.str(0)).and_then(ok),
+        "app:openInVSCode" => {
+            let dir = args.str(0);
+            crate::open_in::open_vscode(&dir, &dir).and_then(ok)
+        }
+        "app:openInKiro" => {
+            let dir = args.str(0);
+            crate::open_in::open_kiro(&dir, &dir).and_then(ok)
+        }
+        "app:openInRider" => {
+            let dir = args.str(0);
+            crate::open_in::open_rider(&dir, &dir).and_then(ok)
+        }
+        "app:openInVisualStudio" => crate::open_in::open_visual_studio(&args.str(0)).and_then(ok),
+        "app:getOpenInTargets" => ok(crate::open_in::open_in_targets(&args.str(0))),
+        "app:openFileInEditor" => {
+            let open_path = |p: &std::path::Path| app.opener().open_path(p.to_string_lossy(), None::<&str>).map_err(|e| e.to_string());
+            crate::open_in::open_file_in_editor(&args.str(0), &args.str(1), &args.str(2), open_path).and_then(ok)
+        }
+        "app:openFileInBrowser" => crate::open_in::file_for_browser(&args.str(0), &args.str(1))
+            .and_then(|p| app.opener().open_path(p.to_string_lossy(), None::<&str>).map_err(|e| e.to_string()))
+            .and_then(ok),
         "app:getLastCloneRoot" => ok(settings::read(app).last_clone_root.unwrap_or_default()),
         // Not ported yet — answer like a machine without the feature so the UI stays usable.
         "terminal:available" => ok(false),

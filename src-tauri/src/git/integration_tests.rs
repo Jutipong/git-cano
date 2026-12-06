@@ -368,3 +368,54 @@ async fn merge_conflict_and_interactive_rebase() {
     assert_eq!(log.lines().collect::<Vec<_>>(), vec!["three, reworded", "one and two", "main"]);
     assert_eq!(journal.peek(repo.path()).unwrap().label, "rebase");
 }
+
+#[tokio::test]
+async fn stash_files_ignore_rules_and_hunk_staging() {
+    use super::branches::create_stash;
+    use super::files::{add_ignore_rule, ignore_source, list_files, list_ignored, stage_hunks, stash_file_diff, stash_files};
+    let repo = TempRepo::new("files");
+    repo.init().await;
+    let original: String = (1..=20).map(|i| format!("line {i}\n")).collect();
+    repo.commit("a.txt", &original).await;
+
+    // A stash with a tracked edit and an untracked file (3rd parent).
+    repo.write("a.txt", &original.replace("line 2\n", "line two\n"));
+    repo.write("new.txt", "fresh\n");
+    create_stash(repo.path(), "wip").await.unwrap();
+    let stash = repo.git(&["rev-parse", "stash@{0}"]).await.trim().to_string();
+    let mut files: Vec<_> = stash_files(repo.path(), &stash)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|f| (f.path, f.status))
+        .collect();
+    files.sort();
+    assert_eq!(
+        files,
+        vec![("a.txt".to_string(), "M".to_string()), ("new.txt".to_string(), "A".to_string())]
+    );
+    let untracked = stash_file_diff(repo.path(), &stash, "new.txt", None, false).await;
+    assert_eq!(untracked.last().unwrap().text, "+fresh");
+    repo.git(&["stash", "drop"]).await;
+
+    // Ignore rules: append once, report the source, keep the folder as one entry.
+    std::fs::create_dir_all(std::path::Path::new(repo.path()).join("build/out")).unwrap();
+    repo.write("build/out/x.o", "x");
+    repo.write("debug.log", "x");
+    assert!(add_ignore_rule(repo.path(), "*.log").await.unwrap().added);
+    assert!(!add_ignore_rule(repo.path(), "*.log").await.unwrap().added);
+    assert_eq!(add_ignore_rule(repo.path(), "build/").await.unwrap().rule, "/build/");
+    let mut ignored = list_ignored(repo.path()).await.unwrap();
+    ignored.sort();
+    assert_eq!(ignored, vec!["build/", "debug.log"]);
+    let source = ignore_source(repo.path(), "debug.log").await.unwrap().unwrap();
+    assert_eq!((source.source.as_str(), source.pattern.as_str()), (".gitignore", "*.log"));
+    assert!(list_files(repo.path(), None).await.unwrap().contains(&".gitignore".to_string()));
+
+    // Stage only the second of two hunks.
+    let edited = original.replace("line 1\n", "LINE 1\n").replace("line 20\n", "LINE 20\n");
+    repo.write("a.txt", &edited);
+    stage_hunks(repo.path(), "a.txt", false, &[1], false).await.unwrap();
+    let cached = repo.git(&["diff", "--cached"]).await;
+    assert!(cached.contains("+LINE 20") && !cached.contains("+LINE 1\n"));
+}

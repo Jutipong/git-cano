@@ -4,10 +4,12 @@
 //! uses, so slices can move over one channel at a time. Channels not ported yet return a "not implemented" error, which the
 //! renderer surfaces like any other failed call.
 
+mod ai;
 mod app;
 mod auth;
 mod changes;
 mod commits;
+mod files;
 mod history;
 mod merge;
 mod refs;
@@ -86,8 +88,10 @@ pub async fn ipc(app: AppHandle, channel: String, args: Vec<Value>) -> IpcResult
         try_slice!(changes::handle(&state, &channel, &args));
         try_slice!(commits::handle(&state, &channel, &args));
         try_slice!(merge::handle(&state, &channel, &args));
+        try_slice!(files::handle(&state, &channel, &args));
         try_slice!(remotes::handle(&app, &state, &channel, &args));
         try_slice!(auth::handle(&app, &state, &channel, &args));
+        try_slice!(ai::handle(&app, &state, &channel, &args));
         try_slice!(app::handle(&app, &state, &channel, &args));
         None
     };

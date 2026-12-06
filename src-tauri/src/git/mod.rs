@@ -5,6 +5,7 @@ pub mod branches;
 pub mod changes;
 pub mod commits;
 pub mod diff;
+pub mod files;
 pub mod log;
 pub mod merge;
 pub mod refs;

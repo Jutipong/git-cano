@@ -174,7 +174,21 @@
 5. **เทสต์ Rust 57 ตัว** — เพิ่ม: fast-forward branch อื่น + undo, merge ใน worktree ชั่วคราว, cherry-pick + undo, reset mixed,
    merge conflict + `repo:state`, interactive rebase จริง (squash พร้อมข้อความใหม่ + reword) ผ่าน editor ตัวใหม่
 
-### ยังเหลือ
-1. **ไฟล์อื่น ๆ:** `stash:file*`, `file:list` / ignore rules, `patch:raw` / `stageHunks`, `markdown:image`
-2. **AI:** `ai:*` (opencode)
-3. **แอป:** `app:open*` (editor / folder / browser), `update:*` → Phase 8, `terminal:*` → Phase 6
+### รอบที่ 4: ไฟล์อื่น ๆ + AI + Open in ✅ (139 / 149 channel — Phase 5 ครบ)
+1. **`git/files.rs`** — ไฟล์ใน stash (รวม untracked ใน parent ที่ 3), รายการไฟล์ / ไฟล์ที่ ignore (โฟลเดอร์ที่ ignore ทั้งก้อนเป็นรายการ
+   เดียว), แหล่งที่มาของ ignore rule, เพิ่ม rule ลง `.gitignore` (append อย่างเดียว, escape glob, กันซ้ำ), stage ทีละ hunk,
+   รูปใน markdown (port `resolveMarkdownImagePath`)
+2. **`ai.rs`** — port `opencode.ts` ครบ: 3 API family, fallback ของ reasoning effort (`minimal → low → none`), ขยาย budget ครั้งเดียว
+   เมื่อหมด token, header `x-opencode-session` + user agent, ยกเลิกระหว่างรอ (คืน "Generation cancelled" ทันที), รายการ model
+   (OpenCode Go / OpenRouter + fallback รายการล่าสุด), port `getChangesContext()`
+3. **`open_in.rs`** — terminal ภายนอก, VS Code, Kiro, Rider (รวม JetBrains Toolbox), Visual Studio (`vswhere`), Notepad++/Nextpad++,
+   editor เริ่มต้น, เปิดไฟล์ใน browser; ตรวจหา `.sln` เดียวแบบเดิม
+4. **เทสต์ Rust 68 ตัว** — เพิ่ม: stash file views, ignore rules, stage hunk ที่ 2 จาก 2, path ของรูปใน markdown, request body /
+   การดึงข้อความ / error ของ AI, ตรวจ C# solution
+5. **เปิดแอปจริง 3 repo:** ไม่มี channel ไหนตอบ "Not implemented" แล้ว
+
+**ยังไม่ได้ทดสอบกับบริการจริง:** GitHub API, OpenCode Go / OpenRouter (ต้องใช้ token ของผู้ใช้) และการเปิดแอปภายนอกจริง
+
+### ยังเหลือ (นอก Phase 5)
+- `terminal:*` (7) → Phase 6
+- `update:*` (3) → Phase 8
