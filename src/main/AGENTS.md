@@ -119,6 +119,10 @@ into every command fed a name from the UI:
 - `getLog()` / `getSoloLog()` ship only a body **presence marker** (`%<(1,trunc)%b`, parsed into `CommitNode.hasBody`) —
   never the full `%b`. The graph's message popover fetches the body lazily via `commit:body` → `getCommitBody(hash, dir?)`
   (repo-pinned). Do not put `%b` back into `logArgs()`/`soloLogArgs()`.
+- Every log loader (`getLog` / `getLogPage` / `getSoloLog` / `getSoloLogPage`) runs `orderParentsAfterChildren()` (`parsers.ts`)
+  on the parsed window: plain `git log` sorts by commit date only, so same-second commits or a skewed clock listed a parent above
+  its child and the graph drew wrong lanes. Do not swap it for `--date-order` / `--topo-order` — both walk the whole history
+  first (~1s vs ~0.1s for 500 commits of a 200k-commit repo without a commit-graph file).
 - `getCommitDetails()` deliberately runs no full `git diff`: the Changes panel only needs files + message, and per-file
   diffs come from `file:commitDiffWithMeta` / `file:stashDiff`. Adding the diff back doubles peak memory for a discarded payload.
 - Commit browsing is one git spawn per click: `getCommitDetails()` is a single `git show -m --first-parent --no-renames --raw

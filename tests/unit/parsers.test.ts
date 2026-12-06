@@ -11,6 +11,7 @@ import {
     normalizeRef,
     parseCommitShow,
     parseDiff,
+    orderParentsAfterChildren,
     parseLog,
     parseMergeTreeOutput,
     parseNameStatus,
@@ -20,7 +21,7 @@ import {
     textToDiffLines,
 } from '../../src/main/parsers'
 
-import type { DiffLine } from '../../src/shared/types'
+import type { CommitNode, DiffLine } from '../../src/shared/types'
 
 const SEP = '\x1f'
 const REC = '\x1e'
@@ -112,6 +113,42 @@ describe('parseLog', () => {
         expect(commits[1]!.authorEmail).toBeUndefined()
         expect(commits[1]!.parents).toEqual([])
         expect(commits[1]!.refs).toEqual([])
+    })
+})
+
+describe('orderParentsAfterChildren', () => {
+    /** Minimal commits from `hash:parent1,parent2` specs, in the order given. */
+    function commitsOf(...specs: string[]): CommitNode[] {
+        return specs.map(spec => {
+            const [hash, parents = ''] = spec.split(':')
+            return { hash, shortHash: hash, parents: parents.split(',').filter(Boolean), author: '', date: '', subject: hash, refs: [], lane: 0 }
+        })
+    }
+
+    function hashes(commits: CommitNode[]): string[] {
+        return commits.map(commit => commit.hash)
+    }
+
+    it('returns the same array when every parent already sits below its children', () => {
+        const commits = commitsOf('d:c', 'c:a,b', 'b:root', 'a:root', 'root')
+        expect(orderParentsAfterChildren(commits)).toBe(commits)
+    })
+
+    it('fixes the same-second order of a merge (git lists the root above its children)', () => {
+        // What plain `git log` printed for the e2e commit-view fixture, where all five commits share one timestamp.
+        const commits = commitsOf('delete:merge', 'side:root', 'merge:main,side', 'root', 'main:root')
+        expect(hashes(orderParentsAfterChildren(commits))).toEqual(['delete', 'merge', 'side', 'main', 'root'])
+    })
+
+    it('fixes a skewed clock on a linear history', () => {
+        // The child carries an older date than its parent, so git lists the parent first.
+        expect(hashes(orderParentsAfterChildren(commitsOf('b', 'a:b')))).toEqual(['a', 'b'])
+        expect(hashes(orderParentsAfterChildren(commitsOf('a:b', 'c:a', 'b')))).toEqual(['c', 'a', 'b'])
+    })
+
+    it('keeps unrelated commits in git order and ignores parents outside the window', () => {
+        const commits = commitsOf('x:outside', 'p', 'y:outside', 'q:p', 'z:outside')
+        expect(hashes(orderParentsAfterChildren(commits))).toEqual(['x', 'y', 'q', 'p', 'z'])
     })
 })
 

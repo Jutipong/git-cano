@@ -1,6 +1,6 @@
 import { assignLanes } from '@shared/lanes'
 
-import { parseCommitShow, parseFileHistory, parseLog } from '../parsers'
+import { orderParentsAfterChildren, parseCommitShow, parseFileHistory, parseLog } from '../parsers'
 import { getActiveRepoPath, getRepo, getRepoFor } from './repo'
 import { pushUndo } from './undo'
 
@@ -49,7 +49,7 @@ function cacheLog(repoPath: string, limit: number, commits: CommitNode[]): void 
 
 export async function getLog(limit = 500): Promise<CommitNode[]> {
     const { path: p, git: g } = getRepo()
-    const commits = parseLog(await g.raw(logArgs(limit)))
+    const commits = orderParentsAfterChildren(parseLog(await g.raw(logArgs(limit))))
     assignLanes(commits)
     cacheLog(p, limit, commits)
     return commits
@@ -80,7 +80,7 @@ export function getCachedLog(limit = 500): CommitNode[] | null {
 
 export async function getLogPage(offset: number, limit: number): Promise<CommitNode[]> {
     const { git: g } = getRepo()
-    return parseLog(await g.raw(logArgs(limit, Math.max(0, offset))))
+    return orderParentsAfterChildren(parseLog(await g.raw(logArgs(limit, Math.max(0, offset)))))
 }
 
 function soloLogArgs(branch: string, limit: number, skip?: number): string[] {
@@ -107,7 +107,7 @@ export async function getSoloLog(branch: string, limit = 500): Promise<CommitNod
     const rev = requireRevision(branch)
     const { git: g } = getRepo()
     await g.raw(['rev-parse', '--verify', rev])
-    const commits = parseLog(await g.raw(soloLogArgs(rev, limit)))
+    const commits = orderParentsAfterChildren(parseLog(await g.raw(soloLogArgs(rev, limit))))
     assignLanes(commits)
     return commits
 }
@@ -116,7 +116,7 @@ export async function getSoloLogPage(branch: string, offset: number, limit: numb
     const rev = requireRevision(branch)
     const { git: g } = getRepo()
     await g.raw(['rev-parse', '--verify', rev])
-    const commits = parseLog(await g.raw(soloLogArgs(rev, limit, Math.max(0, offset))))
+    const commits = orderParentsAfterChildren(parseLog(await g.raw(soloLogArgs(rev, limit, Math.max(0, offset)))))
     assignLanes(commits)
     return commits
 }

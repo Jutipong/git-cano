@@ -77,6 +77,57 @@ export function parseLog(text: string): CommitNode[] {
 }
 
 /**
+ * Moves every commit below all of its children, keeping git's order everywhere else. Plain `git log` sorts by commit date alone, so
+ * commits that share a timestamp (scripted commits, a rebase, several cherry-picks) or carry a skewed clock can list a parent above
+ * its child, and the graph then draws the lanes wrong. `--date-order` / `--topo-order` fix that inside git but walk the whole history
+ * before printing the first commit (measured ~1s vs ~0.1s for 500 commits of a 200k-commit repo without a commit-graph file); this pass
+ * only touches the loaded window. Only parents inside the window count, so the paging offsets (`--skip`) stay valid.
+ */
+export function orderParentsAfterChildren(commits: CommitNode[]): CommitNode[] {
+    const indexByHash = new Map(commits.map((commit, index) => [commit.hash, index]))
+    // How many children of each commit are still waiting to be placed.
+    const pendingChildren = new Array<number>(commits.length).fill(0)
+    let outOfOrder = false
+    commits.forEach((commit, index) => {
+        for (const parent of commit.parents) {
+            const parentIndex = indexByHash.get(parent)
+            if (parentIndex === undefined) continue
+            pendingChildren[parentIndex]++
+            if (parentIndex < index) outOfOrder = true
+        }
+    })
+    if (!outOfOrder) return commits
+
+    const ordered: CommitNode[] = []
+    const placed = new Array<boolean>(commits.length).fill(false)
+    // Commits the scan skipped (a child was still unplaced) whose children have all been placed since, ascending by git's order.
+    const released: number[] = []
+    let scan = 0
+    while (ordered.length < commits.length) {
+        let index: number
+        if (released.length) {
+            index = released.shift()!
+        } else {
+            while (placed[scan] || pendingChildren[scan] > 0) scan++
+            index = scan
+        }
+        placed[index] = true
+        ordered.push(commits[index])
+        for (const parent of commits[index].parents) {
+            const parentIndex = indexByHash.get(parent)
+            if (parentIndex === undefined) continue
+            pendingChildren[parentIndex]--
+            // A parent the scan has not reached yet is picked up by the scan itself.
+            if (pendingChildren[parentIndex] > 0 || parentIndex >= scan) continue
+            const insertAt = released.findIndex(waiting => waiting > parentIndex)
+            if (insertAt === -1) released.push(parentIndex)
+            else released.splice(insertAt, 0, parentIndex)
+        }
+    }
+    return ordered
+}
+
+/**
  * Hard cap on the diff payload sent to the renderer. Whole-file views ("show entire file", untracked files, unchanged-file snapshots)
  * otherwise turn a large file into one DiffLine object per line on both sides of the IPC; past the cap the list is cut with a visible
  * marker instead of driving the app into swap.
