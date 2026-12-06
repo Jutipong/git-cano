@@ -45,8 +45,9 @@ pub fn base_env() -> HashMap<String, String> {
 /// Runs `git <args>` in `dir` and returns stdout.
 ///
 /// Error semantics follow simple-git so the renderer's error handling keeps working unchanged: a non-zero exit **with** stderr
-/// rejects with the raw stderr text; a non-zero exit with empty stderr still resolves with stdout (some flows, e.g. `stash pop`,
-/// rely on reading stdout there).
+/// rejects with stdout followed by stderr (simple-git's `getErrorMessage`, which is how `git push --porcelain`'s "(stale info)"
+/// detail reaches the message); a non-zero exit with empty stderr still resolves with stdout (some flows, e.g. `stash pop`, rely on
+/// reading stdout there).
 pub async fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
     git_with_env(dir, args, &[]).await
 }
@@ -72,10 +73,10 @@ pub async fn git_with_env(dir: &Path, args: &[&str], extra_env: &[(&str, &str)])
     let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
     let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
     log::debug!(target: "git", "git {} → {} in {}ms", args.join(" "), output.status, started.elapsed().as_millis());
-    if output.status.success() || stderr.trim().is_empty() {
+    if output.status.success() || stderr.is_empty() {
         Ok(stdout)
     } else {
-        Err(stderr)
+        Err(stdout + &stderr)
     }
 }
 

@@ -5,10 +5,12 @@
 //! renderer surfaces like any other failed call.
 
 mod app;
+mod auth;
 mod changes;
 mod commits;
 mod history;
 mod refs;
+mod remotes;
 mod repo;
 
 use serde_json::Value;
@@ -79,7 +81,13 @@ pub async fn ipc(app: AppHandle, channel: String, args: Vec<Value>) -> IpcResult
                     Some(r) => Some(r),
                     None => match commits::handle(&state, &channel, &args).await {
                         Some(r) => Some(r),
-                        None => app::handle(&app, &state, &channel, &args).await,
+                        None => match remotes::handle(&app, &state, &channel, &args).await {
+                            Some(r) => Some(r),
+                            None => match auth::handle(&app, &state, &channel, &args).await {
+                                Some(r) => Some(r),
+                                None => app::handle(&app, &state, &channel, &args).await,
+                            },
+                        },
                     },
                 },
             },

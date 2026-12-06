@@ -8,6 +8,7 @@ pub mod diff;
 pub mod log;
 pub mod refs;
 pub mod registry;
+pub mod remotes;
 pub mod runner;
 pub mod status;
 pub mod util;

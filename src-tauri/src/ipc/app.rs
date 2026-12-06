@@ -1,6 +1,7 @@
 //! `app:*` / `recent:*` channels — the mirror of `src/main/ipc/app.ts`.
 
 use tauri::{AppHandle, Manager};
+use tauri_plugin_opener::OpenerExt;
 
 use super::{Args, IpcResult, ok};
 use crate::settings;
@@ -31,6 +32,23 @@ pub async fn handle(app: &AppHandle, state: &AppState, channel: &str, args: &Arg
             settings::write(app, |s| s.worktree_watcher = Some(enabled));
             ok(state.worktree_watcher())
         }
+        "app:openExternal" => {
+            let target = args.str(0).trim().to_string();
+            let lower = target.to_ascii_lowercase();
+            if !(lower.starts_with("http://") || lower.starts_with("https://")) {
+                Err("Only http(s) links can be opened externally".into())
+            } else {
+                app.opener()
+                    .open_url(&target, None::<&str>)
+                    .map_err(|e| e.to_string())
+                    .and_then(|_| ok(()))
+            }
+        }
+        "app:openInFolder" => app
+            .opener()
+            .open_path(args.str(0), None::<&str>)
+            .map_err(|e| e.to_string())
+            .and_then(|_| ok(())),
         "app:getLastCloneRoot" => ok(settings::read(app).last_clone_root.unwrap_or_default()),
         // Not ported yet — answer like a machine without the feature so the UI stays usable.
         "terminal:available" => ok(false),

@@ -188,3 +188,74 @@ async fn checkout_with_stash_and_stash_list_round_trip() {
     assert!(list_stashes(repo.path()).await.unwrap().iter().any(|s| s.message.ends_with("mine")));
     assert!(!apply_stash(repo.path(), 0, true).await.unwrap().conflicted);
 }
+
+#[tokio::test]
+async fn clone_push_fetch_pull_and_remote_refs() {
+    use super::remotes::{
+        AuthEnv, clone, delete_remote_branch, delete_remote_tag, fetch_all, list_remotes, pull, pull_branch, push, push_branch, push_tag,
+        remote_tags,
+    };
+    let auth: AuthEnv = Vec::new();
+    let root = TempRepo::new("net");
+    let bare = root.0.join("remote.git");
+    git(&root.0, &["init", "--bare", "-b", "main", bare.to_str().unwrap()])
+        .await
+        .unwrap();
+
+    // Seed the remote from a first clone.
+    let a = root.0.join("a");
+    clone(bare.to_str().unwrap(), &a, &auth).await.unwrap();
+    let a = TempRepo(a);
+    for (k, v) in [("user.name", "A"), ("user.email", "a@x"), ("commit.gpgsign", "false")] {
+        a.git(&["config", k, v]).await;
+    }
+    a.commit("one.txt", "one").await;
+    assert_eq!(push(a.path(), false, &auth).await.unwrap(), "Pushed successfully");
+    assert_eq!(list_remotes(a.path()).await.unwrap()[0].name, "origin");
+
+    // Second clone pushes a commit; the first pulls it.
+    let b = TempRepo(root.0.join("b"));
+    clone(bare.to_str().unwrap(), &b.0, &auth).await.unwrap();
+    for (k, v) in [("user.name", "B"), ("user.email", "b@x"), ("commit.gpgsign", "false")] {
+        b.git(&["config", k, v]).await;
+    }
+    b.commit("two.txt", "two").await;
+    push(b.path(), false, &auth).await.unwrap();
+    assert_eq!(fetch_all(a.path(), &auth).await.unwrap(), "Fetch completed");
+    assert_eq!(status_for(a.path()).await.unwrap().behind, 1);
+    assert_eq!(pull(a.path(), false, &auth).await.unwrap(), "Pulled (1 changes)");
+
+    // Branch push / remote delete, branch pull fast-forward without checkout.
+    a.git(&["branch", "feature"]).await;
+    assert_eq!(push_branch(a.path(), "feature", false, &auth).await.unwrap(), "feature pushed");
+    b.git(&["fetch"]).await;
+    b.git(&["branch", "--track", "feature", "origin/feature"]).await;
+    a.git(&["switch", "feature"]).await;
+    a.commit("f.txt", "f").await;
+    push_branch(a.path(), "feature", false, &auth).await.unwrap();
+    assert_eq!(
+        pull_branch(b.path(), "feature", &auth).await.unwrap(),
+        "Pulled feature (fast-forwarded)"
+    );
+    assert_eq!(
+        delete_remote_branch(a.path(), "origin/feature", &auth).await.unwrap(),
+        "Remote branch feature deleted"
+    );
+
+    // Tags.
+    a.git(&["tag", "v1"]).await;
+    push_tag(a.path(), "v1", &auth).await.unwrap();
+    assert_eq!(remote_tags(a.path(), &auth).await, vec!["v1"]);
+    delete_remote_tag(a.path(), "v1", &auth).await.unwrap();
+    assert!(remote_tags(a.path(), &auth).await.is_empty());
+
+    // Force push with a lease: rejected while the remote holds unseen commits, then allowed after a fetch.
+    a.git(&["switch", "main"]).await;
+    b.commit("three.txt", "three").await;
+    push(b.path(), false, &auth).await.unwrap();
+    a.git(&["commit", "--amend", "-m", "rewritten"]).await;
+    a.git(&["fetch"]).await;
+    a.git(&["update-ref", "refs/remotes/origin/main", "HEAD~1"]).await;
+    let err = push(a.path(), true, &auth).await.unwrap_err();
+    assert!(err.starts_with("error: Could not force push \"main\""), "{err}");
+}

@@ -86,6 +86,38 @@ async fn pick_folder(app: &AppHandle, title: Option<&str>, start: Option<String>
     rx.await.ok().flatten()
 }
 
+/// `repo:clone` — asks for a destination when none was given (null result on cancel), validates the folder, clones with the
+/// configured credentials and opens the result.
+async fn clone(app: &AppHandle, state: &AppState, args: &Args) -> IpcResult {
+    let url = args.str(0).trim().to_string();
+    if url.is_empty() {
+        return Err("Repository URL is required".into());
+    }
+    let parent = match args.dir(1).map(|p| p.trim().to_string()).filter(|p| !p.is_empty()) {
+        Some(p) => PathBuf::from(p),
+        None => match pick_folder(app, Some("Choose destination folder"), settings::start_dir(app)).await {
+            Some(p) => p,
+            None => return ok(()),
+        },
+    };
+    let mut folder = args.dir(2).map(|f| crate::clone_name::sanitize(&f)).unwrap_or_default();
+    if folder.is_empty() {
+        folder = crate::clone_name::extract_repo_folder_name(&url);
+    }
+    let error = crate::clone_name::folder_error(&folder);
+    if !error.is_empty() {
+        return Err(error);
+    }
+    let dest = parent.join(&folder);
+    crate::git::remotes::clone(&url, &dest, &crate::auth::auth_git_env(app)).await?;
+    let parent_str = parent.to_string_lossy().into_owned();
+    settings::write(app, |s| s.last_clone_root = Some(parent_str));
+    open_repo(app, state, &dest.to_string_lossy())
+        .await
+        .map_err(String::from)
+        .and_then(ok)
+}
+
 pub async fn handle(app: &AppHandle, state: &AppState, channel: &str, args: &Args) -> Option<IpcResult> {
     Some(match channel {
         "repo:openPath" => match args.req::<String>(0) {
@@ -113,6 +145,7 @@ pub async fn handle(app: &AppHandle, state: &AppState, channel: &str, args: &Arg
             let picked = pick_folder(app, Some("Choose destination folder for clone"), settings::start_dir(app)).await;
             ok(picked.map(|p| p.to_string_lossy().into_owned()))
         }
+        "repo:clone" => clone(app, state, args).await,
         "repo:setActive" => args.req::<String>(0).and_then(|dir| state.repos.set_active(&dir)).and_then(|_| {
             log::info!(target: "repo", "active -> {}", state.repos.active_opt().unwrap_or_default());
             ok(())

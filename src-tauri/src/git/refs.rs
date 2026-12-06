@@ -302,7 +302,8 @@ mod tests {
 
     #[test]
     fn stash_list_splits_records_and_keeps_multiline_messages() {
-        let raw = "stash@{0}\0h0\x002026-01-01 00:00:00 +0000\0On main: wip\n\nmore\n\nstash@{1}\0h1\x002026-01-02 00:00:00 +0000\0second\n";
+        let raw =
+            "stash@{0}\0h0\x002026-01-01 00:00:00 +0000\0On main: wip\n\nmore\n\nstash@{1}\0h1\x002026-01-02 00:00:00 +0000\0second\n";
         let s = parse_stashes(raw);
         assert_eq!(s.len(), 2);
         assert_eq!(

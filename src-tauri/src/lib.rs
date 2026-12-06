@@ -1,6 +1,8 @@
 //! git-cano Tauri shell. Mirrors the Electron main process (`src/main`): the renderer talks to it only through
 //! `window.api`, which the Tauri adapter (`src/renderer/src/api/tauri.ts`) maps onto the `ipc` command and Tauri events.
 
+mod auth;
+mod clone_name;
 mod git;
 mod ipc;
 mod settings;
@@ -41,6 +43,7 @@ pub fn run() {
                 .build(),
         )
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .manage(state::AppState::default())
         .setup(|app| {
             let stored = settings::read(app.handle());

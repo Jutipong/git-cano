@@ -147,10 +147,22 @@
 7. **เทสต์ Rust 43 ตัว** — เพิ่ม parser ของ diff / commit show / blame / reflog / file history (port จาก Vitest) และ integration test
    ของ stage → commit → undo, checkout พร้อม stash (ทั้งกรณี conflict และไม่ conflict), stash drop → undo
 
+### รอบที่ 2: network + auth ✅ (92 / 149 channel)
+1. **`auth.rs`** — `auth.json` (GitHub token + SSH key ที่เลือก, chmod 600), จัดการ key ใน `~/.ssh` (list / generate / delete / test),
+   ยืนยัน token กับ GitHub API (`ureq`) + cache profile/avatar, `auth_git_env()` ใส่ credential ให้เฉพาะคำสั่ง network
+2. **`git/remotes.rs`** — fetch / push / pull, push/pull ราย branch (pull branch อื่นแบบ fast-forward โดยไม่ checkout), ลบ branch/tag
+   บน remote, push tag, `ls-remote` tag, `remote -v` / add / set-url / test URL, clone
+   - force push ใช้ `--force-with-lease` เทียบกับ remote-tracking ref เหมือนเดิม และแปลข้อความ "(stale info)"
+3. **`repo:clone`** (ตรวจชื่อโฟลเดอร์ด้วย port ของ `shared/clone.ts`), **`app:openExternal` / `app:openInFolder`** ผ่าน `tauri-plugin-opener`
+4. **แก้ runner ให้ข้อความ error = stdout + stderr** ตาม `getErrorMessage` ของ simple-git — เจอตอนเทสต์ force push:
+   `git push --porcelain` เขียน "(stale info)" ลง stdout ถ้าใช้แค่ stderr ข้อความอธิบายจะไม่ขึ้น
+5. **เทสต์ Rust 52 ตัว** — เพิ่ม integration test กับ bare repo ในเครื่อง: clone → push → fetch → pull, push/pull ราย branch,
+   ลบ branch บน remote, push/list/ลบ tag, force push ที่ต้องถูกปฏิเสธเพราะ remote มี commit ที่ยังไม่ได้ fetch
+6. **ภาพจากแอปจริง** (repo ที่มี remote): remote branch `main` และ chip `origin/main` แสดงถูก; ตอนเปิดเหลือ "Not implemented"
+   แค่ `ai:getConfig` และ `app:getOpenInTargets`
+
 ### ยังเหลือ
-1. **Network + auth:** `remote:fetch` / `push` / `pull`, `branch:push` / `pull` / `remoteDelete`, `tag:pushOne` / `remoteList` /
-   `remoteDelete`, `repo:clone`, `remote:*` config, `auth:*` (SSH key / GitHub token)
-2. **Merge / conflict / rebase:** `branch:mergeCheck` / `mergeInto`, `merge:*`, `conflict:*`, `commit:cherryPick*`, `cherryPick:*`,
+1. **Merge / conflict / rebase:** `branch:mergeCheck` / `mergeInto`, `merge:*`, `conflict:*`, `commit:cherryPick*`, `cherryPick:*`,
    `rebase:*`, `squash:*`, `ref:reset`
 3. **ไฟล์อื่น ๆ:** `stash:file*`, `file:list` / ignore rules, `patch:raw` / `stageHunks`, `markdown:image`
 4. **AI:** `ai:*` (opencode)
