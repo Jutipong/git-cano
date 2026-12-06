@@ -129,3 +129,29 @@
 2. Electron วัดผ่าน Playwright (มี CDP ต่ออยู่), Tauri วัดด้วยสคริปต์ `footprint` โดยนับ process WebKit ที่เกิดใหม่หลังเปิดแอป
 3. ยังไม่ได้วัดฉากที่หนัก (log 5,000 commits, diff 100k บรรทัด) เพราะ diff/commit details ยังไม่ได้ port — จะวัดหลัง Phase 5
 4. Windows ยังไม่ได้วัด — WebView2 เป็น Chromium จึงคาดว่าลดได้น้อยกว่า macOS
+
+## Phase 5 — slice ที่เหลือ (กำลังทำ)
+
+**ความคืบหน้า: 65 / 149 channel** — ทุก channel ที่ UI เรียกตอนเปิด repo ทำแล้ว ยกเว้น settings ของ auth / AI / open-in
+
+### ทำแล้วรอบนี้
+1. **อ่าน:** `branch:list` / `branch:cached` / `branch:soloFiles`, `tag:list`, `stash:list`, `remote:has`, `repo:state`
+2. **Changes:** `file:diff`, `file:diffMeta`, `file:content`, `file:image`, `file:stage` / `stageAll` / `unstage` / `unstageAll`,
+   `file:discard` / `discardUnstaged`
+3. **Commit:** `commit:details`, `file:commitDiff` / `commitDiffWithMeta` / `diffWorktree` / `commitImage` / `commitContent`,
+   `commit:message`, `commit:revert`, `commit:checkout`, `git:undoPeek` / `git:undo` (undo journal 10 รายการต่อ repo)
+4. **History:** `reflog:list` / `reflog:restore`, `file:history`, `file:blame`
+5. **Branch / stash / tag (local):** `branch:create` / `checkout` / `checkoutRemote` (stash → checkout → reapply ตรวจด้วย stash tip
+   เหมือนเดิม), `branch:delete`, `stash:create` / `apply` / `drop` (+ undo), `tag:create` / `delete`
+6. **Adapter:** แปลง `GitImage.data` จาก array ใน JSON กลับเป็น `Uint8Array` (ไม่งั้น `new Blob([data])` จะพัง)
+7. **เทสต์ Rust 43 ตัว** — เพิ่ม parser ของ diff / commit show / blame / reflog / file history (port จาก Vitest) และ integration test
+   ของ stage → commit → undo, checkout พร้อม stash (ทั้งกรณี conflict และไม่ conflict), stash drop → undo
+
+### ยังเหลือ
+1. **Network + auth:** `remote:fetch` / `push` / `pull`, `branch:push` / `pull` / `remoteDelete`, `tag:pushOne` / `remoteList` /
+   `remoteDelete`, `repo:clone`, `remote:*` config, `auth:*` (SSH key / GitHub token)
+2. **Merge / conflict / rebase:** `branch:mergeCheck` / `mergeInto`, `merge:*`, `conflict:*`, `commit:cherryPick*`, `cherryPick:*`,
+   `rebase:*`, `squash:*`, `ref:reset`
+3. **ไฟล์อื่น ๆ:** `stash:file*`, `file:list` / ignore rules, `patch:raw` / `stageHunks`, `markdown:image`
+4. **AI:** `ai:*` (opencode)
+5. **แอป:** `app:open*` (editor / folder / browser), `update:*` → Phase 8, `terminal:*` → Phase 6

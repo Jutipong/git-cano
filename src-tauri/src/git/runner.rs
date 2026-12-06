@@ -79,6 +79,27 @@ pub async fn git_with_env(dir: &Path, args: &[&str], extra_env: &[(&str, &str)])
     }
 }
 
+/// `git` returning raw stdout bytes (blobs, images). Fails on any non-zero exit.
+pub async fn git_bytes(dir: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
+    let mut cmd = Command::new("git");
+    cmd.args(args)
+        .current_dir(dir)
+        .env_clear()
+        .envs(base_env())
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+    #[cfg(windows)]
+    cmd.creation_flags(0x0800_0000);
+    let output = cmd.output().await.map_err(|e| format!("spawn git: {e}"))?;
+    if output.status.success() {
+        Ok(output.stdout)
+    } else {
+        Err(String::from_utf8_lossy(&output.stderr).into_owned())
+    }
+}
+
 /// `git rev-parse --is-inside-work-tree` — simple-git's `checkIsRepo()`.
 pub async fn is_repo(dir: &Path) -> bool {
     matches!(git(dir, &["rev-parse", "--is-inside-work-tree"]).await, Ok(out) if out.trim() == "true")

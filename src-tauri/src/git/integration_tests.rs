@@ -114,3 +114,77 @@ async fn log_parses_refs_lanes_and_caches() {
     );
     assert_eq!(get_solo_log(repo.path(), "  ", 0, 10).await.unwrap_err(), "A branch is required");
 }
+
+#[tokio::test]
+async fn diff_stage_commit_and_undo() {
+    use super::changes;
+    use super::commits::{UndoJournal, commit_details, commit_message};
+    let repo = TempRepo::new("commit");
+    repo.init().await;
+    repo.commit("a.txt", "one\n").await;
+    repo.write("a.txt", "one\ntwo\n");
+    repo.write("new.txt", "fresh\n");
+
+    let diff = changes::diff(repo.path(), "a.txt", false, None, false).await;
+    assert!(diff.iter().any(|l| l.kind == "add" && l.text == "+two"));
+    let untracked = changes::diff(repo.path(), "new.txt", false, None, false).await;
+    assert_eq!(untracked.last().unwrap().text, "+fresh");
+    assert!(!changes::diff_meta(repo.path(), "a.txt", false).await.binary);
+
+    changes::stage(repo.path(), &["a.txt".into(), "new.txt".into()]).await.unwrap();
+    let journal = UndoJournal::default();
+    let hash = commit_message(repo.path(), "second", false, &journal).await.unwrap();
+    assert_eq!(hash.len(), 7);
+    let details = commit_details(repo.path(), "HEAD").await.unwrap();
+    assert_eq!(details.message, "second");
+    assert_eq!(details.files.len(), 2);
+    assert_eq!(
+        commit_message(repo.path(), "again", false, &journal).await.unwrap_err(),
+        "Nothing to commit — stage changes first"
+    );
+
+    let undo = journal.peek(repo.path()).unwrap();
+    assert_eq!(undo.label, "commit");
+    assert_eq!(journal.undo(repo.path(), undo.id).await.unwrap(), "Commit undone");
+    // Soft reset: the changes are staged again.
+    let status = status_for(repo.path()).await.unwrap();
+    assert!(status.files.iter().all(|f| f.staged != " "));
+}
+
+#[tokio::test]
+async fn checkout_with_stash_and_stash_list_round_trip() {
+    use super::branches::{apply_stash, checkout_with_options, create_branch_with_options, create_stash, drop_stash};
+    use super::commits::UndoJournal;
+    use super::refs::list_stashes;
+    let repo = TempRepo::new("stash");
+    repo.init().await;
+    repo.commit("a.txt", "base\n").await;
+    create_branch_with_options(repo.path(), "other", false, "keep", None).await.unwrap();
+    repo.git(&["switch", "other"]).await;
+    repo.commit("a.txt", "other\n").await;
+    repo.git(&["switch", "main"]).await;
+
+    // A local edit that conflicts with `other` → stashed, reapply fails, the entry is kept.
+    repo.write("a.txt", "local\n");
+    let result = checkout_with_options(repo.path(), "other", "stash").await.unwrap();
+    assert!(result.stash_kept);
+    assert_eq!(status_for(repo.path()).await.unwrap().branch, "other");
+    repo.git(&["reset", "--hard"]).await;
+    repo.git(&["stash", "drop"]).await;
+
+    // A non-conflicting edit survives the switch cleanly.
+    repo.write("b.txt", "untracked\n");
+    let result = checkout_with_options(repo.path(), "main", "stash").await.unwrap();
+    assert!(!result.stash_kept);
+    assert!(std::path::Path::new(repo.path()).join("b.txt").exists());
+
+    create_stash(repo.path(), "mine").await.unwrap();
+    let stashes = list_stashes(repo.path()).await.unwrap();
+    assert!(stashes.iter().any(|s| s.message.ends_with("mine")));
+    let journal = UndoJournal::default();
+    drop_stash(repo.path(), 0, &journal).await.unwrap();
+    let undo = journal.peek(repo.path()).unwrap();
+    assert_eq!(journal.undo(repo.path(), undo.id).await.unwrap(), "Stash restored");
+    assert!(list_stashes(repo.path()).await.unwrap().iter().any(|s| s.message.ends_with("mine")));
+    assert!(!apply_stash(repo.path(), 0, true).await.unwrap().conflicted);
+}

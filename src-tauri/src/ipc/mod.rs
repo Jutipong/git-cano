@@ -5,7 +5,10 @@
 //! renderer surfaces like any other failed call.
 
 mod app;
+mod changes;
+mod commits;
 mod history;
+mod refs;
 mod repo;
 
 use serde_json::Value;
@@ -27,6 +30,26 @@ impl Args {
         }
     }
 
+    /// String argument, empty when missing.
+    pub fn str(&self, index: usize) -> String {
+        self.opt::<String>(index).ok().flatten().unwrap_or_default()
+    }
+
+    /// Non-empty string argument (repo-pinned `dir` params), else `None`.
+    pub fn dir(&self, index: usize) -> Option<String> {
+        self.opt::<String>(index).ok().flatten().filter(|s| !s.is_empty())
+    }
+
+    /// `x === true`.
+    pub fn flag(&self, index: usize) -> bool {
+        self.opt::<bool>(index).ok().flatten() == Some(true)
+    }
+
+    /// Optional non-negative number (`typeof x === 'number' ? x : undefined`).
+    pub fn num(&self, index: usize) -> Option<u32> {
+        self.opt::<f64>(index).ok().flatten().map(|n| n.max(0.0) as u32)
+    }
+
     /// Required argument at `index`.
     pub fn req<T: serde::de::DeserializeOwned>(&self, index: usize) -> Result<T, String> {
         self.opt(index)?.ok_or_else(|| format!("argument {index} is required"))
@@ -45,12 +68,22 @@ pub async fn ipc(app: AppHandle, channel: String, args: Vec<Value>) -> IpcResult
     let args = Args(args);
     let state = app.state::<AppState>();
     let started = std::time::Instant::now();
-    let handled = match channel.split(':').next().unwrap_or("") {
-        "repo" | "commit" => match repo::handle(&app, &state, &channel, &args).await {
-            Some(result) => Some(result),
-            None => history::handle(&state, &channel, &args).await,
+    // Channel names are unique across slices, so the first slice that knows the channel answers it.
+    let handled = match repo::handle(&app, &state, &channel, &args).await {
+        Some(r) => Some(r),
+        None => match history::handle(&state, &channel, &args).await {
+            Some(r) => Some(r),
+            None => match refs::handle(&state, &channel, &args).await {
+                Some(r) => Some(r),
+                None => match changes::handle(&state, &channel, &args).await {
+                    Some(r) => Some(r),
+                    None => match commits::handle(&state, &channel, &args).await {
+                        Some(r) => Some(r),
+                        None => app::handle(&app, &state, &channel, &args).await,
+                    },
+                },
+            },
         },
-        _ => app::handle(&app, &state, &channel, &args).await,
     };
     let result = handled.unwrap_or_else(|| Err(format!("Not implemented in the Tauri shell yet: {channel}")));
     match &result {

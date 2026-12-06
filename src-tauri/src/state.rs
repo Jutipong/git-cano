@@ -2,13 +2,17 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use crate::git::commits::UndoJournal;
 use crate::git::log::LogCache;
+use crate::git::refs::RefCaches;
 use crate::git::registry::Repos;
 
 #[derive(Default)]
 pub struct AppState {
     pub repos: Repos,
     pub log_cache: LogCache,
+    pub ref_caches: RefCaches,
+    pub undo: UndoJournal,
     status_accelerators: AtomicBool,
     worktree_watcher: AtomicBool,
 }

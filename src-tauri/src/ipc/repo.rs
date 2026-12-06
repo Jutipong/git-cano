@@ -131,6 +131,9 @@ pub async fn handle(app: &AppHandle, state: &AppState, channel: &str, args: &Arg
             if let Some(target) = target {
                 let next = state.repos.close(&target);
                 app.state::<RepoWatcher>().unwatch(&target);
+                // Its undo journal and remote answer must not outlive the close (a reopen re-checks).
+                state.undo.forget(&target);
+                state.ref_caches.forget_remote(&target);
                 log::info!(target: "repo", "close {target} — active {}", next.as_deref().unwrap_or("none"));
             }
             ok(state.repos.any_open())

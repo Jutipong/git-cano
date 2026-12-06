@@ -446,3 +446,248 @@ mod tests {
         assert!(cache.get("/r6", 11).is_none(), "limit not covered");
     }
 }
+
+// ---- reflog, file history, blame (rest of history.ts) ----
+
+#[derive(Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ReflogEntry {
+    pub index: usize,
+    pub hash: String,
+    pub short_hash: String,
+    pub selector: String,
+    pub action: String,
+    pub message: String,
+    pub date: String,
+}
+
+pub fn parse_reflog(text: &str) -> Vec<ReflogEntry> {
+    text.split('\n')
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .enumerate()
+        .map(|(index, line)| {
+            let f: Vec<&str> = line.split('\x1f').collect();
+            let selector = f.get(2).copied().unwrap_or("").trim();
+            let date = selector
+                .strip_prefix("HEAD@{")
+                .and_then(|s| s.strip_suffix('}'))
+                .map(str::trim)
+                .unwrap_or("")
+                .to_string();
+            let subject = f.get(3).copied().unwrap_or("");
+            let (action, message) = match subject.find(':') {
+                Some(at) => (subject[..at].trim().to_string(), subject[at + 1..].trim().to_string()),
+                None => (subject.trim().to_string(), String::new()),
+            };
+            ReflogEntry {
+                index,
+                hash: f.first().copied().unwrap_or("").into(),
+                short_hash: f.get(1).copied().unwrap_or("").into(),
+                selector: format!("HEAD@{{{index}}}"),
+                action,
+                message,
+                date,
+            }
+        })
+        .collect()
+}
+
+pub async fn list_reflog(dir: &str, limit: Option<u32>) -> Vec<ReflogEntry> {
+    let capped = limit.filter(|&n| n > 0).unwrap_or(100).clamp(1, 500).to_string();
+    // An unborn branch has no reflog — "nothing to recover", not an error.
+    let text = git(
+        Path::new(dir),
+        &["reflog", "--date=iso-strict", "--format=%H\x1f%h\x1f%gd\x1f%gs", "-n", &capped],
+    )
+    .await
+    .unwrap_or_default();
+    parse_reflog(&text)
+}
+
+#[derive(Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct FileHistoryEntry {
+    pub hash: String,
+    pub short_hash: String,
+    pub parents: Vec<String>,
+    pub author: String,
+    pub date: String,
+    pub subject: String,
+    pub refs: Vec<String>,
+    pub lane: usize,
+    pub additions: Option<u64>,
+    pub deletions: Option<u64>,
+}
+
+pub fn parse_file_history(text: &str) -> Vec<FileHistoryEntry> {
+    text.split('\x1e')
+        .filter(|r| !r.trim().is_empty())
+        .map(|record| {
+            let record = record.strip_prefix('\n').unwrap_or(record);
+            let mut lines = record.split('\n');
+            let header: Vec<&str> = lines.next().unwrap_or("").split('\x1f').collect();
+            let h = |i: usize| header.get(i).copied().unwrap_or("").to_string();
+            let (mut additions, mut deletions) = (None::<u64>, None::<u64>);
+            for line in lines {
+                let mut parts = line.split('\t');
+                let (Some(add), Some(del)) = (parts.next(), parts.next()) else {
+                    continue;
+                };
+                if add == "-" || del == "-" {
+                    continue;
+                }
+                let n = |s: &str| {
+                    s.chars()
+                        .take_while(char::is_ascii_digit)
+                        .collect::<String>()
+                        .parse::<u64>()
+                        .unwrap_or(0)
+                };
+                additions = Some(additions.unwrap_or(0) + n(add));
+                deletions = Some(deletions.unwrap_or(0) + n(del));
+            }
+            FileHistoryEntry {
+                hash: h(0),
+                short_hash: h(1),
+                parents: vec![],
+                author: h(2),
+                date: h(3),
+                subject: h(4),
+                refs: vec![],
+                lane: 0,
+                additions,
+                deletions,
+            }
+        })
+        .collect()
+}
+
+pub async fn file_history(dir: &str, file: &str) -> Result<Vec<FileHistoryEntry>, String> {
+    let text = git(
+        Path::new(dir),
+        &[
+            "log",
+            "--follow",
+            "--numstat",
+            "--pretty=format:\x1e%H\x1f%h\x1f%an\x1f%aI\x1f%s",
+            "--max-count=200",
+            "--",
+            file,
+        ],
+    )
+    .await?;
+    Ok(parse_file_history(&text))
+}
+
+#[derive(Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct BlameLine {
+    pub hash: String,
+    pub author: String,
+    pub date: String,
+    pub line_number: u32,
+    pub content: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
+}
+
+fn iso_from_unix(secs: i64) -> String {
+    // Civil-from-days (Howard Hinnant) — avoids pulling in a date crate for one format.
+    let days = secs.div_euclid(86_400);
+    let rem = secs.rem_euclid(86_400);
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}.000Z", rem / 3600, rem % 3600 / 60, rem % 60)
+}
+
+pub fn parse_blame(text: &str) -> Vec<BlameLine> {
+    let mut result = Vec::new();
+    let (mut hash, mut author, mut date, mut line_no, mut summary) = (String::new(), String::new(), String::new(), 0u32, None::<String>);
+    for line in text.split('\n') {
+        if let Some(content) = line.strip_prefix('\t') {
+            result.push(BlameLine {
+                hash: hash.clone(),
+                author: author.clone(),
+                date: date.clone(),
+                line_number: line_no,
+                content: content.into(),
+                summary: summary.clone().filter(|s| !s.is_empty()),
+            });
+            continue;
+        }
+        let (key, value) = line.split_once(' ').unwrap_or((line, ""));
+        if key.len() == 40 && key.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()) {
+            hash = key.into();
+            summary = None;
+            if let Some(n) = value.split(' ').nth(1).and_then(|n| n.parse().ok()) {
+                line_no = n;
+            }
+        } else if key == "author" {
+            author = value.into();
+        } else if key == "author-time" {
+            date = value.parse().map(iso_from_unix).unwrap_or_default();
+        } else if key == "summary" && summary.is_none() {
+            summary = Some(value.into());
+        } else if !key.is_empty() && key.bytes().all(|b| b.is_ascii_digit()) {
+            line_no = key.parse().unwrap_or(line_no);
+        }
+    }
+    result
+}
+
+pub async fn blame(dir: &str, file: &str, rev: Option<&str>) -> Result<Vec<BlameLine>, String> {
+    let text = match rev {
+        Some(at) => git(Path::new(dir), &["blame", "--line-porcelain", at, "--", file]).await?,
+        None => git(Path::new(dir), &["blame", "--line-porcelain", "--", file]).await?,
+    };
+    Ok(parse_blame(&text))
+}
+
+#[cfg(test)]
+mod history_tests {
+    use super::*;
+
+    #[test]
+    fn reflog_rows() {
+        let text = "aaa\x1fa\x1fHEAD@{2026-01-01T00:00:00+00:00}\x1fcommit: feat x\nbbb\x1fb\x1fHEAD@{2026-01-02T00:00:00+00:00}\x1fcheckout: moving from a to b\n";
+        let r = parse_reflog(text);
+        assert_eq!(r[0].selector, "HEAD@{0}");
+        assert_eq!((r[0].action.as_str(), r[0].message.as_str()), ("commit", "feat x"));
+        assert_eq!(r[1].date, "2026-01-02T00:00:00+00:00");
+    }
+
+    #[test]
+    fn file_history_sums_numstat_and_keeps_binary_null() {
+        let text = "\x1eh1\x1fs1\x1fAda\x1f2026-01-01\x1ffirst\n\n3\t1\tf.txt\n\x1eh2\x1fs2\x1fBob\x1f2026-01-02\x1fbin\n\n-\t-\tf.bin\n";
+        let h = parse_file_history(text);
+        assert_eq!((h[0].additions, h[0].deletions), (Some(3), Some(1)));
+        assert_eq!((h[1].additions, h[1].deletions), (None, None));
+    }
+
+    #[test]
+    fn blame_porcelain_and_iso_dates() {
+        let hash = "a".repeat(40);
+        let text = format!(
+            "{hash} 1 1 1\nauthor Ada\nauthor-time 0\nsummary first\n\tline one\n{hash} 2 2\nauthor Ada\nauthor-time 0\n\tline two\n"
+        );
+        let b = parse_blame(&text);
+        assert_eq!(b.len(), 2);
+        assert_eq!(
+            (b[0].line_number, b[0].summary.as_deref(), b[0].date.as_str()),
+            (1, Some("first"), "1970-01-01T00:00:00.000Z")
+        );
+        assert_eq!(
+            (b[1].line_number, b[1].content.as_str(), b[1].summary.as_deref()),
+            (2, "line two", None)
+        );
+        assert_eq!(iso_from_unix(1_767_225_600), "2026-01-01T00:00:00.000Z");
+    }
+}

@@ -19,10 +19,21 @@ function toError(err: unknown): Error {
     return new Error(typeof err === 'string' ? err : JSON.stringify(err))
 }
 
+/**
+ * Electron delivers a `GitImage`'s bytes as a `Uint8Array`; JSON brings them over as a plain number array, which `new Blob([...])`
+ * would stringify. Restore the typed array so the renderer's blob URLs keep working.
+ */
+function reviveImage<T>(value: T): T {
+    if (value && typeof value === 'object' && 'mime' in value && Array.isArray((value as { data?: unknown }).data)) {
+        return { ...value, data: Uint8Array.from((value as unknown as { data: number[] }).data) }
+    }
+    return value
+}
+
 const transport: ApiTransport = {
     async invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
         try {
-            return await invoke<T>('ipc', { channel, args: toArgs(args) })
+            return reviveImage(await invoke<T>('ipc', { channel, args: toArgs(args) }))
         } catch (err) {
             throw toError(err)
         }
