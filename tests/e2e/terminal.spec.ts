@@ -9,6 +9,9 @@ const fx = loadFixtures()
 
 // This suite pins Command Prompt and asserts PowerShell tab labels, both of which only exist on Windows.
 test.skip(process.platform !== 'win32', 'terminal suite is Windows-only')
+// Some tests spy on Electron's main process (webContents.send / shell.openExternal); the Tauri terminal is checked by hand for now
+// (docs/tauri-windows-test.md) and by the PTY tests in src-tauri/src/terminal.rs.
+test.skip(process.env.GITCANO_E2E_TARGET === 'tauri', 'terminal suite spies on the Electron main process')
 
 test.describe.configure({ mode: 'serial' })
 
