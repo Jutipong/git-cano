@@ -124,6 +124,12 @@ pub enum UndoKind {
     Reset { head_before: String, mode: &'static str },
     /// `stash store -m <message> <hash>` — brings a dropped stash back.
     DropStash { hash: String, message: String },
+    /// `update-ref <ref> <old> <new>` (compare-and-swap) — a branch moved without touching the worktree.
+    BranchTip {
+        reference: String,
+        old_tip: String,
+        new_tip: String,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -191,6 +197,13 @@ impl UndoJournal {
                 return Err("Commit or stash your changes first — undo would discard them".into());
             }
         }
+        if let UndoKind::BranchTip { reference, .. } = &top.kind {
+            let branch = reference.strip_prefix("refs/heads/").unwrap_or(reference);
+            let status = parse_status(&git(Path::new(repo), &["status", "--porcelain", "-b", "-u", "--null"]).await?);
+            if status.current.as_deref() == Some(branch) && !status.files.is_empty() {
+                return Err("Commit or stash your changes first — undo would discard them".into());
+            }
+        }
         if let Some(stack) = self.lock().get_mut(repo) {
             stack.pop();
         }
@@ -198,6 +211,11 @@ impl UndoJournal {
             UndoKind::Commit { head_before } => git(Path::new(repo), &["reset", "--soft", head_before]).await?,
             UndoKind::Reset { head_before, mode } => git(Path::new(repo), &["reset", &format!("--{mode}"), head_before]).await?,
             UndoKind::DropStash { hash, message } => git(Path::new(repo), &["stash", "store", "-m", message, hash]).await?,
+            UndoKind::BranchTip {
+                reference,
+                old_tip,
+                new_tip,
+            } => git(Path::new(repo), &["update-ref", reference, old_tip, new_tip]).await?,
         };
         Ok(top.done_message.into())
     }

@@ -9,6 +9,7 @@ mod auth;
 mod changes;
 mod commits;
 mod history;
+mod merge;
 mod refs;
 mod remotes;
 mod repo;
@@ -71,27 +72,24 @@ pub async fn ipc(app: AppHandle, channel: String, args: Vec<Value>) -> IpcResult
     let state = app.state::<AppState>();
     let started = std::time::Instant::now();
     // Channel names are unique across slices, so the first slice that knows the channel answers it.
-    let handled = match repo::handle(&app, &state, &channel, &args).await {
-        Some(r) => Some(r),
-        None => match history::handle(&state, &channel, &args).await {
-            Some(r) => Some(r),
-            None => match refs::handle(&state, &channel, &args).await {
-                Some(r) => Some(r),
-                None => match changes::handle(&state, &channel, &args).await {
-                    Some(r) => Some(r),
-                    None => match commits::handle(&state, &channel, &args).await {
-                        Some(r) => Some(r),
-                        None => match remotes::handle(&app, &state, &channel, &args).await {
-                            Some(r) => Some(r),
-                            None => match auth::handle(&app, &state, &channel, &args).await {
-                                Some(r) => Some(r),
-                                None => app::handle(&app, &state, &channel, &args).await,
-                            },
-                        },
-                    },
-                },
-            },
-        },
+    let handled = 'found: {
+        macro_rules! try_slice {
+            ($call:expr) => {
+                if let Some(result) = $call.await {
+                    break 'found Some(result);
+                }
+            };
+        }
+        try_slice!(repo::handle(&app, &state, &channel, &args));
+        try_slice!(history::handle(&state, &channel, &args));
+        try_slice!(refs::handle(&state, &channel, &args));
+        try_slice!(changes::handle(&state, &channel, &args));
+        try_slice!(commits::handle(&state, &channel, &args));
+        try_slice!(merge::handle(&state, &channel, &args));
+        try_slice!(remotes::handle(&app, &state, &channel, &args));
+        try_slice!(auth::handle(&app, &state, &channel, &args));
+        try_slice!(app::handle(&app, &state, &channel, &args));
+        None
     };
     let result = handled.unwrap_or_else(|| Err(format!("Not implemented in the Tauri shell yet: {channel}")));
     match &result {

@@ -9,6 +9,8 @@ mod settings;
 mod state;
 mod watcher;
 
+pub use git::merge::{REBASE_EDITOR_FLAG, run_rebase_editor};
+
 use tauri::Manager;
 
 /// The main window is built here rather than auto-created from `tauri.conf.json` (`create: false`) so tests and benchmarks can seed

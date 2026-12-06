@@ -6,6 +6,7 @@ pub mod changes;
 pub mod commits;
 pub mod diff;
 pub mod log;
+pub mod merge;
 pub mod refs;
 pub mod registry;
 pub mod remotes;

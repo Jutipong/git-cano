@@ -259,3 +259,112 @@ async fn clone_push_fetch_pull_and_remote_refs() {
     let err = push(a.path(), true, &auth).await.unwrap_err();
     assert!(err.starts_with("error: Could not force push \"main\""), "{err}");
 }
+
+#[tokio::test]
+async fn merge_into_cherry_pick_reset_and_undo() {
+    use super::commits::UndoJournal;
+    use super::merge::{cherry_pick, merge_check, merge_into, reset_to};
+    let repo = TempRepo::new("merge");
+    repo.init().await;
+    repo.commit("a.txt", "base\n").await;
+    repo.git(&["branch", "release"]).await;
+    repo.git(&["switch", "-c", "topic"]).await;
+    repo.commit("t.txt", "topic\n").await;
+    repo.git(&["switch", "main"]).await;
+    let journal = UndoJournal::default();
+
+    // Fast-forward a non-current branch without checking it out, then undo via the branch-tip CAS.
+    let check = merge_check(repo.path(), "topic", "release").await.unwrap();
+    assert!(check.fast_forward);
+    assert_eq!(check.commits, Some(1));
+    assert_eq!(
+        merge_into(repo.path(), "topic", "release", "default", &journal).await.unwrap(),
+        "Fast-forwarded release to topic"
+    );
+    assert_eq!(status_for(repo.path()).await.unwrap().branch, "main");
+    let undo = journal.peek(repo.path()).unwrap();
+    journal.undo(repo.path(), undo.id).await.unwrap();
+    assert_eq!(repo.git(&["rev-parse", "release"]).await, repo.git(&["rev-parse", "main"]).await);
+
+    // Diverged: merged in a temporary worktree, current branch untouched.
+    repo.git(&["switch", "release"]).await;
+    repo.commit("r.txt", "release\n").await;
+    repo.git(&["switch", "main"]).await;
+    assert_eq!(
+        merge_into(repo.path(), "topic", "release", "default", &journal).await.unwrap(),
+        "Merged"
+    );
+    assert_eq!(status_for(repo.path()).await.unwrap().branch, "main");
+    let parents = git(Path::new(repo.path()), &["show", "-s", "--format=%P", "release"])
+        .await
+        .unwrap();
+    assert_eq!(parents.split_whitespace().count(), 2);
+
+    // Cherry-pick onto main + undo.
+    let topic_tip = repo.git(&["rev-parse", "topic"]).await.trim().to_string();
+    cherry_pick(repo.path(), &topic_tip, &journal).await.unwrap();
+    assert!(Path::new(repo.path()).join("t.txt").exists());
+    let undo = journal.peek(repo.path()).unwrap();
+    assert_eq!(journal.undo(repo.path(), undo.id).await.unwrap(), "Cherry-pick undone");
+    assert!(!Path::new(repo.path()).join("t.txt").exists());
+
+    // Mixed reset is undoable, hard reset is not journaled.
+    repo.commit("b.txt", "b\n").await;
+    reset_to(repo.path(), "HEAD~1", "mixed", &journal).await.unwrap();
+    assert_eq!(journal.peek(repo.path()).unwrap().label, "reset (mixed)");
+}
+
+#[tokio::test]
+async fn merge_conflict_and_interactive_rebase() {
+    use super::commits::UndoJournal;
+    use super::merge::{InteractiveRebases, RebaseEntry, abort_merge, merge_into, rebase_plan, start_interactive_rebase};
+    use super::refs::repo_state;
+    let repo = TempRepo::new("rebase");
+    repo.init().await;
+    repo.commit("a.txt", "base\n").await;
+    repo.git(&["switch", "-c", "clash"]).await;
+    repo.commit("a.txt", "clash\n").await;
+    repo.git(&["switch", "main"]).await;
+    repo.commit("a.txt", "main\n").await;
+    let journal = UndoJournal::default();
+
+    // Merging into the current branch with a conflict fails with simple-git's CONFLICTS text and leaves the merge open.
+    let err = merge_into(repo.path(), "clash", "main", "default", &journal).await.unwrap_err();
+    assert!(err.starts_with("CONFLICTS: a.txt:content"), "{err}");
+    let state = repo_state(repo.path());
+    assert!(state.merging);
+    assert_eq!(state.merge_source.as_deref(), Some("clash"));
+    abort_merge(repo.path()).await.unwrap();
+
+    // Interactive rebase: squash two commits into the first with a new message, reword another.
+    repo.commit("b.txt", "1\n").await;
+    repo.commit("c.txt", "2\n").await;
+    repo.commit("d.txt", "3\n").await;
+    let plan = rebase_plan(repo.path(), "HEAD~3").await.unwrap();
+    assert_eq!(plan.iter().map(|c| c.subject.as_str()).collect::<Vec<_>>(), vec!["1", "2", "3"]);
+    let entries = vec![
+        RebaseEntry {
+            command: "pick".into(),
+            hash: plan[0].hash.clone(),
+            message: None,
+        },
+        RebaseEntry {
+            command: "squash".into(),
+            hash: plan[1].hash.clone(),
+            message: Some("one and two".into()),
+        },
+        RebaseEntry {
+            command: "reword".into(),
+            hash: plan[2].hash.clone(),
+            message: Some("three, reworded".into()),
+        },
+    ];
+    let rebases = InteractiveRebases::default();
+    let outcome = start_interactive_rebase(repo.path(), "HEAD~3", &entries, &rebases, &journal)
+        .await
+        .unwrap();
+    assert!(outcome.completed, "{}", outcome.message);
+    let log = git(Path::new(repo.path()), &["log", "--format=%s", "-3"]).await.unwrap();
+    assert_eq!(log.lines().collect::<Vec<_>>(), vec!["three, reworded", "one and two", "main"]);
+    assert_eq!(journal.peek(repo.path()).unwrap().label, "rebase");
+}

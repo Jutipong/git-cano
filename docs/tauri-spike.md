@@ -161,9 +161,20 @@
 6. **ภาพจากแอปจริง** (repo ที่มี remote): remote branch `main` และ chip `origin/main` แสดงถูก; ตอนเปิดเหลือ "Not implemented"
    แค่ `ai:getConfig` และ `app:getOpenInTargets`
 
+### รอบที่ 3: merge / conflict / rebase ✅ (112 / 149 channel)
+1. **`git/merge.rs`** — dry-run ด้วย `merge-tree --write-tree` (merge + cherry-pick), `mergeInto` (fast-forward ref ตรง ๆ, merge ใน
+   worktree ชั่วคราว, ถ้า conflict ค่อย checkout แล้ว merge ใน repo หลัก), conflict (`ours`/`theirs`, อ่าน 3 stage, บันทึกผล, mark
+   resolved), merge continue/abort, cherry-pick (+ continue/abort), `ref:reset`, squash (plan + run), interactive rebase (plan / start /
+   continue / abort)
+2. **Undo** เพิ่มชนิด `BranchTip` (`update-ref` แบบ compare-and-swap) สำหรับ merge ที่ขยับ branch อื่นโดยไม่ checkout
+3. **Interactive rebase editor:** Electron ใช้ Node helper ผ่าน `ELECTRON_RUN_AS_NODE` — Tauri ใช้ binary ของแอปเองแทน
+   (`git-cano --git-cano-rebase-editor <file>` จัดการใน `main.rs` ก่อนเปิดหน้าต่าง แล้วออกทันที) เขียน todo และ message จาก
+   `.git/git-cano-rebase-plan.json` ด้วย logic เดิม
+4. **Merge conflict** คืนข้อความแบบ simple-git (`CONFLICTS: a.txt:content`) ทั้งที่ git exit 1 แต่ stderr ว่าง
+5. **เทสต์ Rust 57 ตัว** — เพิ่ม: fast-forward branch อื่น + undo, merge ใน worktree ชั่วคราว, cherry-pick + undo, reset mixed,
+   merge conflict + `repo:state`, interactive rebase จริง (squash พร้อมข้อความใหม่ + reword) ผ่าน editor ตัวใหม่
+
 ### ยังเหลือ
-1. **Merge / conflict / rebase:** `branch:mergeCheck` / `mergeInto`, `merge:*`, `conflict:*`, `commit:cherryPick*`, `cherryPick:*`,
-   `rebase:*`, `squash:*`, `ref:reset`
-3. **ไฟล์อื่น ๆ:** `stash:file*`, `file:list` / ignore rules, `patch:raw` / `stageHunks`, `markdown:image`
-4. **AI:** `ai:*` (opencode)
-5. **แอป:** `app:open*` (editor / folder / browser), `update:*` → Phase 8, `terminal:*` → Phase 6
+1. **ไฟล์อื่น ๆ:** `stash:file*`, `file:list` / ignore rules, `patch:raw` / `stageHunks`, `markdown:image`
+2. **AI:** `ai:*` (opencode)
+3. **แอป:** `app:open*` (editor / folder / browser), `update:*` → Phase 8, `terminal:*` → Phase 6
