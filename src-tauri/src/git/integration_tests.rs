@@ -375,10 +375,17 @@ async fn merge_conflict_and_interactive_rebase() {
             message: Some("three, reworded".into()),
         },
     ];
+    // git runs the app binary as its rebase editor; `cargo test` alone does not build it.
+    let editor = super::merge::editor_exe_for_tests();
+    assert!(
+        editor.is_file(),
+        "the app binary is missing at {} — run `cargo build` before `cargo test`",
+        editor.display()
+    );
     let rebases = InteractiveRebases::default();
     let outcome = start_interactive_rebase(repo.path(), "HEAD~3", &entries, &rebases, &journal)
         .await
-        .unwrap();
+        .unwrap_or_else(|e| panic!("interactive rebase failed: {e}"));
     assert!(outcome.completed, "{}", outcome.message);
     let log = git(Path::new(repo.path()), &["log", "--format=%s", "-3"]).await.unwrap();
     assert_eq!(log.lines().collect::<Vec<_>>(), vec!["three, reworded", "one and two", "main"]);

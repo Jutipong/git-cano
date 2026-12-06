@@ -34,13 +34,15 @@ jobs:
               shell: bash
               run: |
                   set -o pipefail
+                  # The interactive-rebase test runs the app binary as git's editor — build it first.
+                  cargo build --manifest-path src-tauri/Cargo.toml
                   cargo test --manifest-path src-tauri/Cargo.toml 2>&1 | tee cargo-test.log
             # Job logs need a GitHub login; annotations do not — surface the failing tests and their panics there.
             - name: Report Rust test failures
               if: failure()
               shell: bash
               run: |
-                  grep -E "^test .* FAILED$|panicked at|^---- |assertion|left:|right:|Error|error\[" cargo-test.log | head -60 | while IFS= read -r line; do
+                  grep -E "^test .* FAILED$|panicked at|^---- |assertion|left:|right:|Err|error\[|failed:" cargo-test.log | head -60 | while IFS= read -r line; do
                       echo "::error title=cargo test::${line}"
                   done
             # Chromium is WebView2's engine — the closest Playwright browser to what Windows users run.

@@ -32,8 +32,11 @@ pnpm install
 ## 2. เทสต์ Rust (สำคัญที่สุด)
 
 ```powershell
+cargo build --manifest-path src-tauri/Cargo.toml
 cargo test --manifest-path src-tauri/Cargo.toml
 ```
+
+(`cargo build` ก่อน เพราะเทสต์ interactive rebase ใช้ตัวแอปเป็น editor ของ git)
 
 - ครั้งแรก compile นานหลายนาที
 - **ผ่าน:** บรรทัดท้าย ๆ ขึ้น `test result: ok. N passed; 0 failed`

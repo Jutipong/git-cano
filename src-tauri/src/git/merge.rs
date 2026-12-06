@@ -608,6 +608,11 @@ fn editor_exe() -> PathBuf {
         .unwrap_or_default()
 }
 
+#[cfg(test)]
+pub fn editor_exe_for_tests() -> PathBuf {
+    editor_exe()
+}
+
 /// Entry point when git launches us as the editor (see `main.rs`). Never fails git: always exits 0.
 pub fn run_rebase_editor(target: Option<&str>) -> i32 {
     let Some(target) = target else { return 0 };
