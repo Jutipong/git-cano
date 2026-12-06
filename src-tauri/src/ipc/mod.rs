@@ -71,6 +71,13 @@ pub fn ok<T: serde::Serialize>(value: T) -> IpcResult {
 
 #[tauri::command]
 pub async fn ipc(app: AppHandle, channel: String, args: Vec<Value>) -> IpcResult {
+    dispatch(&app, &channel, args).await
+}
+
+/// Answers one request channel — shared by the `ipc` command and the e2e test bridge.
+pub async fn dispatch(app: &AppHandle, channel: &str, args: Vec<Value>) -> IpcResult {
+    let app = app.clone();
+    let channel = channel.to_string();
     let args = Args(args);
     let state = app.state::<AppState>();
     let started = std::time::Instant::now();
@@ -109,7 +116,12 @@ pub async fn ipc(app: AppHandle, channel: String, args: Vec<Value>) -> IpcResult
 
 #[tauri::command]
 pub fn ipc_send(channel: String, args: Vec<Value>) {
-    match channel.as_str() {
+    dispatch_send(&channel, &args);
+}
+
+/// Fire-and-forget channels (`app:log`).
+pub fn dispatch_send(channel: &str, args: &[Value]) {
+    match channel {
         "app:log" => {
             let level = args.first().and_then(Value::as_str).unwrap_or("info");
             let message = args.get(1).and_then(Value::as_str).unwrap_or("");

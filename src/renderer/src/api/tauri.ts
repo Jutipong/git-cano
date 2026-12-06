@@ -63,6 +63,57 @@ const transport: ApiTransport = {
     },
 }
 
+/**
+ * E2E bridge transport (`?bridge=<port>`): the same channels over the backend's test WebSocket (`src-tauri/src/bridge.rs`, cargo
+ * feature `e2e`), so Playwright can render this bundle in its own WebKit page and still drive the real Rust backend. Requests made
+ * before the socket opens are queued.
+ */
+function bridgeTransport(port: string): ApiTransport {
+    const socket = new WebSocket(`ws://127.0.0.1:${port}`)
+    const open = new Promise<void>(resolve => socket.addEventListener('open', () => resolve(), { once: true }))
+    const pending = new Map<number, { resolve: (value: unknown) => void; reject: (err: Error) => void }>()
+    const listeners = new Map<string, Set<(...args: unknown[]) => void>>()
+    let nextId = 1
+    socket.addEventListener('message', message => {
+        const data = JSON.parse(String(message.data)) as { id?: number; ok?: unknown; error?: string; event?: string; payload?: unknown }
+        if (data.event) {
+            const payload = Array.isArray(data.payload) ? data.payload : [data.payload]
+            for (const listener of listeners.get(data.event) ?? []) listener(...payload)
+            return
+        }
+        const call = data.id === undefined ? undefined : pending.get(data.id)
+        if (!call || data.id === undefined) return
+        pending.delete(data.id)
+        if (data.error !== undefined) call.reject(new Error(data.error))
+        else call.resolve(data.ok ?? null)
+    })
+    const post = async (body: Record<string, unknown>) => {
+        await open
+        socket.send(JSON.stringify(body))
+    }
+    return {
+        invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
+            const id = nextId++
+            return new Promise<T>((resolve, reject) => {
+                pending.set(id, { resolve: value => resolve(reviveImage(value as T)), reject })
+                void post({ id, channel, args: toArgs(args) })
+            })
+        },
+        send(channel, ...args) {
+            void post({ channel, args: toArgs(args), send: true })
+        },
+        on(channel, listener) {
+            const set = listeners.get(channel) ?? new Set()
+            set.add(listener as (...args: unknown[]) => void)
+            listeners.set(channel, set)
+            return () => set.delete(listener as (...args: unknown[]) => void)
+        },
+        // Page zoom is a native webview feature — nothing to do in a plain browser page.
+        setZoomFactor: () => undefined,
+    }
+}
+
 export function installTauriApi(): void {
-    window.api = createApi(transport)
+    const bridgePort = new URLSearchParams(location.search).get('bridge')
+    window.api = createApi(bridgePort ? bridgeTransport(bridgePort) : transport)
 }

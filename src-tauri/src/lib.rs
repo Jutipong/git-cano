@@ -3,6 +3,8 @@
 
 mod ai;
 mod auth;
+#[cfg(feature = "e2e")]
+mod bridge;
 mod clone_name;
 mod git;
 mod ipc;
@@ -71,6 +73,13 @@ pub fn run() {
             app.manage(updater::PendingUpdate::default());
             app.set_menu(menu::build(app.handle())?)?;
             app.on_menu_event(menu::handle);
+            // E2E bridge mode: Playwright drives the backend over a WebSocket and renders the UI in its own WebKit page,
+            // so no window is opened.
+            #[cfg(feature = "e2e")]
+            if let Some(port) = bridge::port() {
+                bridge::start(app.handle().clone(), port);
+                return Ok(());
+            }
             create_main_window(app)?;
             Ok(())
         })

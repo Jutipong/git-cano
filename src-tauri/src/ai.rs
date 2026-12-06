@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 use tokio::sync::oneshot;
 
 use crate::git::runner::git;
@@ -52,9 +52,7 @@ pub struct AiTestResult {
 }
 
 fn config_file(app: &AppHandle) -> std::path::PathBuf {
-    let dir = app.path().app_data_dir().unwrap_or_else(|_| std::env::temp_dir().join("git-cano"));
-    let _ = std::fs::create_dir_all(&dir);
-    dir.join("opencode.json")
+    crate::settings::data_dir(app).join("opencode.json")
 }
 
 fn clean_provider(p: &str) -> String {

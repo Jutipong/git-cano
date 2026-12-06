@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 const GITHUB_API_USER: &str = "https://api.github.com/user";
 pub const GITHUB_TOKEN_URL: &str = "https://github.com/settings/tokens/new?scopes=repo&description=Open%20Git";
@@ -56,9 +56,7 @@ pub struct GithubUser {
 }
 
 fn data_file(app: &AppHandle, name: &str) -> PathBuf {
-    let dir = app.path().app_data_dir().unwrap_or_else(|_| std::env::temp_dir().join("git-cano"));
-    let _ = std::fs::create_dir_all(&dir);
-    dir.join(name)
+    crate::settings::data_dir(app).join(name)
 }
 
 pub fn get_config(app: &AppHandle) -> AuthConfig {

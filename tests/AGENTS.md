@@ -18,6 +18,14 @@ Testing rules for the two layers. Overall architecture lives in the root `AGENTS
     - `tests/unit/diffPlan.test.ts` is a parity fuzz against a reference implementation — when the row mapping
       changes intentionally (e.g. meta rows became separators), update the reference in the test too.
 - `tests/e2e` — Playwright driving the **built** Electron app (`pnpm test:e2e` builds `out/` first).
+    - **Tauri target (spike, `tauri` branch):** `pnpm test:e2e:tauri` builds `out-tauri/` + the backend with the cargo `e2e` feature
+      and runs the same specs with `GITCANO_E2E_TARGET=tauri`. `launch.ts` then starts the Rust backend in bridge mode (no window,
+      isolated `GIT_CANO_DATA_DIR`), serves `out-tauri/` over HTTP and opens it in Playwright **WebKit** (WKWebView's engine;
+      `GITCANO_E2E_BROWSER=chromium` for WebView2's engine). The renderer reaches the backend through the localhost WebSocket in
+      `src-tauri/src/bridge.rs` (`?bridge=<port>`); the test server adds `ws://127.0.0.1:*` to the page CSP for it.
+      `handle.app` is a stand-in with `close()` / `process()` only — specs that call `app.evaluate()` (Electron main process:
+      dialogs, `BrowserWindow`, main heap) are Electron-only. Assertions on computed CSS values must not depend on one engine's
+      serialization (see `theme.spec.ts`'s normalized `read()`).
     - `app.spec.ts` covers the memory/payload work (lazy commit bodies, diff caps, blob-URL images, split plan,
       compare view, the shared design-B margins of inline / split / compare (8px left, 12px right, 4px top, 8px
       bottom, heads aligned with the panes, gutter and minimap, flat compare chrome and change bands that reach the frame edges — measured

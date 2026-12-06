@@ -20,8 +20,13 @@ pub struct AppSettings {
     pub last_open_root: Option<String>,
 }
 
-fn data_dir(app: &AppHandle) -> PathBuf {
-    let dir = app.path().app_data_dir().unwrap_or_else(|_| std::env::temp_dir().join("git-cano"));
+/// App data dir (settings, recent, auth, AI config). `GIT_CANO_DATA_DIR` overrides it so tests never touch the user's real files —
+/// the Electron e2e suite isolates `userData` the same way with `--user-data-dir`.
+pub fn data_dir(app: &AppHandle) -> PathBuf {
+    let dir = std::env::var_os("GIT_CANO_DATA_DIR")
+        .map(PathBuf::from)
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| app.path().app_data_dir().unwrap_or_else(|_| std::env::temp_dir().join("git-cano")));
     let _ = std::fs::create_dir_all(&dir);
     dir
 }

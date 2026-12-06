@@ -257,3 +257,29 @@
    แล้วทดสอบ: terminal ภาษาไทยใน TUI, pwsh/cmd, เปิด VS Code/Rider, วัด memory
 3. **ทางย้ายผู้ใช้ Electron → Tauri:** ตัดสินใจหลัง Phase 10 (ตัวเลือก: Electron รุ่นสุดท้ายเปิดหน้าดาวน์โหลด Tauri installer, หรือ
    ออก Tauri เป็นแอปแยกช่วงเปลี่ยนผ่าน) + migrate `settings.json` / `auth.json` / `opencode.json` / `recent.json` และ localStorage
+
+## Phase 9 — Tests ✅ (macOS)
+
+1. **Test bridge** (`src-tauri/src/bridge.rs`, cargo feature `e2e` — ไม่เข้า release): WebSocket บน localhost ที่ใช้ dispatcher ตัวเดียวกับ
+   `invoke()` และส่งต่อทุก event; โหมดนี้ไม่เปิดหน้าต่าง
+2. **Adapter:** `?bridge=<port>` → transport ผ่าน WebSocket (คำขอก่อน socket เปิดจะถูกต่อคิว)
+3. **`tests/e2e/launch.ts`:** `GITCANO_E2E_TARGET=tauri` → เปิด backend (แยก `GIT_CANO_DATA_DIR`), serve `out-tauri/`, เปิดใน
+   Playwright WebKit (หรือ Chromium) แล้วคืน `page` แบบเดิม — spec ไม่ต้องแก้
+4. **`pnpm test:e2e:tauri`** = build หน้าเว็บ + backend (`--features e2e`) + รัน Playwright กับ Tauri
+5. **`GIT_CANO_DATA_DIR`** — โฟลเดอร์ข้อมูลของแอป override ได้ (เทสต์ไม่แตะ settings / token จริง)
+
+### ผล (WebKit, backend Rust จริง)
+
+| | ผล |
+|---|---|
+| spec ที่ใช้แค่ `page` (20 ไฟล์) | **112 / 112 ผ่าน** |
+| ชุดเดียวกันบน Chromium (4 ไฟล์ ตัวอย่าง) | 18 / 18 ผ่าน |
+| Electron (หลังแก้ `launch.ts` / `theme.spec.ts`) | ผ่านเหมือนเดิม |
+
+- **เจอระหว่างทาง:** หน้า Vue ว่างเพราะ CSP (`connect-src`) บล็อก WebSocket → server ของเทสต์เติม `ws://127.0.0.1:*` ให้หน้าเทสต์
+  (CSP ของ production ไม่เปลี่ยน)
+- **`theme.spec.ts`:** WebKit คืนค่า custom property ต่างจาก Chromium (`"SF Mono"` vs `'SF Mono'`, `#111` vs `#111111`) — ปรับให้
+  เทียบแบบ normalize; ไม่ใช่บั๊กของแอป
+- **ยังรันกับ Tauri ไม่ได้:** `app.spec.ts` (heap ของ main process), `sizing.spec.ts` (`BrowserWindow`), `open-repo.spec.ts` (stub dialog),
+  `memory-bench.spec.ts` (ใช้ `bench-tauri.sh` แทน), `terminal.spec.ts` (Windows-only) — ต้องเพิ่ม test command ฝั่ง Rust ถ้าจะครอบคลุม
+- **ยังไม่ได้ทำ:** Windows แบบต่อแอปจริงผ่าน CDP (WebView2) + job ใน CI

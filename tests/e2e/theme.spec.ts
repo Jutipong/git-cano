@@ -45,7 +45,18 @@ test('theme tokens resolve from the single styles.css source', async () => {
     await expect(page.locator('.tools-modal')).toBeVisible()
     await page.locator('#settings-tab-appearance').click()
 
-    const read = (name: string) => page.evaluate(token => getComputedStyle(document.documentElement).getPropertyValue(token).trim(), name)
+    // Engines serialize custom properties differently (WebKit double-quotes font names and shortens #111111 to #111), so compare a
+    // normalized form: single quotes, six-digit hex.
+    const read = (name: string) =>
+        page.evaluate(
+            token =>
+                getComputedStyle(document.documentElement)
+                    .getPropertyValue(token)
+                    .trim()
+                    .replace(/"/g, "'")
+                    .replace(/#([0-9a-f])([0-9a-f])([0-9a-f])\b/gi, '#$1$1$2$2$3$3'),
+            name
+        )
     const select = async (name: string) => {
         await page.getByRole('button', { name, exact: true }).click()
         await page.waitForTimeout(50)
