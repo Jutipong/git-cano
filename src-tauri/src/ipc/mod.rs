@@ -1,0 +1,77 @@
+//! Single IPC entry point mirroring Electron's `ipcMain.handle` channels (`src/main/ipc/*`).
+//!
+//! The renderer calls `invoke('ipc', { channel, args })` with the exact channel names and positional arguments the Electron preload
+//! uses, so slices can move over one channel at a time. Channels not ported yet return a "not implemented" error, which the
+//! renderer surfaces like any other failed call.
+
+mod app;
+mod history;
+mod repo;
+
+use serde_json::Value;
+use tauri::{AppHandle, Manager};
+
+use crate::state::AppState;
+
+/// Positional arguments as sent by the renderer (`undefined` arrives as `null`).
+pub struct Args(Vec<Value>);
+
+impl Args {
+    /// Optional argument at `index`, deserialized; missing or `null` → `None`.
+    pub fn opt<T: serde::de::DeserializeOwned>(&self, index: usize) -> Result<Option<T>, String> {
+        match self.0.get(index) {
+            None | Some(Value::Null) => Ok(None),
+            Some(v) => serde_json::from_value(v.clone())
+                .map(Some)
+                .map_err(|e| format!("argument {index}: {e}")),
+        }
+    }
+
+    /// Required argument at `index`.
+    pub fn req<T: serde::de::DeserializeOwned>(&self, index: usize) -> Result<T, String> {
+        self.opt(index)?.ok_or_else(|| format!("argument {index} is required"))
+    }
+}
+
+pub type IpcResult = Result<Value, String>;
+
+/// Serialize a handler's return value.
+pub fn ok<T: serde::Serialize>(value: T) -> IpcResult {
+    serde_json::to_value(value).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn ipc(app: AppHandle, channel: String, args: Vec<Value>) -> IpcResult {
+    let args = Args(args);
+    let state = app.state::<AppState>();
+    let started = std::time::Instant::now();
+    let handled = match channel.split(':').next().unwrap_or("") {
+        "repo" | "commit" => match repo::handle(&app, &state, &channel, &args).await {
+            Some(result) => Some(result),
+            None => history::handle(&state, &channel, &args).await,
+        },
+        _ => app::handle(&app, &state, &channel, &args).await,
+    };
+    let result = handled.unwrap_or_else(|| Err(format!("Not implemented in the Tauri shell yet: {channel}")));
+    match &result {
+        Ok(_) => log::debug!(target: "ipc", "{channel} ok {}ms", started.elapsed().as_millis()),
+        Err(e) => log::warn!(target: "ipc", "{channel} ERR {}", e.trim_end()),
+    }
+    result
+}
+
+#[tauri::command]
+pub fn ipc_send(channel: String, args: Vec<Value>) {
+    match channel.as_str() {
+        "app:log" => {
+            let level = args.first().and_then(Value::as_str).unwrap_or("info");
+            let message = args.get(1).and_then(Value::as_str).unwrap_or("");
+            match level {
+                "error" => log::error!(target: "renderer", "{message}"),
+                "warn" => log::warn!(target: "renderer", "{message}"),
+                _ => log::info!(target: "renderer", "{message}"),
+            }
+        }
+        other => log::warn!("unhandled ipc_send channel: {other}"),
+    }
+}

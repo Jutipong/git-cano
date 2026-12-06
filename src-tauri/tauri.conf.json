@@ -1,0 +1,46 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "Git Cano",
+  "mainBinaryName": "git-cano",
+  "version": "../package.json",
+  "identifier": "com.jutipong.git-cano",
+  "build": {
+    "frontendDist": "../out-tauri",
+    "devUrl": "http://localhost:5174",
+    "beforeDevCommand": "pnpm exec vite --config vite.tauri.config.ts",
+    "beforeBuildCommand": "pnpm exec vite build --config vite.tauri.config.ts"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Git Cano",
+        "width": 1400,
+        "height": 900,
+        "minWidth": 1000,
+        "minHeight": 600,
+        "backgroundColor": "#0f0f14",
+        "dragDropEnabled": false,
+        "create": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self' ipc: http://ipc.localhost; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' ipc: http://ipc.localhost https://api.github.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "app",
+      "dmg",
+      "nsis"
+    ],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ]
+  }
+}

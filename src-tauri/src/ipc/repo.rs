@@ -1,0 +1,140 @@
+//! Repository lifecycle — the mirror of `src/main/ipc/repo.ts` + `openRepo` / `initRepo` / `closeRepo` in `src/main/git/repo.ts`.
+
+use std::path::{Path, PathBuf};
+
+use serde_json::json;
+use tauri::{AppHandle, Manager};
+use tauri_plugin_dialog::DialogExt;
+
+use super::{Args, IpcResult, ok};
+use crate::git::runner::{git, is_repo};
+use crate::git::status::{RepoStatus, status_for};
+use crate::settings;
+use crate::state::AppState;
+use crate::watcher::RepoWatcher;
+
+enum OpenError {
+    NotARepo(String),
+    Other(String),
+}
+
+impl From<OpenError> for String {
+    fn from(e: OpenError) -> String {
+        match e {
+            OpenError::NotARepo(dir) => format!("\"{dir}\" is not a git repository"),
+            OpenError::Other(message) => message,
+        }
+    }
+}
+
+/// One git spawn on the happy path: status doubles as the is-repo check; `is_repo` only runs on failure to pick the error.
+async fn open_repo(app: &AppHandle, state: &AppState, dir: &str) -> Result<RepoStatus, OpenError> {
+    let (reopened, prev_active) = state.repos.begin_open(dir);
+    match status_for(dir).await {
+        Ok(status) => {
+            app.state::<RepoWatcher>().watch(dir, state.worktree_watcher());
+            if !reopened && state.status_accelerators() {
+                let owned = dir.to_string();
+                // Fire-and-forget: config writes must never delay the open.
+                tauri::async_runtime::spawn(async move {
+                    let _ = git(Path::new(&owned), &["config", "core.fsmonitor", "true"]).await;
+                    let _ = git(Path::new(&owned), &["config", "core.untrackedCache", "true"]).await;
+                });
+            }
+            log::info!(target: "repo", "{} {dir}", if reopened { "reopen" } else { "open" });
+            Ok(status)
+        }
+        Err(error) => {
+            state.repos.rollback_open(dir, reopened, prev_active);
+            if is_repo(Path::new(dir)).await {
+                Err(OpenError::Other(error))
+            } else {
+                Err(OpenError::NotARepo(dir.to_string()))
+            }
+        }
+    }
+}
+
+async fn init_repo(app: &AppHandle, state: &AppState, dir: &str) -> Result<RepoStatus, String> {
+    let target = std::path::absolute(dir).map_err(|e| e.to_string())?;
+    if !target.is_dir() {
+        return Err("Select an existing folder to initialize".into());
+    }
+    if target.parent().is_none() {
+        return Err("Cannot initialize a repository at a drive root".into());
+    }
+    if is_repo(&target).await {
+        return Err(format!("\"{}\" is already inside a Git repository", target.display()));
+    }
+    git(&target, &["init", "-b", "main"]).await?;
+    log::info!(target: "repo", "init {}", target.display());
+    Ok(open_repo(app, state, &target.to_string_lossy()).await?)
+}
+
+async fn pick_folder(app: &AppHandle, title: Option<&str>, start: Option<String>) -> Option<PathBuf> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let mut dialog = app.dialog().file();
+    if let Some(title) = title {
+        dialog = dialog.set_title(title);
+    }
+    if let Some(start) = start {
+        dialog = dialog.set_directory(start);
+    }
+    dialog.pick_folder(move |picked| {
+        let _ = tx.send(picked.and_then(|p| p.into_path().ok()));
+    });
+    rx.await.ok().flatten()
+}
+
+pub async fn handle(app: &AppHandle, state: &AppState, channel: &str, args: &Args) -> Option<IpcResult> {
+    Some(match channel {
+        "repo:openPath" => match args.req::<String>(0) {
+            Ok(dir) => open_repo(app, state, &dir).await.map_err(String::from).and_then(ok),
+            Err(e) => Err(e),
+        },
+        "repo:init" => init_repo(app, state, &args.opt::<String>(0).ok().flatten().unwrap_or_default())
+            .await
+            .and_then(ok),
+        "repo:pickAndOpen" => {
+            let Some(dir) = pick_folder(app, None, settings::open_start_dir(app)).await else {
+                return Some(ok(()));
+            };
+            let dir_str = dir.to_string_lossy().into_owned();
+            let parent = dir.parent().map(|p| p.to_string_lossy().into_owned());
+            settings::write(app, |s| s.last_open_root = parent);
+            match open_repo(app, state, &dir_str).await {
+                Ok(status) => ok(json!({ "kind": "opened", "status": status })),
+                // Only a truly unversioned folder becomes an init offer — other failures surface as errors.
+                Err(OpenError::NotARepo(_)) => ok(json!({ "kind": "needsInit", "dir": dir_str })),
+                Err(other) => Err(other.into()),
+            }
+        }
+        "repo:pickDir" => {
+            let picked = pick_folder(app, Some("Choose destination folder for clone"), settings::start_dir(app)).await;
+            ok(picked.map(|p| p.to_string_lossy().into_owned()))
+        }
+        "repo:setActive" => args.req::<String>(0).and_then(|dir| state.repos.set_active(&dir)).and_then(|_| {
+            log::info!(target: "repo", "active -> {}", state.repos.active_opt().unwrap_or_default());
+            ok(())
+        }),
+        "repo:status" => match state.repos.active() {
+            Ok(dir) => status_for(&dir).await.and_then(ok),
+            Err(e) => Err(e),
+        },
+        "repo:close" => {
+            let target = args
+                .opt::<String>(0)
+                .ok()
+                .flatten()
+                .filter(|d| !d.is_empty())
+                .or_else(|| state.repos.active_opt());
+            if let Some(target) = target {
+                let next = state.repos.close(&target);
+                app.state::<RepoWatcher>().unwatch(&target);
+                log::info!(target: "repo", "close {target} — active {}", next.as_deref().unwrap_or("none"));
+            }
+            ok(state.repos.any_open())
+        }
+        _ => return None,
+    })
+}

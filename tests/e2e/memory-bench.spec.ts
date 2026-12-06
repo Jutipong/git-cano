@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 
 import { loadFixtures } from './fixtures'
 import { launchApp, type AppHandle } from './launch'
+import { cpuPercentOver, procStats } from './proc-stats'
 
 /**
  * A/B memory benchmark. Run explicitly: GITCANO_BENCH=1 pnpm exec playwright test tests/e2e/memory-bench.spec.ts Against the old build:
@@ -23,6 +24,8 @@ interface Snapshot {
     mainHeap: number
     mainRss: number
     rendererHeap: number
+    /** Whole app (all processes) as the OS sees it — comparable across Electron and Tauri. */
+    osMemory: number
 }
 
 async function snapshot(name: string): Promise<Snapshot> {
@@ -43,10 +46,11 @@ async function snapshot(name: string): Promise<Snapshot> {
     }
     await page.waitForTimeout(300)
     const main = await handle.app.evaluate(() => process.memoryUsage())
-    const result: Snapshot = { mainHeap: main.heapUsed, mainRss: main.rss, rendererHeap: renderer }
+    const proc = procStats(handle.app.process().pid!)
+    const result: Snapshot = { mainHeap: main.heapUsed, mainRss: main.rss, rendererHeap: renderer, osMemory: proc.memoryMB }
     // oxlint-disable-next-line no-console -- benchmark output
     console.log(
-        `BENCH[${label}] ${name} mainHeap=${(result.mainHeap / 1048576).toFixed(1)}MB mainRss=${(result.mainRss / 1048576).toFixed(1)}MB renderer=${(result.rendererHeap / 1048576).toFixed(1)}MB`
+        `BENCH[${label}] ${name} mainHeap=${(result.mainHeap / 1048576).toFixed(1)}MB mainRss=${(result.mainRss / 1048576).toFixed(1)}MB renderer=${(result.rendererHeap / 1048576).toFixed(1)}MB osMemory=${result.osMemory.toFixed(1)}MB procs=${proc.processCount}`
     )
     return result
 }
@@ -74,6 +78,19 @@ async function ensureEntireFile(): Promise<void> {
 
 test('memory benchmark', async () => {
     await snapshot('boot')
+    // Idle CPU: the app sits on an open repo doing nothing (watcher + timers only).
+    // Sampled twice: right after boot (repos still loading) and once things have settled.
+    for (const [name, settle] of [
+        ['idle-cpu-boot', 0],
+        ['idle-cpu-settled', 15_000],
+    ] as const) {
+        // oxlint-disable-next-line no-await-in-loop -- sequential samples are the scenario
+        await page.waitForTimeout(settle)
+        // oxlint-disable-next-line no-await-in-loop -- sequential samples are the scenario
+        const cpu = await cpuPercentOver(handle.app.process().pid!, 10_000)
+        // oxlint-disable-next-line no-console -- benchmark output
+        console.log(`BENCH[${label}] ${name} ${cpu.toFixed(2)}%`)
+    }
 
     // 1) Clicking commits — the old build parsed + shipped the full commit diff every click.
     const bigRow = page.locator('.graph-row', { hasText: 'feat: big commit' }).first()

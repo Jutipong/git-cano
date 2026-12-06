@@ -8,6 +8,13 @@ import { persistStorage } from './utils/persistStorage'
 import './styles.css'
 import './modern-ui.css'
 
+// Tauri shell: build `window.api` before anything touches it (Electron's preload has already exposed it). The define is only set by
+// `vite.tauri.config.ts`, so the Electron bundle drops this branch and never ships @tauri-apps/api.
+if (import.meta.env.GIT_CANO_SHELL === 'tauri') {
+    const { installTauriApi } = await import('./api/tauri')
+    installTauriApi()
+}
+
 function reportError(message: string): void {
     try {
         window.api.clientLog('error', message.slice(0, 2000))

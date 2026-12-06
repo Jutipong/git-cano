@@ -37,6 +37,10 @@ export default defineConfig({
                 autoInstall: false,
             }),
         ],
+        // Folds the Tauri-only branch in src/renderer/src/main.ts away so this bundle never ships the Tauri adapter.
+        define: {
+            'import.meta.env.GIT_CANO_SHELL': 'undefined',
+        },
         optimizeDeps: {
             include: ['vue', 'pinia', 'pinia-plugin-persistedstate', 'dompurify', 'marked'],
             entries: ['./src/renderer/src/**/*.vue'],

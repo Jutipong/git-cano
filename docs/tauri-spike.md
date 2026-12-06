@@ -1,0 +1,131 @@
+# Tauri spike — ผลวัด
+
+แผนงานอยู่ที่ [`tauri-plan.md`](./tauri-plan.md)
+
+## Phase 0 — Baseline (Electron 45, git-cano 1.9.11)
+
+เครื่อง: macOS (Apple Silicon), build `out/` จาก `pnpm build`
+วิธีวัด: `GITCANO_BENCH=1 pnpm exec playwright test tests/e2e/memory-bench.spec.ts`
+(fixture repos: `main-repo`, `bulk-repo` 5,000 commits, `huge-repo` ไฟล์ 100k บรรทัด)
+
+**osMemory** = memory ของทุก process ในแอปรวมกัน (macOS `footprint` — ตัวเลขเดียวกับคอลัมน์ Memory ใน Activity Monitor)
+วัดด้วย `tests/e2e/proc-stats.ts` ซึ่งจะใช้วัด Tauri ด้วยวิธีเดียวกัน
+
+### Memory
+
+| Scenario | osMemory (ทั้งแอป) | main RSS | main heap | renderer heap | processes |
+|---|---|---|---|---|---|
+| boot (เปิด 3 repo) | **271 MB** | 187 MB | 8.5 MB | 7.5 MB | 4 |
+| คลิก commit ไป-กลับ 10 ครั้ง | 312 MB | 186 MB | 7.2 MB | 8.1 MB | 4 |
+| เลื่อน log 5,000 commits | 348 MB | 189 MB | 7.9 MB | 9.0 MB | 4 |
+| entire-file diff 100k บรรทัด (inline) | 425 MB | 208 MB | 7.3 MB | 10.7 MB | 4 |
+| entire-file diff 100k บรรทัด (split) | 410 MB | 208 MB | 7.3 MB | 10.8 MB | 4 |
+| entire-file 25k บรรทัด | 381 MB | 212 MB | 8.1 MB | 11.0 MB | 4 |
+| image diff | **449 MB** | 218 MB | 7.4 MB | 9.3 MB | 4 |
+
+ข้อสังเกต: JS heap ของทั้ง main และ renderer เล็กมาก (< 20 MB) — memory ส่วนใหญ่คือ overhead ของ Chromium/Node
+(main RSS ~190 MB ทั้งที่ heap ~8 MB) ซึ่งเป็นส่วนที่ Tauri ตัดออกได้
+
+### CPU ตอน idle
+
+| สถานะ | CPU (100% = 1 core) |
+|---|---|
+| ไม่ได้เปิด repo | ~0% |
+| เปิด repo แล้วปล่อยนิ่ง 15 วินาที | **~26–28%** (GPU process ~15% + renderer ~11%) |
+
+**ต้นเหตุ (ยืนยันแล้ว):** animation `active-dot-pulse` ของ `.branch-active-dot`
+(`src/renderer/src/modern-ui.css`) เป็น `infinite` และ animate `box-shadow` ทำให้ต้อง repaint ทุกเฟรมตลอดเวลา
+
+| ปิด animation ของ | CPU idle |
+|---|---|
+| ไม่ปิด | ~25% |
+| `.commit-selection-ring` | ~22% (แทบไม่ต่าง) |
+| `.branch-active-dot` | **0%** |
+
+> ปัญหานี้ไม่เกี่ยวกับ Electron — ย้ายไป Tauri ก็จะตามไปด้วย ควรแก้บน `main` แยกต่างหาก
+> (เช่นเปลี่ยนเป็น animate `transform`/`opacity` ของ pseudo-element, เล่นจำนวนรอบจำกัด หรือหยุดเมื่อหน้าต่างไม่ได้ focus)
+
+### ขนาด
+
+| | ขนาด |
+|---|---|
+| `.dmg` (arm64) | 112 MB |
+| `Git Cano.app` หลังติดตั้ง | 281 MB |
+| Windows `setup.exe` | ยังไม่ได้วัด (ต้อง build บน Windows) |
+
+### ยังไม่ได้วัด
+
+1. Windows ทั้งหมด (ต้องรันบนเครื่อง Windows)
+2. Startup time — จะวัดพร้อม Tauri ใน Phase 4 ด้วยสคริปต์ตัวเดียวกัน เพื่อให้เทียบกันได้
+
+## Phase 1 — Scaffold ✅
+
+1. Tauri 2.13 (`@tauri-apps/cli`, `@tauri-apps/api`) + crate `src-tauri/` (`git-cano`, lib `git_cano_lib`)
+2. `vite.tauri.config.ts` build เฉพาะ renderer → `out-tauri/` (dev server พอร์ต 5174 ไม่ชน electron-vite ที่ 5173)
+3. Scripts: `pnpm tauri:dev`, `pnpm tauri:build`, `pnpm tauri:web` (build เฉพาะหน้าเว็บ)
+4. หน้าต่างตั้งค่าเหมือน Electron (1400×900, min 1000×600, พื้นหลัง `#0f0f14`), identifier `com.jutipong.git-cano`, icon สร้างจาก `build/icons/cano.png`
+5. CSP เดียวกับ `index.html` + `ipc:` สำหรับ Tauri IPC
+6. Build แรก 48 วินาที, build ต่อ ๆ ไป 3–10 วินาที
+
+## Phase 2 — API adapter ✅ (โครง)
+
+1. **`src/shared/api.ts`** — ย้าย `window.api` ทั้งหมดออกจาก preload เป็น `createApi(transport)`
+   - Electron: `src/preload/index.ts` เหลือแค่ transport บน `ipcRenderer`/`webFrame` (~30 บรรทัด)
+   - Tauri: `src/renderer/src/api/tauri.ts` transport บน `invoke()`/`listen()`/`setZoom()`
+   - type `Api` มาจาก `@shared/api` แล้ว (`env.d.ts` ไม่ import จาก preload อีก)
+2. **ใช้ channel เดิมทั้งหมด** — Rust มี command เดียว `ipc(channel, args)` dispatch ด้วยชื่อ channel เดียวกับ `src/main/ipc/*`
+   ทำให้ย้ายทีละ channel ได้; channel ที่ยังไม่ port ตอบ `Not implemented in the Tauri shell yet: <channel>`
+3. `main.ts` ติดตั้ง adapter เฉพาะใน Tauri build (`import.meta.env.GIT_CANO_SHELL`) — Electron bundle ไม่มีโค้ด Tauri ติดไป (ตรวจแล้ว)
+4. **ไม่ต้องแก้ 5 ไฟล์ที่คิดว่า import `electron`** — ตรวจแล้วเป็นแค่คำว่า electron ในคอมเมนต์ renderer ไม่ผูกกับ Electron เลย
+5. Channel ที่ทำแล้วใน Rust: `app:getVersion`, `recent:list`, `app:log` และค่า default ชั่วคราวของ settings บางตัว
+
+**ทดสอบ:**
+- Tauri: เปิดแอปได้, renderer เรียก `recent:list` / `app:getVersion` สำเร็จ, channel ที่ยังไม่ทำได้ error ตามคาด
+- Electron (หลังแก้ preload): `app`, `open-repo`, `settings`, `watcher`, `terminal` specs ผ่าน
+- `app.spec.ts › inline, split and compare share the same margins` ล้ม (ขอบขวา 13 แทน 12 px) — **ล้มบน `main` ด้วย** ไม่เกี่ยวกับงานนี้
+
+**ยังไม่ได้ตรวจด้วยตา:** ภาพหน้าจอ Tauri (terminal ไม่มีสิทธิ์ Screen Recording) — เปิดดูเองด้วย `pnpm tauri:dev`
+
+## Phase 3 — Rust core ✅
+
+1. **`git/runner.rs`** — เรียก `git` CLI ผ่าน `tokio::process`
+   - env เหมือน `baseEnv()`: ตัด `git*` + ตัวแปรอันตราย (EDITOR, PAGER, GIT_CONFIG*…), ตั้ง `GIT_OPTIONAL_LOCKS=0`
+   - error แบบ simple-git: exit ≠ 0 + มี stderr → error เป็นข้อความ stderr; exit ≠ 0 แต่ stderr ว่าง → ถือว่าสำเร็จ
+   - Windows: `CREATE_NO_WINDOW` กันหน้าต่าง console กะพริบ
+2. **`git/registry.rs`** — repo ที่เปิดอยู่ + active repo, ข้อความ error เดียวกับ `getRepo()` / `getRepoFor()`
+3. **`git/status.rs`** — parse `status --porcelain -b -u --null` เลียนแบบ simple-git ทุกจุด รวมถึงพฤติกรรมเดิมที่ไฟล์ untracked
+   ได้ `staged: "A"` และถูกจัดอยู่กลุ่มเดียวกับ staged
+   - ลำดับไฟล์ใช้ตัวเปรียบเทียบที่ใกล้เคียง `Intl.Collator` (ไม่เหมือน 100% ในกรณีอักขระพิเศษ)
+4. **`git/log.rs`** — port `parseLog`, `normalizeRef`, `orderParentsAfterChildren`, `assignLanes`, log cache (6 repo / 1000 commits)
+5. **`settings.rs`** — `settings.json` / `recent.json` ใน app data dir ของ Tauri (คนละที่กับ Electron — ยังไม่ migrate)
+6. **เทสต์ Rust 25 ตัว** (`cargo test`): port เคสจาก `parsers.test.ts` / `lanes.test.ts` + integration test รัน git จริงบน repo ชั่วคราว;
+   `cargo clippy` สะอาด
+
+## Phase 4 — repo → history ✅ ⚠️ จุดตัดสินใจ
+
+**Channel ที่ทำแล้ว:** `repo:openPath`, `repo:init`, `repo:pickAndOpen`, `repo:pickDir`, `repo:setActive`, `repo:status`, `repo:close`,
+`repo:log`, `repo:logCached`, `repo:logPage`, `repo:logSolo`, `repo:logSoloPage`, `commit:body`, `recent:add`,
+`app:get/setStatusAccelerators`, `app:get/setWorktreeWatcher`
+
+**Watcher (`watcher.rs`)** — crate `notify` (FSEvents บน macOS / ReadDirectoryChangesW บน Windows); filter และ debounce เหมือน Electron
+(300ms, worktree รอไม่เกิน 2s, ข้าม `index` / `*.lock` / `FETCH_HEAD`, toggle worktree ได้โดยไม่แตะ `.git`)
+
+**Test hook:** `GIT_CANO_E2E_SEED=<path1>:<path2>` เปิด repo เป็น workspace `Main` ตอนเริ่ม (แบบเดียวกับ `tests/e2e/launch.ts`)
+
+### ผลวัด (macOS, release build, เปิด 3 fixture repo เหมือน memory-bench)
+
+| | Electron 1.9.12 | Tauri | ต่าง |
+|---|---|---|---|
+| Memory ทั้งแอปหลังเปิด 3 repo | 267–271 MB | **154 MB** | **−43%** |
+| └ แยก process | main 187 / renderer+GPU+utility ที่เหลือ | WebContent 102 · git-cano 30 · GPU 16 · Networking 7 | |
+| CPU idle | ~1.4% (หลังแก้ animation) | **0.3%** | |
+| `.dmg` | 112 MB | **4.3 MB** | **−96%** |
+| `.app` หลังติดตั้ง | 281 MB | **5.1 MB** | **−98%** |
+| Release build (Rust, LTO) | — | ~1.5–2 นาที | |
+
+**ข้อควรระวังในการอ่านตัวเลข memory:**
+1. Tauri ยังไม่ได้ port branch / tag / stash / remote — sidebar ของ Tauri จึงโหลดข้อมูลน้อยกว่า (ส่วนนี้เป็น JS heap ระดับไม่กี่ MB
+   ตามที่ Phase 0 วัดไว้ จึงไม่น่าทำให้ตัวเลขเปลี่ยนมาก)
+2. Electron วัดผ่าน Playwright (มี CDP ต่ออยู่), Tauri วัดด้วยสคริปต์ `footprint` โดยนับ process WebKit ที่เกิดใหม่หลังเปิดแอป
+3. ยังไม่ได้วัดฉากที่หนัก (log 5,000 commits, diff 100k บรรทัด) เพราะ diff/commit details ยังไม่ได้ port — จะวัดหลัง Phase 5
+4. Windows ยังไม่ได้วัด — WebView2 เป็น Chromium จึงคาดว่าลดได้น้อยกว่า macOS
