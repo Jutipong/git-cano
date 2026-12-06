@@ -1,7 +1,7 @@
 # แผนย้าย git-cano จาก Electron ไป Tauri 2
 
 > Branch: `tauri` (แตกจาก `main` ที่ `66a62ba`, release 1.9.11)
-> สถานะ: Phase 0–7 เสร็จ, Phase 8 เสร็จส่วนที่ทำบน Mac ได้ (ผลวัดและบันทึกอยู่ใน [`tauri-spike.md`](./tauri-spike.md)) — Phase 9 เสร็จบน macOS; รอ signing key + build/ทดสอบบน Windows; ถัดไป Phase 10 (สรุป)
+> สถานะ: Phase 0–10 เสร็จบน macOS (ผลและข้อเสนออยู่ใน [`tauri-spike.md`](./tauri-spike.md) → Phase 10) — ที่เหลือต้องใช้เครื่อง Windows, signing key และตัดสินใจเรื่องการย้ายผู้ใช้
 
 ## เป้าหมาย
 

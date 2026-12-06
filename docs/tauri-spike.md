@@ -283,3 +283,63 @@
 - **ยังรันกับ Tauri ไม่ได้:** `app.spec.ts` (heap ของ main process), `sizing.spec.ts` (`BrowserWindow`), `open-repo.spec.ts` (stub dialog),
   `memory-bench.spec.ts` (ใช้ `bench-tauri.sh` แทน), `terminal.spec.ts` (Windows-only) — ต้องเพิ่ม test command ฝั่ง Rust ถ้าจะครอบคลุม
 - **ยังไม่ได้ทำ:** Windows แบบต่อแอปจริงผ่าน CDP (WebView2) + job ใน CI
+
+## Phase 10 — สรุปและข้อเสนอ
+
+### ภาพรวม
+
+Branch `tauri` (10 commit จาก `main` 1.9.12) ทำให้ git-cano รันบน Tauri 2 ได้ครบทุกฟีเจอร์ โดยใช้ UI Vue ชุดเดิมทั้งหมด — Electron
+ยังรันได้เหมือนเดิมใน branch เดียวกัน (renderer และ `window.api` ใช้ร่วมกันผ่าน `createApi(transport)`)
+
+- Backend Rust ~9,000 บรรทัด (`src-tauri/src`) แทน `src/main` ~6,000 บรรทัด TypeScript
+- **149 / 149 channel**, ชื่อ channel / argument / ข้อความ error เหมือน Electron (renderer ไม่ต้องรู้ว่ารันบนอะไร)
+
+### ตัวเลขเทียบ Electron (macOS arm64, release build)
+
+| | Electron 1.9.12 | Tauri | ต่าง |
+|---|---|---|---|
+| Memory: เปิด 3 repo | 271 MB | 112 MB | **−59%** |
+| Memory: เลื่อน log 5,000 commits | 348 MB | 146 MB | **−58%** |
+| Memory: diff ทั้งไฟล์ 100k บรรทัด | 410–425 MB | 183 MB | **−56%** |
+| CPU ตอนเปิดทิ้งไว้ | ~1.4% (หลังแก้ animation บน `main`) | ~0.3% | |
+| `.dmg` | 112 MB | 5.9 MB | −95% |
+| `.app` หลังติดตั้ง | 281 MB | 7.9 MB | −97% |
+
+ระหว่างทางยังได้ของที่ใช้กับ Electron ด้วย: แก้ animation ที่กิน CPU ~25% (ออกไปแล้วใน 1.9.12) และแก้วันที่ / ชื่อไฟล์ให้แสดงถูกบน WebKit
+
+### ความมั่นใจ
+
+| ด้าน | หลักฐาน |
+|---|---|
+| ตรรกะ git | เทสต์ Rust 74 ตัว (parser ที่ port จาก Vitest + integration test บน git จริง: commit/undo, stash, merge, cherry-pick, interactive rebase, push/pull/force-with-lease, terminal PTY จริง) |
+| UI + backend ร่วมกัน | e2e เดิม 112 เทสต์ผ่านกับ backend Rust บน WebKit (และตัวอย่างบน Chromium) |
+| หน้าตา | เทียบภาพกับ Electron ทุก slice — เจอและแก้ความต่างของ WebKit 2 จุด |
+
+### ความเสี่ยงที่ยังเหลือ
+
+| # | ความเสี่ยง | ระดับ | ทางจัดการ |
+|---|---|---|---|
+| 1 | **Windows ยังไม่ได้ทดสอบเลย** (build, WebView2, ConPTY + ไทยใน TUI, pwsh, Open in, memory) | สูง | build + ทดสอบบนเครื่อง Windows; เพิ่ม job CI (Playwright ต่อ WebView2 ผ่าน CDP) |
+| 2 | **ย้ายผู้ใช้ Electron → Tauri**: identifier เดียวกันแต่โฟลเดอร์ข้อมูลคนละที่; localStorage (workspace, ตั้งค่า UI) อยู่ใน leveldb ของ Electron | สูง | Electron รุ่นสุดท้าย export ข้อมูล (ไฟล์ใน userData + localStorage เป็น JSON) → Tauri import ตอนเปิดครั้งแรก, แล้วให้ updater ของ Electron พาไปหน้า/ไฟล์ของ Tauri |
+| 3 | **Signing key ของ updater** ยังไม่มี | กลาง | `pnpm tauri signer generate` แล้วเก็บ private key ไว้นอก repo |
+| 4 | **macOS ad-hoc signing**: สิทธิ์ระบบ (เช่น Screen Recording) และ Gatekeeper ไม่จำข้ามอัปเดต — เป็นทั้ง Electron และ Tauri | กลาง | ถ้าจะจริงจังกับ macOS ต้องมี Developer ID + notarization |
+| 5 | **WebKit ≠ Chromium** บน macOS: อาจมีจุด CSS/JS อื่นที่ต่างอีก | กลาง | e2e บน WebKit จับได้แล้ว 2 จุด — รันชุดเต็มบน WebKit เป็นประจำ |
+| 6 | spec ที่ยังรันกับ Tauri ไม่ได้ 5 ไฟล์ (heap main, `BrowserWindow`, dialog stub, memory-bench, terminal Windows) | ต่ำ | เพิ่ม test command ฝั่ง Rust เฉพาะ feature `e2e` |
+| 7 | ยังไม่ได้ทดสอบกับบริการจริง: GitHub API, OpenCode Go / OpenRouter | ต่ำ | ลองใน Settings ด้วย token จริง |
+
+### ข้อเสนอ
+
+**ไปต่อ — แต่ยังไม่ merge เข้า `main`** ตัวเลขคุ้มชัดเจนและความครบของฟีเจอร์/เทสต์เพียงพอ ที่ขาดคือ Windows กับการย้ายผู้ใช้
+ซึ่งต้องมีก่อนปล่อยจริง ลำดับที่แนะนำ:
+
+1. **ทดสอบบน Windows** (ข้อ 1) — ถ้าเจอปัญหาใหญ่ที่ WebView2/ConPTY ค่อยทบทวนอีกที
+2. **Signing key + feed** (ข้อ 3)
+3. **Migration** (ข้อ 2) — export ใน Electron รุ่นสุดท้าย + import ใน Tauri รุ่นแรก
+4. **ออก Tauri เป็น 2.0.0** (เปลี่ยน shell = headline change) ผ่าน GitHub release เดิม; Electron 1.9.x รุ่นสุดท้ายแจ้งผู้ใช้ให้อัปเดต
+5. **หลัง 2.0.0 นิ่งแล้ว** ลบ Electron ออก: `src/main`, `src/preload`, electron-vite / electron-builder / electron-updater / simple-git /
+   node-pty (ย้าย `conpty.dll` + `OpenConsole.exe` มาเก็บเอง), และย้ายกติกาใน `src/main/AGENTS.md` ไปไว้กับ `src-tauri/`
+
+ทางเลือกอื่น:
+- **รันคู่กันระยะยาว** — ไม่แนะนำ: ทุกฟีเจอร์ใหม่ต้องเขียน backend สองรอบ (TS + Rust)
+- **หยุด** — ถ้าทดสอบ Windows แล้วเจอปัญหาที่แก้ไม่ได้ (เช่น ไทยใน TUI บน ConPTY) ยังเก็บของที่ได้ไว้ได้ (`createApi`, แก้ WebKit,
+  เทสต์ที่ normalize แล้ว)
