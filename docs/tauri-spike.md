@@ -208,3 +208,17 @@
    เปิด terminal, `echo สวัสดี จาก Tauri`, `git log`, `pwd` ตรงกับ Electron
 5. **Test hook ใหม่:** `GIT_CANO_E2E_SCRIPT` — JS ที่รันตอนโหลดหน้า (ใช้คลิก/พิมพ์สำหรับ smoke test + ภาพ)
 6. ไอคอนใน prompt เป็นสี่เหลี่ยมทั้ง Tauri และ Electron (prompt ต้องใช้ Nerd Font) — ไม่ใช่ปัญหาของ Tauri
+
+## Phase 7 — App shell ✅
+
+1. **`menu.rs`** — เมนูแบบเดียวกับ `setupMenu()`:
+   - macOS app menu เขียนเอง (ไม่มี About ของระบบ), **Edit menu** (undo/redo/cut/copy/paste/select all — ถ้าไม่มี Cmd+C/V/A จะไม่
+     ทำงานใน WebView บน macOS), View (reload, force reload, devtools, fullscreen), Window (What's new → `changelog:open`,
+     About Git Cano → เปิด repo)
+   - ไม่มี accelerator ของ zoom (zoom เป็นของ ui store), **Cmd/Ctrl+W ปล่อยให้ renderer ปิด tab**, ปิดหน้าต่างเป็น Cmd/Ctrl+Shift+W
+2. **macOS:** ปิดหน้าต่างแล้วแอปยังอยู่ (เหมือน Electron), คลิก Dock แล้วหน้าต่างกลับมา; ทุก OS ปิด shell ทั้งหมดตอนออก
+3. **DevTools ใน release** — เปิด feature `devtools` ของ Tauri (Electron มี Toggle DevTools ใน View menu ทุก build)
+4. **ไม่ทำ:** single-instance และจำตำแหน่งหน้าต่าง — Electron ไม่มีทั้งสองอย่าง จึงคงพฤติกรรมเดิม
+5. **ตรวจแล้ว:** ภาพแถบเมนู macOS ขึ้น app menu → File → Edit → View → Window
+   (ชื่อแอปเป็น `git-cano` เพราะรัน binary ตรง ๆ — `.app` ที่ bundle แล้วจะเป็น "Git Cano")
+6. **ยังไม่ได้ตรวจ:** shortcut ผ่านเมนู (Cmd+C/V, Cmd+Shift+W) และ Dock reopen — ต้องกดคีย์จริง

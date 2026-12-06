@@ -6,6 +6,7 @@ mod auth;
 mod clone_name;
 mod git;
 mod ipc;
+mod menu;
 mod open_in;
 mod settings;
 mod state;
@@ -20,8 +21,12 @@ use tauri::Manager;
 /// it: `GIT_CANO_E2E_SEED` (repo paths separated by the OS path-list separator) opens those repos as the `Main` workspace — the same
 /// localStorage seed `tests/e2e/launch.ts` injects into the Electron build. `GIT_CANO_E2E_SCRIPT` adds extra JS for smoke tests.
 fn create_main_window(app: &mut tauri::App) -> tauri::Result<()> {
+    create_main_window_handle(app.handle())
+}
+
+fn create_main_window_handle(app: &tauri::AppHandle) -> tauri::Result<()> {
     let config = app.config().app.windows.first().cloned().expect("main window config");
-    let mut builder = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?;
+    let mut builder = tauri::WebviewWindowBuilder::from_config(app, &config)?;
     if let Some(seed) = std::env::var_os("GIT_CANO_E2E_SEED") {
         let paths: Vec<String> = std::env::split_paths(&seed).map(|p| p.to_string_lossy().into_owned()).collect();
         let workspace = serde_json::json!({ "names": ["Main"], "active": "Main", "sessions": { "Main": { "paths": paths, "active": 0 } } });
@@ -61,18 +66,33 @@ pub fn run() {
             state.set_worktree_watcher(stored.worktree_watcher != Some(false));
             app.manage(watcher::RepoWatcher::new(app.handle().clone()));
             app.manage(terminal::Terminals::default());
+            app.set_menu(menu::build(app.handle())?)?;
+            app.on_menu_event(menu::handle);
             create_main_window(app)?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![ipc::ipc, ipc::ipc_send])
         .build(tauri::generate_context!())
         .expect("error while building git-cano")
-        .run(|app, event| {
-            // A shell must never outlive the app.
-            if let tauri::RunEvent::Exit = event
-                && let Some(terminals) = app.try_state::<terminal::Terminals>()
-            {
-                terminals.dispose_all();
+        .run(|app, event| match event {
+            // macOS keeps the app alive with no window (like the Electron build); the Dock icon brings the window back.
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Reopen {
+                has_visible_windows: false,
+                ..
+            } => {
+                if app.get_webview_window("main").is_none() {
+                    let _ = create_main_window_handle(app);
+                }
             }
+            // A shell must never outlive the app.
+            tauri::RunEvent::Exit => {
+                if let Some(terminals) = app.try_state::<terminal::Terminals>() {
+                    terminals.dispose_all();
+                }
+            }
+            _ => {}
         });
 }
