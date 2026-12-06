@@ -3562,19 +3562,21 @@ body {
 
 /* Segoe UI's line box sits glyphs low; trim it so flex centering uses the ink */
 .file-row > .badge,
-.file-row > .file-path,
 .file-row > .commit-file-stats,
-.dir-row .dir-name,
 .dir-row .dir-count {
     text-box: trim-both cap alphabetic;
 }
 
-/* the trim ends the box at the baseline, so names ellipsized by `overflow: hidden`
-   would lose their p/g/y tails — let that ink paint without moving the layout */
-.file-row > .file-path,
-.dir-row .dir-name {
-    overflow: clip;
-    overflow-clip-margin: 0.3em;
+/* The trim ends the box at the baseline, so names ellipsized by `overflow: hidden` would lose their p/g/y tails;
+   `overflow-clip-margin` lets that ink paint without moving the layout. WebKit (Safari, the Tauri shell on macOS) trims
+   but has no clip margin, so the names only take the trim where the margin exists — otherwise their tails are cut. */
+@supports (overflow-clip-margin: 0.3em) {
+    .file-row > .file-path,
+    .dir-row .dir-name {
+        overflow: clip;
+        overflow-clip-margin: 0.3em;
+        text-box: trim-both cap alphabetic;
+    }
 }
 
 /* folder rows share the file rows' pill so chevrons and badges line up (the indent stays inline) */

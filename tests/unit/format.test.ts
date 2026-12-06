@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { formatAge, formatDatePattern, formatDateTime, formatShortDate } from '../../src/renderer/src/utils/format'
+import { formatAge, formatDatePattern, formatDateTime, formatShortDate, parseGitDate } from '../../src/renderer/src/utils/format'
 
 describe('formatShortDate', () => {
     it('formats valid ISO dates as dd/mm/yyyy', () => {
@@ -43,5 +43,17 @@ describe('formatAge', () => {
 
     it('returns empty text for an unreadable date', () => {
         expect(formatAge('nope', now)).toBe('')
+    })
+})
+
+describe('parseGitDate', () => {
+    it('reads git --date=iso output as strict ISO (WebKit rejects the raw form)', () => {
+        expect(parseGitDate('2026-12-06 20:35:01 +0700').toISOString()).toBe('2026-12-06T13:35:01.000Z')
+        expect(parseGitDate('2026-01-01 00:00:00 -0130').toISOString()).toBe('2026-01-01T01:30:00.000Z')
+    })
+
+    it('passes other formats through to Date', () => {
+        expect(parseGitDate('2026-01-15T12:30:00Z').toISOString()).toBe('2026-01-15T12:30:00.000Z')
+        expect(Number.isNaN(parseGitDate('not-a-date').getTime())).toBe(true)
     })
 })
