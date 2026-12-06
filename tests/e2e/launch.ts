@@ -13,6 +13,71 @@ export interface AppHandle {
     page: Page
     /** Isolated Electron userData dir (settings/recent/localStorage live here). */
     userData: string
+    /** Tauri target only: port of the backend's e2e bridge (see `stubOpenDialog`). */
+    bridgePort?: number
+}
+
+/** Sends one request over the Tauri backend's e2e bridge from the test process. */
+async function bridgeCall(port: number, channel: string, args: unknown[]): Promise<unknown> {
+    const socket = new WebSocket(`ws://127.0.0.1:${port}`)
+    await new Promise<void>((resolve, reject) => {
+        socket.addEventListener('open', () => resolve(), { once: true })
+        socket.addEventListener('error', () => reject(new Error('bridge connection failed')), { once: true })
+    })
+    try {
+        return await new Promise((resolve, reject) => {
+            socket.addEventListener('message', message => {
+                const data = JSON.parse(String(message.data)) as { id?: number; ok?: unknown; error?: string }
+                if (data.id !== 1) return
+                if (data.error !== undefined) reject(new Error(data.error))
+                else resolve(data.ok)
+            })
+            socket.send(JSON.stringify({ id: 1, channel, args }))
+        })
+    } finally {
+        socket.close()
+    }
+}
+
+/** Makes every folder picker answer with `target` — Electron replaces `dialog.showOpenDialog`, Tauri stubs it over the bridge. */
+export async function stubOpenDialog(handle: AppHandle, target: string): Promise<void> {
+    if (handle.bridgePort !== undefined) {
+        await bridgeCall(handle.bridgePort, 'e2e:stubDialog', [target])
+        return
+    }
+    await handle.app.evaluate(({ dialog }, folder) => {
+        const picker = dialog as unknown as { showOpenDialog: () => Promise<{ canceled: boolean; filePaths: string[] }> }
+        picker.showOpenDialog = () => Promise.resolve({ canceled: false, filePaths: [folder] })
+    }, target)
+}
+
+/**
+ * Memory held by the app's backend, in bytes: the Electron main process' JS heap, or the Tauri backend process as the OS sees it (there is
+ * no JS heap on the Rust side). Used for "stays within a bounded envelope" checks.
+ */
+export async function mainProcessBytes(handle: AppHandle): Promise<number> {
+    if (handle.bridgePort !== undefined) {
+        const { procStats } = await import('./proc-stats')
+        return procStats(handle.app.process().pid!).memoryMB * 1024 * 1024
+    }
+    return handle.app.evaluate(() => process.memoryUsage().heapUsed)
+}
+
+/**
+ * Resizes the app window. Electron sets the outer window size (the macOS title bar takes ~28px of it); the Tauri target renders in a plain
+ * browser page, so its viewport gets the matching content size.
+ */
+export async function setWindowSize(handle: AppHandle, width: number, height: number): Promise<void> {
+    if (handle.bridgePort !== undefined) {
+        await handle.page.setViewportSize({ width, height: height - 28 })
+        return
+    }
+    await handle.app.evaluate(
+        ({ BrowserWindow }, size) => {
+            BrowserWindow.getAllWindows()[0]?.setSize(size.width, size.height)
+        },
+        { width, height }
+    )
 }
 
 export interface LaunchOptions {
@@ -188,5 +253,5 @@ async function launchTauri(repoPaths: string[], options: LaunchOptions): Promise
             throw new Error('app.evaluate() reaches into the Electron main process — not available for the Tauri target')
         },
     } as unknown as ElectronApplication
-    return { app, page, userData }
+    return { app, page, userData, bridgePort }
 }

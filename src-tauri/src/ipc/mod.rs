@@ -14,7 +14,7 @@ mod history;
 mod merge;
 mod refs;
 mod remotes;
-mod repo;
+pub(crate) mod repo;
 mod terminal;
 
 use serde_json::Value;

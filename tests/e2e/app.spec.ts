@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 import { loadFixtures } from './fixtures'
-import { launchApp, type AppHandle } from './launch'
+import { launchApp, mainProcessBytes, type AppHandle } from './launch'
 
 const fx = loadFixtures()
 
@@ -366,7 +366,10 @@ test('inline, split and compare share the same margins around the code', async (
     await scrollDiffBody('top')
     expect(await paneMargins('inline')).toEqual({ left: 8, right: 12, top: 4 })
     // The first line-number column paints the 8px strip beside it, so code scrolled sideways never shows there.
-    const lineNumberShadow = await page.locator('.diff-body .diff-line .ln').first().evaluate(el => getComputedStyle(el).boxShadow)
+    const lineNumberShadow = await page
+        .locator('.diff-body .diff-line .ln')
+        .first()
+        .evaluate(el => getComputedStyle(el).boxShadow)
     expect(lineNumberShadow).toContain('-8px 0px 0px')
 
     await showDiffMode('split')
@@ -670,7 +673,7 @@ test('clicking large commits stays within a bounded memory envelope', async () =
 
     const bigRow = page.locator('.graph-row', { hasText: 'feat: big commit' }).first()
     const smallRow = page.locator('.graph-row', { hasText: 'chore: add image' }).first()
-    const beforeMain = await handle.app.evaluate(() => process.memoryUsage().heapUsed)
+    const beforeMain = await mainProcessBytes(handle)
     const beforeRenderer = await page.evaluate(
         () => (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? 0
     )
@@ -684,7 +687,7 @@ test('clicking large commits stays within a bounded memory envelope', async () =
     }
     // oxlint-enable no-await-in-loop
 
-    const afterMain = await handle.app.evaluate(() => process.memoryUsage().heapUsed)
+    const afterMain = await mainProcessBytes(handle)
     const afterRenderer = await page.evaluate(
         () => (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? 0
     )

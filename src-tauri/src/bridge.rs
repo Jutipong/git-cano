@@ -5,6 +5,8 @@
 //! Wire format (JSON text frames):
 //! - client → server: `{ "id": 1, "channel": "repo:log", "args": [500], "send": false }`
 //! - server → client: `{ "id": 1, "ok": <value> }` | `{ "id": 1, "error": "message" }` | `{ "event": "repo:changed", "payload": [...] }`
+//!
+//! Test-only channels: `e2e:stubDialog [path|null]` — folder pickers answer with `path` (Electron specs stub `dialog` instead).
 
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
@@ -73,6 +75,16 @@ pub fn start(app: AppHandle, port: u16) {
                         let id = request["id"].clone();
                         let channel = request["channel"].as_str().unwrap_or("").to_string();
                         let args = request["args"].as_array().cloned().unwrap_or_default();
+                        if channel == "e2e:stubDialog" {
+                            let path = args
+                                .first()
+                                .and_then(Value::as_str)
+                                .filter(|p| !p.is_empty())
+                                .map(std::path::PathBuf::from);
+                            *crate::ipc::repo::PICK_FOLDER_STUB.lock().unwrap_or_else(|p| p.into_inner()) = path;
+                            let _ = out_tx.send(json!({ "id": id, "ok": true }).to_string());
+                            return;
+                        }
                         if request["send"].as_bool() == Some(true) {
                             crate::ipc::dispatch_send(&channel, &args);
                             return;

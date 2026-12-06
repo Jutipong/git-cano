@@ -4,7 +4,7 @@ import * as path from 'node:path'
 
 import { expect, test, type Page } from '@playwright/test'
 
-import { launchApp, type AppHandle } from './launch'
+import { launchApp, stubOpenDialog, type AppHandle } from './launch'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -18,10 +18,7 @@ test.beforeAll(async () => {
     handle = await launchApp([])
     page = handle.page
     // Replace the native picker for this spec: every open request lands on the unversioned folder.
-    await handle.app.evaluate(({ dialog }, target) => {
-        const picker = dialog as unknown as { showOpenDialog: () => Promise<{ canceled: boolean; filePaths: string[] }> }
-        picker.showOpenDialog = () => Promise.resolve({ canceled: false, filePaths: [target] })
-    }, folder)
+    await stubOpenDialog(handle, folder)
 })
 
 test.afterAll(async () => {

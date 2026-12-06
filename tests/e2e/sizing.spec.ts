@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
 import { loadFixtures } from './fixtures'
-import { launchApp, type AppHandle } from './launch'
+import { launchApp, setWindowSize, type AppHandle } from './launch'
 
 const fx = loadFixtures()
 
@@ -112,9 +112,7 @@ test('sidebar section cards resize with the keyboard and reset on double-click',
 })
 
 test('the three-column layout fits the minimum window width', async () => {
-    await handle.app.evaluate(({ BrowserWindow }) => {
-        BrowserWindow.getAllWindows()[0]?.setSize(1000, 760)
-    })
+    await setWindowSize(handle, 1000, 760)
     // The renderer reacts to the resize event; poll until the narrow layout has been laid out.
     await expect
         .poll(() =>
@@ -138,9 +136,7 @@ test('the three-column layout fits the minimum window width', async () => {
             syncOverflow: sync.scrollWidth - sync.clientWidth,
             // Push, Pull, Fetch, Stashes — the segments share the pill, Push / Pull wider.
             chipWidths: [...sync.querySelectorAll('.sync-chip')].map(chip => Math.round(chip.getBoundingClientRect().width)),
-            labelsClipped: [...sync.querySelectorAll<HTMLElement>('.sync-label')].some(
-                label => label.scrollWidth > label.clientWidth
-            ),
+            labelsClipped: [...sync.querySelectorAll<HTMLElement>('.sync-label')].some(label => label.scrollWidth > label.clientWidth),
             paneRight: paneBox.right,
         }
     })
@@ -155,9 +151,7 @@ test('the three-column layout fits the minimum window width', async () => {
     expect(metrics.syncRight).toBeLessThanOrEqual(metrics.inner + 1)
     expect(metrics.paneRight).toBeLessThanOrEqual(metrics.inner + 1)
 
-    await handle.app.evaluate(({ BrowserWindow }) => {
-        BrowserWindow.getAllWindows()[0]?.setSize(1400, 900)
-    })
+    await setWindowSize(handle, 1400, 900)
 })
 
 test('a pinned sidebar card fills the leftover space in one drag', async () => {

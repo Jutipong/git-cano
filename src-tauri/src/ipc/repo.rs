@@ -71,7 +71,16 @@ async fn init_repo(app: &AppHandle, state: &AppState, dir: &str) -> Result<RepoS
     Ok(open_repo(app, state, &target.to_string_lossy()).await?)
 }
 
+/// E2E only (`e2e:stubDialog` over the test bridge): every folder picker answers with this path instead of opening a dialog —
+/// what the Electron suite does by replacing `dialog.showOpenDialog` in the main process.
+#[cfg(feature = "e2e")]
+pub static PICK_FOLDER_STUB: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
+
 async fn pick_folder(app: &AppHandle, title: Option<&str>, start: Option<String>) -> Option<PathBuf> {
+    #[cfg(feature = "e2e")]
+    if let Some(stub) = PICK_FOLDER_STUB.lock().unwrap_or_else(|p| p.into_inner()).clone() {
+        return Some(stub);
+    }
     let (tx, rx) = tokio::sync::oneshot::channel();
     let mut dialog = app.dialog().file();
     if let Some(title) = title {

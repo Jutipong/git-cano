@@ -358,3 +358,9 @@ Branch `tauri` (10 commit จาก `main` 1.9.12) ทำให้ git-cano ร�
    - ใช้แทนการทดสอบบนเครื่อง Windows ได้บางส่วน (ยังไม่ใช่ WebView2 จริง และไม่ได้ทดสอบภาษาไทยใน TUI)
 3. **`pnpm test:e2e:tauri`** เปลี่ยนเป็น `scripts/test-e2e-tauri.mjs` ให้ใช้ได้บน Windows ด้วย (รับชื่อ spec ต่อท้ายได้)
 4. integration test ของ Rust ตั้ง `core.autocrlf=false` เพื่อให้ผลเหมือนกันบน Windows
+5. **ปิดช่องว่างความเสี่ยงข้อ 6:** helper ใน `launch.ts` ที่ใช้ได้ทั้งสอง shell — `stubOpenDialog()` (Tauri ผ่าน test channel
+   `e2e:stubDialog` ของ bridge), `setWindowSize()` (Tauri ปรับ viewport), `mainProcessBytes()` (Tauri วัด process backend จาก OS)
+   - `open-repo.spec.ts`, `sizing.spec.ts`, `app.spec.ts` รันกับ Tauri ได้แล้วและยังผ่านบน Electron (11 + 23 เทสต์ทั้งสองฝั่ง)
+   - ที่ยังเฉพาะ Electron: `terminal.spec.ts` (Windows, ดัก `webContents.send` / `shell.openExternal`), `memory-bench.spec.ts`
+   - `app.spec.ts › …share the same margins` ได้ 13 แทน 12 px **ทั้งบน Electron และ Tauri/WebKit บน macOS** — เป็นเรื่อง layout ของ
+     macOS ไม่ใช่ของ shell (บน Windows CI ผ่าน)
