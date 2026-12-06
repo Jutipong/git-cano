@@ -11,6 +11,7 @@ mod open_in;
 mod settings;
 mod state;
 mod terminal;
+mod updater;
 mod watcher;
 
 pub use git::merge::{REBASE_EDITOR_FLAG, run_rebase_editor};
@@ -58,6 +59,7 @@ pub fn run() {
         )
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(state::AppState::default())
         .setup(|app| {
             let stored = settings::read(app.handle());
@@ -66,6 +68,7 @@ pub fn run() {
             state.set_worktree_watcher(stored.worktree_watcher != Some(false));
             app.manage(watcher::RepoWatcher::new(app.handle().clone()));
             app.manage(terminal::Terminals::default());
+            app.manage(updater::PendingUpdate::default());
             app.set_menu(menu::build(app.handle())?)?;
             app.on_menu_event(menu::handle);
             create_main_window(app)?;

@@ -222,3 +222,38 @@
 5. **ตรวจแล้ว:** ภาพแถบเมนู macOS ขึ้น app menu → File → Edit → View → Window
    (ชื่อแอปเป็น `git-cano` เพราะรัน binary ตรง ๆ — `.app` ที่ bundle แล้วจะเป็น "Git Cano")
 6. **ยังไม่ได้ตรวจ:** shortcut ผ่านเมนู (Cmd+C/V, Cmd+Shift+W) และ Dock reopen — ต้องกดคีย์จริง
+
+## Phase 8 — Updater + packaging (ส่วนที่ทำบน Mac ได้) ✅
+
+1. **`updater.rs`** — `tauri-plugin-updater` แทน electron-updater, พฤติกรรมเดิม: ดาวน์โหลด/ติดตั้งในแอปเฉพาะ Windows ที่ติดตั้งแล้ว
+   (release build), macOS/dev เปิดหน้า release; retry 3 ครั้งเมื่อ error ชั่วคราว (5xx, timeout), ข้อความ error สั้น,
+   ส่ง `update:progress` / `update:downloaded` / `update:error` → **149 / 149 channel**
+2. **Feed:** `latest.json` บน GitHub release ล่าสุด (คนละไฟล์กับ `latest.yml` ของ Electron จึงอยู่ release เดียวกันได้)
+3. **ยังปิด auto-update ไว้จนกว่าจะมี signing key:** `plugins.updater.pubkey` ว่าง → `update:canAuto` = false และ
+   `createUpdaterArtifacts: false` — build ที่ไม่มี key จึงไม่มีทางเสนออัปเดตที่ตรวจลายเซ็นไม่ได้
+4. **Windows (`tauri.windows.conf.json`):** แนบ `conpty.dll` + `OpenConsole.exe` จาก node-pty (`prebuilds/win32-x64/conpty/`, ชุด
+   เดียวกับที่ Electron ใช้) ไปวางข้าง exe; NSIS ติดตั้งแบบ per-user เหมือนเดิม
+   - ถ้าเลิกใช้ Electron/node-pty ในอนาคต ต้องย้ายสองไฟล์นี้มาเก็บเอง (เช่น `build/windows/`)
+
+### ผลวัดเทียบ Electron (macOS, release build, ฉากเดียวกับ memory-bench)
+
+| | Electron 1.9.12 | Tauri | ต่าง |
+|---|---|---|---|
+| เปิด 3 repo | 271 MB | **112 MB** | **−59%** |
+| เลื่อน log 5,000 commits | 348 MB | **146 MB** | **−58%** |
+| diff ทั้งไฟล์ 100k บรรทัด | 410–425 MB | **183 MB** | **−56%** |
+| `.dmg` | 112 MB | **5.9 MB** | −95% |
+| `.app` | 281 MB | **7.9 MB** | −97% |
+
+- Tauri แยก process: WebContent (หน้า Vue) 65–103 MB, backend Rust 27–59 MB, GPU ~16 MB, Networking ~6 MB
+- ตอนนี้ sidebar โหลดข้อมูลครบแล้ว (ตัวเลข Phase 4 ที่ 154 MB วัดตอนยังไม่ครบ — ความต่างมาจาก run ต่อ run ด้วย)
+- ฉาก Tauri ขับด้วย `GIT_CANO_E2E_SCRIPT` (`bench-tauri.sh`), Electron ด้วย `memory-bench.spec.ts` — ขั้นตอนใกล้เคียงแต่ไม่เหมือน
+  100% (Electron คลิก commit ไปมาก่อนเลื่อน log); ยืนยันด้วยภาพว่า diff 100k บรรทัดเปิดอยู่จริงตอนวัด
+
+### ยังเหลือใน Phase 8 (ต้องใช้เจ้าของโปรเจกต์)
+1. **Signing key:** `pnpm tauri signer generate -w ~/.tauri/git-cano.key` → ใส่ public key ใน `plugins.updater.pubkey`, เปิด
+   `createUpdaterArtifacts`, ตั้ง `TAURI_SIGNING_PRIVATE_KEY` / `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` ตอน build
+2. **Build Windows:** `pnpm tauri build` บนเครื่อง Windows (ต้องมี Rust + WebView2) → `src-tauri/target/release/bundle/nsis/`
+   แล้วทดสอบ: terminal ภาษาไทยใน TUI, pwsh/cmd, เปิด VS Code/Rider, วัด memory
+3. **ทางย้ายผู้ใช้ Electron → Tauri:** ตัดสินใจหลัง Phase 10 (ตัวเลือก: Electron รุ่นสุดท้ายเปิดหน้าดาวน์โหลด Tauri installer, หรือ
+   ออก Tauri เป็นแอปแยกช่วงเปลี่ยนผ่าน) + migrate `settings.json` / `auth.json` / `opencode.json` / `recent.json` และ localStorage
