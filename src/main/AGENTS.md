@@ -55,6 +55,8 @@ every spawn. Keep that sweep too — the git envs we inject ourselves are added 
 - Settings → General → Performance → "Use GPU for rendering" (`hardwareAcceleration` in `settings.json`, missing = off,
   Windows only) is read once at the top of `index.ts`: `app.disableHardwareAcceleration()` must run before the app is
   ready, so `app:setHardwareAcceleration` only persists and the change applies on the next launch.
+  Next to it, `index.ts` appends `enable-features=NetworkServiceInProcess2`: Chromium's network service runs inside
+  the main process instead of a ~13 MB utility process. Only renderer fetches and update downloads use it.
 - `repo:changed` carries `(repoPath, source: 'git' | 'worktree')`. Worktree events are debounced 300ms with a 2s
   max-wait (continuous agent/build writes must not starve the panel); the renderer answers them with
   `refreshWorktreeStatus()` (status only), while `.git` events keep the full-refresh path.
@@ -397,6 +399,8 @@ flows (merge/cherry-pick/rebase continuations) are owned by abort — never jour
   `update:error`), exposed via `update:*` IPC (`preload/index.ts`, typed in
   `shared/types.ts`). `isAutoUpdateSupported()` is win32 + packaged;
   everything else falls back to `update:openRelease`.
+  `electron-updater` is loaded lazily (`loadUpdater()`, a dynamic `import()`) on the first download/install, never at
+  startup — it drags in ~150 modules, and update checks run in the renderer. Keep it out of every static import.
 - The native Window menu is hand-written in `setupMenu()` (`main/index.ts`) on both
   platforms, because the stock `windowMenu` role can't be extended; it holds only
   What's new and About Git Cano → the repo. macOS's app menu is hand-written too, with

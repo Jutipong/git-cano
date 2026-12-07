@@ -108,6 +108,9 @@ function setupMenu(): void {
 // GPU off on Windows unless turned on in Settings: the GPU process alone holds ~45 MB and the UI still scrolls at full frame rate
 // without it. Chromium only takes this before the app is ready.
 if (process.platform === 'win32' && readAppSettings().hardwareAcceleration !== true) app.disableHardwareAcceleration()
+// Run Chromium's network service inside the main process instead of its own utility process (~13 MB less). Only renderer fetches
+// (GitHub releases, avatars) and update downloads use it — git and AI calls go through Node.
+app.commandLine.appendSwitch('enable-features', 'NetworkServiceInProcess2')
 
 app.whenReady().then(() => {
     log('info', 'app', `ready (version ${app.getVersion()}, log level ${process.env.GIT_CANO_LOG_LEVEL ?? 'auto'})`)

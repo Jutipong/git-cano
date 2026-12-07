@@ -103,8 +103,8 @@ export function registerAppIpc(): void {
 
     handle('update:canAuto', () => isAutoUpdateSupported())
     handle('update:download', () => downloadUpdate())
-    handle('update:install', () => {
-        installUpdate()
+    handle('update:install', async () => {
+        await installUpdate()
         return true
     })
     handle('update:openRelease', (_url: string) => openReleasePage(String(_url ?? '')))

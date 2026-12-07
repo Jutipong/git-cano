@@ -1,15 +1,14 @@
 import { app, shell, type BrowserWindow } from 'electron'
-import pkg, { type AppUpdater } from 'electron-updater'
+import type { AppUpdater } from 'electron-updater'
 
 import { log, summarize } from './logger'
-
-const { autoUpdater } = pkg as unknown as { autoUpdater: AppUpdater }
 
 /** Retry pauses for transient failures; 3 extra attempts, ~7s total worst case. */
 const RETRY_DELAYS_MS = [1000, 2000, 4000]
 
 let getWin: () => BrowserWindow | null = () => null
 let started = false
+let updaterPromise: Promise<AppUpdater> | null = null
 
 function rawMessage(err: unknown): string {
     return err instanceof Error ? err.message : String(err)
@@ -65,15 +64,29 @@ function send(channel: string, payload?: unknown): void {
     } catch {}
 }
 
-/** Wire electron-updater events to the renderer. Safe to call when unsupported (no-op). */
+/** Remembers the window for update events. electron-updater itself loads on the first download (see loadUpdater). */
 export function initAutoUpdater(getWindow: () => BrowserWindow | null): void {
     getWin = getWindow
     if (started) return
     started = true
-    if (!isAutoUpdateSupported()) {
-        log('info', 'updater', 'auto-update disabled (manual download only)')
-        return
-    }
+    log('info', 'updater', isAutoUpdateSupported() ? 'auto-update ready (win32 nsis)' : 'auto-update disabled (manual download only)')
+}
+
+/**
+ * electron-updater pulls in ~150 modules (fs-extra, js-yaml, semver, …) that only a download or install needs; update checks run
+ * in the renderer against the GitHub API. Loading it here instead of at startup keeps them out of every session that never updates.
+ */
+function loadUpdater(): Promise<AppUpdater> {
+    updaterPromise ??= import('electron-updater').then(mod => {
+        // A CJS package through a native import(): Node puts module.exports on default.
+        const autoUpdater = mod.default.autoUpdater
+        configureUpdater(autoUpdater)
+        return autoUpdater
+    })
+    return updaterPromise
+}
+
+function configureUpdater(autoUpdater: AppUpdater): void {
     autoUpdater.logger = {
         info: (message?: unknown) => log('info', 'updater', summarize(message)),
         warn: (message?: unknown) => log('warn', 'updater', summarize(message)),
@@ -99,12 +112,12 @@ export function initAutoUpdater(getWindow: () => BrowserWindow | null): void {
         log('warn', 'updater', `error ${message}`)
         send('update:error', message)
     })
-    log('info', 'updater', 'auto-update ready (win32 nsis)')
 }
 
 /** Re-validates via the feed, then downloads. Resolves with the downloaded version. */
 export async function downloadUpdate(): Promise<string> {
     if (!isAutoUpdateSupported()) throw new Error('Automatic download is only available in the installed Windows app')
+    const autoUpdater = await loadUpdater()
     const result = await withRetry('checkForUpdates', () => autoUpdater.checkForUpdates())
     const info = result?.updateInfo
     if (!info || !info.version) throw new Error('No update found')
@@ -114,8 +127,9 @@ export async function downloadUpdate(): Promise<string> {
 }
 
 /** Restarts the app to install the downloaded update. */
-export function installUpdate(): void {
+export async function installUpdate(): Promise<void> {
     if (!isAutoUpdateSupported()) throw new Error('Automatic install is only available in the installed Windows app')
+    const autoUpdater = await loadUpdater()
     autoUpdater.quitAndInstall(false, true)
 }
 
