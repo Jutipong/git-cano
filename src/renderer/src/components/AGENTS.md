@@ -547,9 +547,15 @@ Panel/modal component patterns. Loaded automatically when working under
   ~3 s, the view renders a dim `Starting shell…` line (`.terminal-starting`) until the first chunk
   arrives — without it the panel just looks broken for those seconds. Do not remove that hint to
   "clean up"; drop it only if the ConPTY choice ever changes.
-- Tab label = the user's rename, else `<shell> <number>` where the number is bound to the tab when
+- Tab label = the user's rename, else the title the running program set (OSC 0/2 via xterm's
+  `onTitleChange`, e.g. Claude Code — like Windows Terminal), else `<shell> <number>` where the number is bound to the tab when
   it is created (`nextTerminalNumber`) and never reassigned — reordering or closing a neighbour
-  must not rename a live shell. Rename is a double-click on the label, or `Alt+R` for the active tab
+  must not rename a live shell. The TUI's leading icon is shown but never animated (product decision — a
+  spinning label is the idle-CPU trap `8819c11` removed): `setTerminalTitle` compares `terminalTitleText` (the
+  title without its spinner glyph) and skips the update when only the icon changed, so the tab keeps the first
+  icon and the strip never re-renders per spinner frame — keep it that way. `cleanTerminalTitle` drops the
+  shell's own exe-path title so a plain shell keeps `pwsh 1`. The title is kept
+  while a rename hides it, so blanking the rename shows it; committing the rename field untouched pins nothing. Rename is a double-click on the label, or `Alt+R` for the active tab
   while the panel has focus (`renameActive()`, exposed to `App.vue`) — inline input, Enter/blur
   commits, Esc cancels, blank restores the derived label; Enter/Esc hand the keyboard back to the
   shell (`focusActive()`), blur leaves focus where the user clicked. The rename field covers the

@@ -26,7 +26,7 @@
         visible: boolean
     }>()
 
-    const emit = defineEmits<{ (e: 'exit'): void }>()
+    const emit = defineEmits<{ (e: 'exit'): void; (e: 'title', title: string): void }>()
 
     const ui = useUiStore()
 
@@ -458,6 +458,8 @@
         // xterm rewrites row spans on every screen refresh, so re-tag the `▀` runs in the same
         // frame — deferring it to rAF paints one frame of seamed glyphs on every TUI repaint.
         renderDisposer = term.onRender(markBars)
+        // The window title a program sets (OSC 0/2) names the tab, like Windows Terminal does; the store cleans and dedupes it.
+        term.onTitleChange(title => emit('title', title))
         term.onData(data => void window.api.terminalWrite(props.terminalId, data).catch(() => {}))
         // Ctrl+C is the shell's interrupt (xterm writes ETX for it) — copy piggybacks Windows-Terminal
         // style: Ctrl+Shift+C always copies, a plain Ctrl+C copies only while text is selected, and

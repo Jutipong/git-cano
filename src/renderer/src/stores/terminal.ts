@@ -4,6 +4,7 @@ import { computed, ref } from 'vue'
 import {
     activatePaneLayout,
     canAddTerminal,
+    cleanTerminalTitle,
     MAX_TERMINAL_PANES,
     movePaneToEdge,
     moveTerminalTab,
@@ -14,6 +15,7 @@ import {
     splitPaneAtEdge,
     swapLayoutPanes,
     terminalTabLabel,
+    terminalTitleText,
     visiblePanes,
     type PaneEdge,
     type PaneLayout,
@@ -99,7 +101,7 @@ export const useTerminalStore = defineStore('terminal', () => {
         if (state && !current) return null
         const id = `t${++terminalSeq}`
         const number = nextTerminalNumber(current?.tabs ?? [], shell)
-        const tab: TerminalTab = { id, shell, shellLabel, number, name: null }
+        const tab: TerminalTab = { id, shell, shellLabel, number, name: null, title: null }
         // The new shell is activated like a clicked tab: shown alone, while a split grid waits for one of its shells.
         setRepoTerminals(path, {
             tabs: current ? [...current.tabs, tab] : [tab],
@@ -179,6 +181,20 @@ export const useTerminalStore = defineStore('terminal', () => {
         const state = repoTerminals(path)
         if (!state) return
         const tabs = state.tabs.map(tab => (tab.id === id ? { ...tab, name: name.trim() || null } : tab))
+        setRepoTerminals(path, { ...state, tabs })
+    }
+
+    /**
+     * Stores the title the shell's program set. It is kept even while a rename hides it, so clearing the rename shows it. A TUI resends its
+     * title on every spinner frame; when only the icon changed the update is skipped, so the tab keeps the first icon and never animates.
+     */
+    function setTerminalTitle(path: string, id: string, rawTitle: string) {
+        const state = repoTerminals(path)
+        const current = state?.tabs.find(tab => tab.id === id)
+        if (!state || !current) return
+        const title = cleanTerminalTitle(rawTitle)
+        if (terminalTitleText(current.title) === terminalTitleText(title)) return
+        const tabs = state.tabs.map(tab => (tab.id === id ? { ...tab, title } : tab))
         setRepoTerminals(path, { ...state, tabs })
     }
 
@@ -291,6 +307,7 @@ export const useTerminalStore = defineStore('terminal', () => {
         swapTerminalPanes,
         setSplitRatio,
         renameTerminalTab,
+        setTerminalTitle,
         reorderTerminals,
         tabLabel,
         closeTerminalTab,

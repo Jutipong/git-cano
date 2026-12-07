@@ -4,6 +4,7 @@ import {
     activatePaneLayout,
     canAddTerminal,
     clampPaneRatio,
+    cleanTerminalTitle,
     layoutRects,
     MAX_PANE_RATIO,
     MAX_TERMINAL_PANES,
@@ -27,6 +28,7 @@ import {
     splitPaneAtEdge,
     swapLayoutPanes,
     terminalTabLabel,
+    terminalTitleText,
     visiblePanes,
     type PaneLayout,
     type TerminalTab,
@@ -68,6 +70,52 @@ describe('terminalTabLabel', () => {
 
     it('falls back to the shell label when the rename is blank', () => {
         expect(terminalTabLabel(tab('t1', 'cmd', 2, '   '))).toBe('cmd 2')
+    })
+
+    it("shows the program's title when there is no rename", () => {
+        expect(terminalTabLabel({ ...tab('t1', 'pwsh', 1), title: 'Claude Code' })).toBe('Claude Code')
+    })
+
+    it("keeps the rename over the program's title, and shows the title once the rename is cleared", () => {
+        expect(terminalTabLabel({ ...tab('t1', 'pwsh', 1, 'build'), title: 'Claude Code' })).toBe('build')
+        expect(terminalTabLabel({ ...tab('t1', 'pwsh', 1, '  '), title: 'Claude Code' })).toBe('Claude Code')
+    })
+})
+
+describe('cleanTerminalTitle', () => {
+    it('keeps the leading icon', () => {
+        expect(cleanTerminalTitle('✳ Claude Code')).toBe('✳ Claude Code')
+    })
+
+    it('drops a title that is only an icon', () => {
+        expect(cleanTerminalTitle('✳ ')).toBeNull()
+    })
+
+    it("treats the shell's own exe-path title as no title", () => {
+        expect(cleanTerminalTitle('C:\\Program Files\\PowerShell\\7\\pwsh.exe')).toBeNull()
+        expect(cleanTerminalTitle('C:\\WINDOWS\\system32\\cmd.exe')).toBeNull()
+    })
+
+    it('keeps the command cmd shows after its exe path', () => {
+        expect(cleanTerminalTitle('C:\\WINDOWS\\system32\\cmd.exe - claude')).toBe('claude')
+    })
+
+    it('keeps ordinary titles, including a leading ~ path', () => {
+        expect(cleanTerminalTitle('~/code/git-cano')).toBe('~/code/git-cano')
+        expect(cleanTerminalTitle('  vim notes.md ')).toBe('vim notes.md')
+        expect(cleanTerminalTitle('   ')).toBeNull()
+    })
+})
+
+describe('terminalTitleText', () => {
+    it('reads every spinner frame as the same text, so the tab keeps one icon', () => {
+        const frames = ['✳ Claude Code', '✶ Claude Code', '✻ Claude Code', '· Claude Code', '⠂ Claude Code']
+        expect(frames.map(terminalTitleText)).toEqual(frames.map(() => 'Claude Code'))
+    })
+
+    it('treats a missing title as empty text', () => {
+        expect(terminalTitleText(null)).toBe('')
+        expect(terminalTitleText(undefined)).toBe('')
     })
 })
 
