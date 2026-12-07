@@ -31,6 +31,11 @@ fn create_main_window(app: &mut tauri::App) -> tauri::Result<()> {
 fn create_main_window_handle(app: &tauri::AppHandle) -> tauri::Result<()> {
     let config = app.config().app.windows.first().cloned().expect("main window config");
     let mut builder = tauri::WebviewWindowBuilder::from_config(app, &config)?;
+    #[cfg(windows)]
+    {
+        let hardware_acceleration = settings::read(app).hardware_acceleration == Some(true);
+        builder = builder.additional_browser_args(&webview2_browser_args(hardware_acceleration));
+    }
     if let Some(seed) = std::env::var_os("GIT_CANO_E2E_SEED") {
         let paths: Vec<String> = std::env::split_paths(&seed).map(|p| p.to_string_lossy().into_owned()).collect();
         let workspace = serde_json::json!({ "names": ["Main"], "active": "Main", "sessions": { "Main": { "paths": paths, "active": 0 } } });
@@ -46,6 +51,31 @@ fn create_main_window_handle(app: &tauri::AppHandle) -> tauri::Result<()> {
     }
     builder.build()?;
     Ok(())
+}
+
+/// WebView2 flags for the main window. Passing any flags replaces wry's defaults, so they are repeated here.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn webview2_browser_args(hardware_acceleration: bool) -> String {
+    let mut args = String::from("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection");
+    if !hardware_acceleration {
+        args.push_str(" --disable-gpu --disable-gpu-compositing");
+    }
+    args
+}
+
+#[cfg(test)]
+mod tests {
+    use super::webview2_browser_args;
+
+    #[test]
+    fn browser_args_keep_wry_defaults_and_add_gpu_flags_only_when_off() {
+        let defaults = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection";
+        assert_eq!(webview2_browser_args(true), defaults);
+        assert_eq!(
+            webview2_browser_args(false),
+            format!("{defaults} --disable-gpu --disable-gpu-compositing")
+        );
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

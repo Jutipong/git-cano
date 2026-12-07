@@ -23,9 +23,14 @@
     // Performance toggles persisted main-side in settings.json
     const statusAccelerators = ref(false)
     const worktreeWatcher = ref(true)
+    // GPU switch (Windows only): both shells read it once at launch.
+    const showHardwareAcceleration = isWindows
+    const hardwareAcceleration = ref(false)
     onMounted(async () => {
         statusAccelerators.value = await window.api.getStatusAccelerators().catch(() => false)
         worktreeWatcher.value = await window.api.getWorktreeWatcher().catch(() => true)
+        if (showHardwareAcceleration)
+            hardwareAcceleration.value = await window.api.getHardwareAcceleration().catch(() => false)
     })
     async function toggleStatusAccelerators() {
         const next = !statusAccelerators.value
@@ -44,6 +49,18 @@
             await window.api.setWorktreeWatcher(next)
         } catch (error) {
             worktreeWatcher.value = !next
+            notify(errorMessage(error), 'error')
+        }
+    }
+
+    async function toggleHardwareAcceleration() {
+        const next = !hardwareAcceleration.value
+        hardwareAcceleration.value = next
+        try {
+            await window.api.setHardwareAcceleration(next)
+            notify('Restart Git Cano to apply the GPU setting', 'info')
+        } catch (error) {
+            hardwareAcceleration.value = !next
             notify(errorMessage(error), 'error')
         }
     }
@@ -93,6 +110,10 @@
         ui.resetGeneral()
         await window.api.setWorktreeWatcher(true).catch(() => {})
         worktreeWatcher.value = true
+        if (showHardwareAcceleration && hardwareAcceleration.value) {
+            await window.api.setHardwareAcceleration(false).catch(() => {})
+            hardwareAcceleration.value = false
+        }
         notify('Settings reset to defaults', 'success')
     }
 </script>
@@ -294,6 +315,25 @@
                     :model-value="statusAccelerators"
                     labelled-by="status-accelerators-label"
                     @update:model-value="toggleStatusAccelerators" />
+            </div>
+            <div
+                v-if="showHardwareAcceleration"
+                class="settings-row">
+                <div class="settings-row-text">
+                    <span
+                        id="hardware-acceleration-label"
+                        class="settings-row-label"
+                        >Use GPU for rendering</span
+                    >
+                    <span class="settings-row-hint">
+                        Off saves about 40 MB of memory; the screen is drawn on the CPU instead. Turn on for very large or
+                        high-resolution displays. Takes effect after restarting Git Cano.
+                    </span>
+                </div>
+                <AppSwitch
+                    :model-value="hardwareAcceleration"
+                    labelled-by="hardware-acceleration-label"
+                    @update:model-value="toggleHardwareAcceleration" />
             </div>
         </div>
     </section>

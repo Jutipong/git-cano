@@ -32,6 +32,12 @@ pub async fn handle(app: &AppHandle, state: &AppState, channel: &str, args: &Arg
             settings::write(app, |s| s.worktree_watcher = Some(enabled));
             ok(state.worktree_watcher())
         }
+        "app:getHardwareAcceleration" => ok(settings::read(app).hardware_acceleration == Some(true)),
+        "app:setHardwareAcceleration" => {
+            let enabled = args.opt::<bool>(0).ok().flatten() == Some(true);
+            settings::write(app, |s| s.hardware_acceleration = Some(enabled));
+            ok(enabled)
+        }
         "app:openExternal" => {
             let target = args.str(0).trim().to_string();
             let lower = target.to_ascii_lowercase();

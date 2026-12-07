@@ -102,6 +102,9 @@ export function createApi(t: ApiTransport) {
         setStatusAccelerators: (enabled: boolean): Promise<boolean> => t.invoke('app:setStatusAccelerators', enabled),
         getWorktreeWatcher: (): Promise<boolean> => t.invoke('app:getWorktreeWatcher'),
         setWorktreeWatcher: (enabled: boolean): Promise<boolean> => t.invoke('app:setWorktreeWatcher', enabled),
+        // Windows only: GPU rendering, applied on the next launch.
+        getHardwareAcceleration: (): Promise<boolean> => t.invoke('app:getHardwareAcceleration'),
+        setHardwareAcceleration: (enabled: boolean): Promise<boolean> => t.invoke('app:setHardwareAcceleration', enabled),
         getLastCloneRoot: (): Promise<string> => t.invoke('app:getLastCloneRoot'),
         updateCanAuto: (): Promise<boolean> => t.invoke('update:canAuto'),
         updateDownload: (): Promise<string> => t.invoke('update:download'),

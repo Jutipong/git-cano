@@ -221,7 +221,11 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   only when `isWindows` (`utils/shortcuts.ts`), and main forces them off outside win32
   (`setStatusAccelerators()` in `main/git.ts`). The Performance group itself is cross-platform now:
   "Watch working tree for changes" (`app:get/setWorktreeWatcher`, default on) is shown everywhere and
-  applies immediately to open repos. Settings → Terminal hides its shell section the same
+  applies immediately to open repos. "Use GPU for rendering" (`app:get/setHardwareAcceleration`, default
+  off) renders only on Windows (`isWindows`) and is read once at launch, so it applies after a restart: Electron
+  calls `app.disableHardwareAcceleration()` before ready (`main/index.ts`), Tauri adds `--disable-gpu
+  --disable-gpu-compositing` to WebView2 when the window is built (`webview2_browser_args` in `src-tauri/src/lib.rs`).
+  Settings → Terminal hides its shell section the same
   way (Command Prompt / Windows PowerShell / PowerShell 7 render only when `isWindows`; elsewhere the
   terminal always spawns `$SHELL`, and PowerShell 7 — the default — falls back to Command Prompt where
   pwsh is not installed). A persisted `true` must never take effect

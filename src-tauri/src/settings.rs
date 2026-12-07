@@ -14,6 +14,10 @@ pub struct AppSettings {
     /// Missing means on (the default); only an explicit `false` turns the worktree watcher off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub worktree_watcher: Option<bool>,
+    /// WebView2 GPU (Windows). Missing means off: the GPU process alone holds ~45 MB, and the UI still scrolls at full frame
+    /// rate without it. Read once when the window is built, so a change applies on the next launch.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hardware_acceleration: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_clone_root: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

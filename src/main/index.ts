@@ -4,6 +4,7 @@ import { app, BrowserWindow, Menu, shell, type MenuItemConstructorOptions } from
 
 import { onRepoChanged } from './git'
 import { registerIpcHandlers } from './ipc'
+import { readAppSettings } from './ipc/app'
 import { log } from './logger'
 import { disposeAllTerminals, onTerminalData, onTerminalExit } from './terminal'
 import { initAutoUpdater } from './updater'
@@ -103,6 +104,10 @@ function setupMenu(): void {
     ]
     Menu.setApplicationMenu(Menu.buildFromTemplate(template))
 }
+
+// GPU off on Windows unless turned on in Settings: the GPU process alone holds ~45 MB and the UI still scrolls at full frame rate
+// without it. Chromium only takes this before the app is ready.
+if (process.platform === 'win32' && readAppSettings().hardwareAcceleration !== true) app.disableHardwareAcceleration()
 
 app.whenReady().then(() => {
     log('info', 'app', `ready (version ${app.getVersion()}, log level ${process.env.GIT_CANO_LOG_LEVEL ?? 'auto'})`)
