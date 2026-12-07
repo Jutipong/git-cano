@@ -29,6 +29,8 @@ interface AppSettings {
     statusAccelerators?: boolean
     /** Working-tree watcher — missing means on (the default), only an explicit false turns it off. */
     worktreeWatcher?: boolean
+    /** GPU rendering on Windows — missing means off. Read once before the app is ready, so a change applies on the next launch. */
+    hardwareAcceleration?: boolean
     lastCloneRoot?: string
     lastOpenRoot?: string
 }
@@ -119,6 +121,11 @@ export function registerAppIpc(): void {
         setWorktreeWatcher(_v === true)
         writeAppSettings({ worktreeWatcher: _v === true })
         return getWorktreeWatcher()
+    })
+    handle('app:getHardwareAcceleration', () => readAppSettings().hardwareAcceleration === true)
+    handle('app:setHardwareAcceleration', (_v: boolean) => {
+        writeAppSettings({ hardwareAcceleration: _v === true })
+        return _v === true
     })
     handle('app:getLastCloneRoot', () => readAppSettings().lastCloneRoot ?? '')
     handle('app:openTerminal', (dir: string) => openTerminal(dir as string))

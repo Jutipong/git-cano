@@ -99,6 +99,9 @@ const api = {
     setStatusAccelerators: (enabled: boolean): Promise<boolean> => call('app:setStatusAccelerators', enabled),
     getWorktreeWatcher: (): Promise<boolean> => call('app:getWorktreeWatcher'),
     setWorktreeWatcher: (enabled: boolean): Promise<boolean> => call('app:setWorktreeWatcher', enabled),
+    // Windows only: GPU rendering, applied on the next launch.
+    getHardwareAcceleration: (): Promise<boolean> => call('app:getHardwareAcceleration'),
+    setHardwareAcceleration: (enabled: boolean): Promise<boolean> => call('app:setHardwareAcceleration', enabled),
     getLastCloneRoot: (): Promise<string> => call('app:getLastCloneRoot'),
     updateCanAuto: (): Promise<boolean> => call('update:canAuto'),
     updateDownload: (): Promise<string> => call('update:download'),
