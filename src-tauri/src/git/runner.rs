@@ -29,6 +29,11 @@ const GUARDED_AMBIENT_ENV_KEYS: &[&str] = &[
     "SSH_ASKPASS",
 ];
 
+/// Prepended to every git invocation. Without it git octal-quotes non-ASCII paths in `--raw`, `--name-status`, `--numstat` and
+/// `log` output (`"\340\270\240….txt"`), so a Thai file name shows as escapes and its diff, looked up by that name, comes back empty.
+/// A `-c` flag rather than `GIT_CONFIG_*` env, which the auth layer already uses for the GitHub extraheader.
+const GLOBAL_ARGS: [&str; 2] = ["-c", "core.quotepath=false"];
+
 /// Clean environment for local git operations — see `baseEnv()` in `src/main/git/repo.ts`.
 ///
 /// - every `git*` variable is dropped (a stray `GIT_DIR` / `GIT_WORK_TREE` would point git at another repo);
@@ -56,7 +61,8 @@ pub async fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
 pub async fn git_with_env(dir: &Path, args: &[&str], extra_env: &[(&str, &str)]) -> Result<String, String> {
     let started = Instant::now();
     let mut cmd = Command::new("git");
-    cmd.args(args)
+    cmd.args(GLOBAL_ARGS)
+        .args(args)
         .current_dir(dir)
         .env_clear()
         .envs(base_env())
@@ -83,7 +89,8 @@ pub async fn git_with_env(dir: &Path, args: &[&str], extra_env: &[(&str, &str)])
 /// `git` returning raw stdout bytes (blobs, images). Fails on any non-zero exit.
 pub async fn git_bytes(dir: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     let mut cmd = Command::new("git");
-    cmd.args(args)
+    cmd.args(GLOBAL_ARGS)
+        .args(args)
         .current_dir(dir)
         .env_clear()
         .envs(base_env())

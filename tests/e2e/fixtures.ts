@@ -514,6 +514,11 @@ function createCommitViewRepo(root: string): string {
     write(dir, 'a.txt', 'one\nTWO\nthree\n')
     run(dir, ['add', '.'])
     commit(dir, 'chore: delete and rewrite')
+
+    // A non-ASCII path: git octal-quotes it unless core.quotepath=false.
+    write(dir, 'ภาษาไทย.txt', 'สวัสดี\n')
+    run(dir, ['add', '.'])
+    commit(dir, 'feat: thai file name')
     return dir
 }
 

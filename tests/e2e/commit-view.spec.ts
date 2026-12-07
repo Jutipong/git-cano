@@ -117,6 +117,18 @@ test('commit file diff carries its meta: image, binary, deleted and text files',
     expect(result.legacyLines.map((l: any) => l.text)).toEqual(result.text.texts)
 })
 
+test('a non-ASCII file name comes back unquoted, and its diff loads by that name', async () => {
+    const hash = await hashOf('feat: thai file name')
+    const result = await page.evaluate(async commitHash => {
+        const api = (window as unknown as { api: any }).api
+        const details = await api.commitDetails(commitHash)
+        const { lines } = await api.getCommitFileDiffWithMeta(commitHash, 'ภาษาไทย.txt')
+        return { files: details.files, texts: lines.map((l: any) => l.text) }
+    }, hash)
+    expect(result.files).toEqual([{ path: 'ภาษาไทย.txt', status: 'A', additions: 1, deletions: 0 }])
+    expect(result.texts).toEqual(expect.arrayContaining(['+สวัสดี']))
+})
+
 test('selecting commits fills the Changes panel; revisiting one shows it again', async () => {
     await commitRow('chore: delete and rewrite').click()
     await expect(changedFiles()).toHaveCount(4)

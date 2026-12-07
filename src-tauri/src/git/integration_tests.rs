@@ -158,6 +158,19 @@ async fn diff_stage_commit_and_undo() {
 }
 
 #[tokio::test]
+async fn non_ascii_paths_are_not_octal_quoted() {
+    use super::commits::commit_details;
+    let repo = TempRepo::new("thai");
+    repo.init().await;
+    repo.commit("ภาษาไทย.txt", "สวัสดี\n").await;
+    let details = commit_details(repo.path(), "HEAD").await.unwrap();
+    assert_eq!(
+        details.files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(),
+        vec!["ภาษาไทย.txt"]
+    );
+}
+
+#[tokio::test]
 async fn checkout_with_stash_and_stash_list_round_trip() {
     use super::branches::{apply_stash, checkout_with_options, create_branch_with_options, create_stash, drop_stash};
     use super::commits::UndoJournal;

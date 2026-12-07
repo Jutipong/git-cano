@@ -53,10 +53,18 @@ const SAFE_UNSAFE_OPTIONS = {
     ],
 } as unknown as Partial<SimpleGitOptions>
 
+/**
+ * `-c` flags simple-git prepends to every command. Without core.quotepath=false git octal-quotes non-ASCII paths in `--raw`,
+ * `--name-status`, `--numstat` and `log` output (`"\340\270\240….txt"`), so a Thai file name shows as escapes and its diff, looked
+ * up by that name, comes back empty.
+ */
+const GIT_CONFIG = ['core.quotepath=false']
+
 export function createGit(dir: string): SimpleGit {
     const options = {
         debug: (data: string) => log('debug', 'git', maskUrl(data)),
         ...SAFE_UNSAFE_OPTIONS,
+        config: GIT_CONFIG,
     } as unknown as Partial<SimpleGitOptions>
     const git = simpleGit(dir, options)
     git.env(baseEnv())
@@ -137,7 +145,7 @@ export async function withAuthEnvFor<T>(dir: string, op: (git: SimpleGit) => Pro
 
 /** One-off git instance for standalone commands (init/clone) outside repo sessions. */
 export function plainGit(dir = ''): SimpleGit {
-    const git = simpleGit(dir, SAFE_UNSAFE_OPTIONS)
+    const git = simpleGit(dir, { ...SAFE_UNSAFE_OPTIONS, config: GIT_CONFIG })
     git.env(baseEnv())
     return git
 }
