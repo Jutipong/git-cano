@@ -216,8 +216,13 @@
     function commitRename() {
         const id = renamingId.value
         if (!id) return
-        terminalStore.renameTerminalTab(props.repoPath, id, renameValue.value)
+        // An untouched field must not pin the program's title (or "cmd 1") as a fixed name — the label would stop following the shell.
+        if (renameValue.value.trim() !== tabLabel(id)) terminalStore.renameTerminalTab(props.repoPath, id, renameValue.value)
         cancelRename()
+    }
+
+    function onShellTitle(id: string, title: string) {
+        terminalStore.setTerminalTitle(props.repoPath, id, title)
     }
 
     function cancelRename() {
@@ -771,6 +776,7 @@
                     :repo-path="repoPath"
                     :terminal-id="tab.id"
                     :visible="visible && paneIds.includes(tab.id)"
+                    @title="onShellTitle(tab.id, $event)"
                     @exit="emit('exit', tab.id)" />
                 <!-- Result ghost: only the new half is drawn, so the pointed pane's live content stays visible. -->
                 <div

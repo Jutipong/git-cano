@@ -11,15 +11,39 @@ export interface TerminalTab {
     number: number
     /** User-set tab name (double-click rename). Empty/null = derive from shell + number. */
     name: string | null
+    /** Title the program in the shell set (OSC 0/2, e.g. Claude Code), already cleaned by `cleanTerminalTitle`. */
+    title?: string | null
+}
+
+/** Spinner glyphs a TUI puts in front of its title (Claude Code: `· ✢ ✳ ✶ ✻ ✽`, braille spinners). */
+const TITLE_SPINNER_PREFIX = /^[\p{So}·\s]+/u
+/** The shell's own default title — ConPTY reports the exe path, and cmd shows `<exe path> - <command>` while one runs. */
+const TITLE_EXE_PREFIX = /^[A-Za-z]:\\.*?\.exe(?:\s+-\s+|$)/i
+
+/**
+ * Turns a raw OSC title into a tab label, or null when it carries nothing worth showing. The leading icon stays (see `terminalTitleText`
+ * for how it is kept still); the exe path is dropped so a plain shell keeps its "pwsh 1".
+ */
+export function cleanTerminalTitle(raw: string): string | null {
+    const title = raw.trim().replace(TITLE_EXE_PREFIX, '').trim()
+    return terminalTitleText(title) ? title : null
 }
 
 /**
- * Tab label: the user's rename wins, otherwise the shell name plus the tab's own number (cmd 1, cmd 2). The number belongs to the tab, not
- * to its slot — dragging a tab around, or closing its neighbour, never renames a live shell.
+ * A title without its leading spinner icon. Two titles with the same text are the same label: the store keeps the icon it already shows,
+ * so a working TUI never animates the tab (and never re-renders the strip) on every spinner frame.
+ */
+export function terminalTitleText(title: string | null | undefined): string {
+    return (title ?? '').replace(TITLE_SPINNER_PREFIX, '').trim()
+}
+
+/**
+ * Tab label: the user's rename wins, then the title the running program set, otherwise the shell name plus the tab's own number (cmd 1,
+ * cmd 2). The number belongs to the tab, not to its slot — dragging a tab around, or closing its neighbour, never renames a live shell.
  */
 export function terminalTabLabel(tab: TerminalTab): string {
     const custom = tab.name?.trim()
-    return custom || `${tab.shellLabel} ${tab.number}`
+    return custom || tab.title || `${tab.shellLabel} ${tab.number}`
 }
 
 /**
