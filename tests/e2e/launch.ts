@@ -235,9 +235,12 @@ async function launchTauri(repoPaths: string[], options: LaunchOptions): Promise
     const server = serveRenderer(httpPort)
     await waitForPort(bridgePort, 30_000)
 
-    const browserType = process.env.GITCANO_E2E_BROWSER === 'chromium' ? chromium : webkit
+    const useChromium = process.env.GITCANO_E2E_BROWSER === 'chromium'
+    const browserType = useChromium ? chromium : webkit
     const browser = await browserType.launch()
-    const page = await browser.newPage({ viewport: { width: 1400, height: 872 } })
+    // Headless Chromium rejects navigator.clipboard without these permissions; WebView2 and WebKit allow it, and WebKit rejects the names.
+    const permissions = useChromium ? ['clipboard-read', 'clipboard-write'] : []
+    const page = await browser.newPage({ viewport: { width: 1400, height: 872 }, permissions })
     await seedPage(page, repoPaths, workspaces)
     await page.goto(`http://127.0.0.1:${httpPort}/index.html?bridge=${bridgePort}`)
     await page.waitForSelector('.repo-tab, .app-empty', { timeout: 60_000 })

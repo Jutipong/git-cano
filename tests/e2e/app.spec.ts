@@ -324,7 +324,10 @@ function paneMargins(side: 'inline' | 'left' | 'right') {
         const box = paneSide === 'inline' ? body : document.querySelector<HTMLElement>(`.pane-frame.${paneSide}`)!
         const boxRect = box.getBoundingClientRect()
         const innerLeft = boxRect.left + box.clientLeft
-        const innerRight = innerLeft + box.clientWidth
+        // clientWidth is a rounded integer, so on a fractional-width box (split panes at a 1400px viewport) adding it to the
+        // exact left edge overshoots by half a pixel. Step in from the exact right edge instead: offsetWidth - clientLeft -
+        // clientWidth is the right border plus any scrollbar, both whole pixels.
+        const innerRight = boxRect.right - (box.offsetWidth - box.clientLeft - box.clientWidth)
         const row = pane.querySelector<HTMLElement>('.diff-line')!
         const rowRect = row.getBoundingClientRect()
         const lineNumberRect = row.querySelector<HTMLElement>('.ln')!.getBoundingClientRect()
