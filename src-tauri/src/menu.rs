@@ -25,7 +25,13 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let whats_new = MenuItemBuilder::with_id("whats-new", "What's new").build(app)?;
     let about = MenuItemBuilder::with_id("about", "About Git Cano").build(app)?;
 
-    let file = SubmenuBuilder::new(app, "File").item(&close_window).build()?;
+    let mut file = SubmenuBuilder::new(app, "File").item(&close_window);
+    if !cfg!(target_os = "macos") {
+        // Electron's `fileMenu` role: Exit on Windows, Quit on Linux (macOS keeps Quit in the app menu).
+        let label = if cfg!(windows) { "Exit" } else { "Quit" };
+        file = file.separator().item(&PredefinedMenuItem::quit(app, Some(label))?);
+    }
+    let file = file.build()?;
     let edit = SubmenuBuilder::new(app, "Edit")
         .undo()
         .redo()

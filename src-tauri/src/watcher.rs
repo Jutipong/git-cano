@@ -12,9 +12,11 @@ use std::time::Duration;
 
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use serde_json::json;
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio::time::Instant;
+
+use crate::state::AppState;
 
 const DEBOUNCE: Duration = Duration::from_millis(300);
 const WORKTREE_MAX_WAIT: Duration = Duration::from_secs(2);
@@ -40,9 +42,16 @@ struct RepoWatch {
     worktree: Option<RecommendedWatcher>,
 }
 
+/// What the debounce task is told: a raw change, or a close/disable that must drop what is still waiting to fire.
+enum Msg {
+    Changed(String, Source),
+    Drop(String, Option<Source>),
+}
+
 pub struct RepoWatcher {
     watches: Mutex<HashMap<String, RepoWatch>>,
-    tx: UnboundedSender<(String, Source)>,
+    tx: UnboundedSender<Msg>,
+    app: AppHandle,
 }
 
 /// `.git` top-level names that must not trigger a refresh (see the Electron watcher).
@@ -61,7 +70,8 @@ fn under_root_git(roots: &[PathBuf], path: &Path) -> bool {
 impl RepoWatcher {
     /// Starts the debounce task; events are emitted to the renderer as `repo:changed` with `[dir, source]`.
     pub fn new(app: AppHandle) -> Self {
-        let (tx, mut rx) = unbounded_channel::<(String, Source)>();
+        let (tx, mut rx) = unbounded_channel::<Msg>();
+        let handle = app.clone();
         tauri::async_runtime::spawn(async move {
             // key → (first event of the burst, deadline)
             let mut pending: HashMap<(String, Source), (Instant, Instant)> = HashMap::new();
@@ -72,7 +82,16 @@ impl RepoWatcher {
                 let next = pending.values().map(|(_, deadline)| *deadline).min();
                 tokio::select! {
                     event = rx.recv() => {
-                        let Some((dir, source)) = event else { break };
+                        let Some(msg) = event else { break };
+                        let (dir, source) = match msg {
+                            Msg::Changed(dir, source) => (dir, source),
+                            // Same as Electron's clearRepoChangeTimer: nothing may fire after the watcher is gone.
+                            // Going through the channel keeps the order with events sent just before.
+                            Msg::Drop(dir, only) => {
+                                pending.retain(|(d, s), _| *d != dir || only.is_some_and(|o| o != *s));
+                                continue;
+                            }
+                        };
                         let now = Instant::now();
                         let key = (dir, source);
                         let first = pending.get(&key).map(|(first, _)| *first).unwrap_or(now);
@@ -97,6 +116,7 @@ impl RepoWatcher {
         RepoWatcher {
             watches: Mutex::new(HashMap::new()),
             tx,
+            app: handle,
         }
     }
 
@@ -113,7 +133,7 @@ impl RepoWatcher {
                     return;
                 }
                 if event.paths.iter().any(|p| filter(p)) {
-                    let _ = tx.send((owned.clone(), source));
+                    let _ = tx.send(Msg::Changed(owned.clone(), source));
                 }
             }
             Err(e) => log::warn!(target: "repo", "{} watcher error for {owned}: {e}", source.as_str()),
@@ -139,11 +159,18 @@ impl RepoWatcher {
         let mut watch = RepoWatch::default();
         let git_root = git_dir.clone();
         let git_root_canon = git_dir.canonicalize().unwrap_or_else(|_| git_dir.clone());
+        let app = self.app.clone();
+        let owned = dir.to_string();
         if let Some(mut w) = self.make_watcher(dir, Source::Git, move |p| {
             // Only direct children of .git count here (the refs watcher covers refs/).
-            [&git_root, &git_root_canon]
-                .iter()
-                .any(|root| p.parent() == Some(root.as_path()) && !ignored_git_entry(p.file_name().and_then(|n| n.to_str()).unwrap_or("")))
+            let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            let direct_child = [&git_root, &git_root_canon].iter().any(|root| p.parent() == Some(root.as_path()));
+            let counts = direct_child && !ignored_git_entry(name);
+            // Remotes live in `.git/config` — drop the cached answer so the next refresh re-reads it.
+            if counts && name == "config" {
+                app.state::<AppState>().ref_caches.forget_remote(&owned);
+            }
+            counts
         }) {
             match w.watch(&git_dir, RecursiveMode::NonRecursive) {
                 Ok(()) => watch.git.push(w),
@@ -177,6 +204,7 @@ impl RepoWatcher {
 
     pub fn unwatch(&self, dir: &str) {
         self.lock().remove(dir);
+        let _ = self.tx.send(Msg::Drop(dir.to_string(), None));
     }
 
     /// Settings toggle: starts/stops the worktree watcher of every watched repo; `.git` watchers are untouched.
@@ -189,6 +217,7 @@ impl RepoWatcher {
                 }
                 self.worktree_watcher(&dir)
             } else {
+                let _ = self.tx.send(Msg::Drop(dir.clone(), Some(Source::Worktree)));
                 None
             };
             if let Some(watch) = self.lock().get_mut(&dir) {

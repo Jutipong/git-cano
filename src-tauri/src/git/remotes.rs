@@ -6,6 +6,7 @@ use std::path::Path;
 use serde::Serialize;
 
 use super::runner::{git, git_with_env};
+use crate::logger::mask_url;
 
 pub type AuthEnv = Vec<(String, String)>;
 
@@ -351,14 +352,22 @@ pub async fn test_remote_url(raw: &str, auth: &AuthEnv) -> RemoteTestResult {
     let env = env_refs(auth);
     let run = git_with_env(&cwd, &args, &env);
     match tokio::time::timeout(std::time::Duration::from_secs(20), run).await {
-        Ok(Ok(_)) => RemoteTestResult {
-            ok: true,
-            message: "Remote URL is reachable".into(),
-        },
-        Ok(Err(e)) => RemoteTestResult {
-            ok: false,
-            message: format!("Command failed: git ls-remote {url} HEAD\n{e}").chars().take(300).collect(),
-        },
+        Ok(Ok(_)) => {
+            log::info!(target: "git", "remote url test ok ({})", mask_url(url));
+            RemoteTestResult {
+                ok: true,
+                message: "Remote URL is reachable".into(),
+            }
+        }
+        Ok(Err(e)) => {
+            let message = format!("Command failed: git ls-remote {url} HEAD\n{e}");
+            // The message embeds the URL as typed, so it is masked as well (Electron only masks the `(url)` part).
+            log::warn!(target: "git", "remote url test failed ({}): {}", mask_url(url), mask_url(&message.chars().take(200).collect::<String>()));
+            RemoteTestResult {
+                ok: false,
+                message: message.chars().take(300).collect(),
+            }
+        }
         Err(_) => RemoteTestResult {
             ok: false,
             message: "Command timed out: git ls-remote".into(),

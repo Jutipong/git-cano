@@ -78,7 +78,7 @@ pub async fn git_with_env(dir: &Path, args: &[&str], extra_env: &[(&str, &str)])
     let output = cmd.output().await.map_err(|e| format!("spawn git: {e}"))?;
     let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
     let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
-    log::debug!(target: "git", "git {} → {} in {}ms", args.join(" "), output.status, started.elapsed().as_millis());
+    log::debug!(target: "git", "git {} → {} in {}ms", crate::logger::mask_url(&args.join(" ")), output.status, started.elapsed().as_millis());
     if output.status.success() || stderr.is_empty() {
         Ok(stdout)
     } else {

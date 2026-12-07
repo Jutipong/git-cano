@@ -85,7 +85,15 @@ pub async fn handle(app: &AppHandle, state: &AppState, channel: &str, args: &Arg
             .and_then(ok),
         "update:install" => crate::updater::install(app, &app.state::<crate::updater::PendingUpdate>()).and_then(|_| ok(true)),
         "update:openRelease" => crate::updater::open_release(app, &args.str(0)).and_then(ok),
-        "app:clipboardHasImage" => ok(false),
+        "app:clipboardHasImage" => ok(clipboard_has_image().await),
         _ => return None,
     })
+}
+
+/// arboard has no "is there an image" probe, so this reads the bitmap; a clipboard without one (or that cannot be opened) is `false`.
+/// The read can block on the OS clipboard, so it stays off the async worker.
+async fn clipboard_has_image() -> bool {
+    tauri::async_runtime::spawn_blocking(|| arboard::Clipboard::new().and_then(|mut clipboard| clipboard.get_image()).is_ok())
+        .await
+        .unwrap_or(false)
 }

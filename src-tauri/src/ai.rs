@@ -62,16 +62,41 @@ fn clean_provider(p: &str) -> String {
     }
 }
 
+/// One provider block, field by field like Electron's `clean`: a wrong-typed token/modelId becomes empty and bad `models` entries
+/// are dropped one at a time, so a single malformed entry never wipes the token and model id.
+fn provider_cfg(v: Option<&Value>) -> ProviderConfig {
+    let Some(obj) = v.and_then(Value::as_object) else {
+        return ProviderConfig::default();
+    };
+    let text = |key: &str| obj.get(key).and_then(Value::as_str).unwrap_or("").to_string();
+    let models = obj
+        .get("models")
+        .and_then(Value::as_array)
+        .map(|list| {
+            list.iter()
+                .filter_map(|m| {
+                    Some(GoModel {
+                        id: m.get("id")?.as_str()?.to_string(),
+                        name: m.get("name")?.as_str()?.to_string(),
+                        free: m.get("free").and_then(Value::as_bool),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    ProviderConfig {
+        token: text("token"),
+        model_id: text("modelId"),
+        models,
+    }
+}
+
 /// Reads `opencode.json`, accepting the legacy flat `{ token, modelId }` shape as the OpenCode Go config.
 pub fn get_config(app: &AppHandle) -> AiConfig {
     let raw: Value = std::fs::read_to_string(config_file(app))
         .ok()
         .and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or(Value::Null);
-    let provider_cfg = |v: Option<&Value>| -> ProviderConfig {
-        v.and_then(|v| serde_json::from_value::<ProviderConfig>(v.clone()).ok())
-            .unwrap_or_default()
-    };
     let legacy = raw.get("token").is_some_and(Value::is_string) || raw.get("modelId").is_some_and(Value::is_string);
     AiConfig {
         provider: clean_provider(raw.get("provider").and_then(Value::as_str).unwrap_or("")),
@@ -607,6 +632,20 @@ pub async fn list_models(app: &AppHandle, provider: &str, token: &str) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn provider_config_filters_bad_models_individually() {
+        let cfg = provider_cfg(Some(&json!({
+            "token": "t",
+            "modelId": 5,
+            "models": [{ "id": "a", "name": "A", "free": true }, { "id": 1, "name": "B" }, "x", null, { "id": "c" }, { "id": "d", "name": "D" }]
+        })));
+        assert_eq!((cfg.token.as_str(), cfg.model_id.as_str()), ("t", ""));
+        let ids: Vec<_> = cfg.models.iter().map(|m| m.id.as_str()).collect();
+        assert_eq!(ids, ["a", "d"]);
+        assert_eq!(cfg.models[0].free, Some(true));
+        assert!(provider_cfg(Some(&json!("nope"))).models.is_empty());
+    }
 
     #[test]
     fn families_by_bare_model_id() {

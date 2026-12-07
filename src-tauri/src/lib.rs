@@ -8,6 +8,7 @@ mod bridge;
 mod clone_name;
 mod git;
 mod ipc;
+mod logger;
 mod menu;
 mod migrate;
 mod open_in;
@@ -81,20 +82,12 @@ mod tests {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .plugin(
-            tauri_plugin_log::Builder::default()
-                .level(if cfg!(debug_assertions) {
-                    log::LevelFilter::Debug
-                } else {
-                    log::LevelFilter::Info
-                })
-                .build(),
-        )
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(state::AppState::default())
         .setup(|app| {
+            logger::init(app.handle());
             // First run after switching from the Electron build: bring its config files over (copy only, once). Skipped when the
             // data dir is overridden (tests must never read the user's real Electron files).
             if std::env::var_os("GIT_CANO_DATA_DIR").is_none()

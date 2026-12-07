@@ -2,6 +2,8 @@
 //! `stash.ts`, `files.ts`, `getRawPatch` / `stageHunks` in `changes.ts` and `getMarkdownImage` in `preview.ts`.
 
 use std::path::{Component, Path};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 
@@ -229,7 +231,7 @@ pub async fn add_ignore_rule(repo: &str, raw: &str) -> Result<IgnoreRuleResult, 
     }
     let root = run(repo, &["rev-parse", "--show-toplevel"]).await?.trim().to_string();
     let rule = if raw.starts_with("*.") {
-        let ext = raw.trim_start_matches('*');
+        let ext = raw.strip_prefix('*').unwrap_or(raw);
         if !(ext.starts_with('.') && ext.len() > 1 && !ext.contains('/')) {
             return Err("Enter an extension such as .log".into());
         }
@@ -312,8 +314,13 @@ pub async fn stage_hunks(repo: &str, file: &str, staged_view: bool, hunks: &[i64
     if patch.trim().is_empty() {
         return Err("Empty patch".into());
     }
-    // Lives in the repo's own git dir (linked worktrees included).
-    let tmp = resolve_git_dir(repo).join(format!("git-cano-patch-{}.patch", std::process::id()));
+    // Lives in the repo's own git dir (linked worktrees included). The counter keeps concurrent calls from sharing a file.
+    static PATCH_SEQ: AtomicU64 = AtomicU64::new(0);
+    let millis = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+    let tmp = resolve_git_dir(repo).join(format!(
+        "git-cano-patch-{millis}-{}.patch",
+        PATCH_SEQ.fetch_add(1, Ordering::Relaxed)
+    ));
     std::fs::write(&tmp, if patch.ends_with('\n') { patch } else { patch + "\n" }).map_err(|e| e.to_string())?;
     let tmp_str = tmp.to_string_lossy().into_owned();
     let mut args = vec!["apply", "--whitespace=nowarn", "--cached"];
@@ -323,10 +330,7 @@ pub async fn stage_hunks(repo: &str, file: &str, staged_view: bool, hunks: &[i64
     args.push(&tmp_str);
     let result = run(repo, &args).await;
     let _ = std::fs::remove_file(&tmp);
-    result.map(|_| ()).map_err(|e| {
-        let e = e.strip_prefix("error: ").unwrap_or(&e).to_string();
-        e.chars().take(300).collect()
-    })
+    result.map(|_| ()).map_err(|e| e.chars().take(300).collect())
 }
 
 // ---- markdown images ----

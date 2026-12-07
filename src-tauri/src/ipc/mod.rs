@@ -106,12 +106,32 @@ pub async fn dispatch(app: &AppHandle, channel: &str, args: Vec<Value>) -> IpcRe
         try_slice!(app::handle(&app, &state, &channel, &args));
         None
     };
-    let result = handled.unwrap_or_else(|| Err(format!("Not implemented in the Tauri shell yet: {channel}")));
+    let result = handled
+        .unwrap_or_else(|| Err(format!("Not implemented in the Tauri shell yet: {channel}")))
+        .map_err(|e| clean_error_message(&e));
     match &result {
         Ok(_) => log::debug!(target: "ipc", "{channel} ok {}ms", started.elapsed().as_millis()),
         Err(e) => log::warn!(target: "ipc", "{channel} ERR {}", e.trim_end()),
     }
     result
+}
+
+/// `err.message.replace(/^Error:\s*(spawn|fatal:)?\s*/i, '')` from Electron's `ipcErrorMessage`: strips a leading `error:` (any case),
+/// plus `spawn` / `fatal:` only when they directly follow it — a message starting with plain `fatal:` stays as is.
+fn clean_error_message(message: &str) -> String {
+    let has_prefix = message.get(..6).is_some_and(|p| p.eq_ignore_ascii_case("error:"));
+    if !has_prefix {
+        return message.to_string();
+    }
+    let rest = message[6..].trim_start();
+    let rest = if rest.get(..5).is_some_and(|p| p.eq_ignore_ascii_case("spawn")) {
+        &rest[5..]
+    } else if rest.get(..6).is_some_and(|p| p.eq_ignore_ascii_case("fatal:")) {
+        &rest[6..]
+    } else {
+        rest
+    };
+    rest.trim_start().to_string()
 }
 
 #[tauri::command]
@@ -124,13 +144,27 @@ pub fn dispatch_send(channel: &str, args: &[Value]) {
     match channel {
         "app:log" => {
             let level = args.first().and_then(Value::as_str).unwrap_or("info");
-            let message = args.get(1).and_then(Value::as_str).unwrap_or("");
+            let message = crate::logger::summarize(args.get(1));
             match level {
                 "error" => log::error!(target: "renderer", "{message}"),
                 "warn" => log::warn!(target: "renderer", "{message}"),
                 _ => log::info!(target: "renderer", "{message}"),
             }
         }
-        other => log::warn!("unhandled ipc_send channel: {other}"),
+        other => log::warn!(target: "ipc", "unhandled ipc_send channel: {other}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::clean_error_message;
+
+    #[test]
+    fn error_prefix_is_stripped_like_electron() {
+        assert_eq!(clean_error_message("error: Your local changes"), "Your local changes");
+        assert_eq!(clean_error_message("Error: fatal: bad"), "bad");
+        assert_eq!(clean_error_message("fatal: not a repo"), "fatal: not a repo");
+        assert_eq!(clean_error_message("ERROR:   spawn x"), "x");
+        assert_eq!(clean_error_message("something error: x"), "something error: x");
     }
 }
