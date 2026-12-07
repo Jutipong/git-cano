@@ -108,27 +108,32 @@ pnpm tauri build --bundles nsis
 
 ## ผลทดสอบ
 
-เครื่อง: Windows ___ (build ___), CPU ___, RAM ___
+เครื่อง: Windows 11 Pro (build 26300), CPU AMD Ryzen 5 4600H, RAM 16 GB
 
 | ส่วน | ผล (✅ / ❌ / ⏭ ข้าม) | หมายเหตุ |
 |---|---|---|
-| 2. `cargo test` | | passed ___ / failed ___ |
-| 3. e2e (Chromium) | | passed ___ / failed ___ |
-| 4.1 เปิด repo | | |
-| 4.2 diff / ชื่อไฟล์ | | |
-| 4.3 watcher | | |
-| 4.4 commit + undo | | |
-| 4.5 fetch / push / pull | | |
-| 4.6 เปิด terminal | | |
-| 4.7 pwsh | | |
-| 4.8 cmd | | |
-| 4.9 ไทยใน terminal | | |
-| 4.10 ไทยใน opencode | | |
-| 4.11 Open in | | |
-| 4.12 AI test | | |
-| 4.13 copy / paste | | |
-| 4.14 Ctrl+W | | |
-| 4.15 ซูม | | |
-| 5. installer ติดตั้งได้ | | |
-| 5. memory Electron | | ___ MB, CPU ___ % |
-| 5. memory Tauri | | ___ MB, CPU ___ % |
+| 2. `cargo test` | ✅ | passed 75 / failed 0 |
+| 3. e2e (Chromium) | ✅ | passed 147 / failed 0 (skipped 40) — ต้องแก้ test harness 2 จุด: ให้ permission clipboard กับ Chromium และวัด margin จากขอบขวาจริงแทน `clientWidth` ที่ถูกปัดเศษ |
+| 4.1 เปิด repo | ✅ | Ctrl+O เปิด dialog `Select Folder` ของ Windows; graph / branch / วันที่ `dd/mm/yyyy hh:mm` ครบ |
+| 4.2 diff / ชื่อไฟล์ | ✅ | ชื่อ ASCII ไม่ถูกตัดหาง; ชื่อไฟล์ภาษาไทยใน commit เคยขึ้นเป็น `"\340\270..."` และ diff ว่าง — แก้แล้วทั้งสองฝั่ง (`-c core.quotepath=false` ทุกคำสั่ง: `runner.rs` / simple-git `config` ใน `repo.ts`) |
+| 4.3 watcher | ✅ | ไฟล์ใหม่ขึ้นใน Changes ใน ~0.9 วินาที |
+| 4.4 commit + undo | ✅ | |
+| 4.5 fetch / push / pull | ✅ | push / pull กับ bare remote ในเครื่อง; fetch กับ GitHub (HTTPS + token) |
+| 4.6 เปิด terminal | ✅ | |
+| 4.7 pwsh | ✅ | `pwsh 1` |
+| 4.8 cmd | ✅ | `cmd 1`; บรรทัดคำสั่งที่ cmd echo กลับมาไม่มีสระบน/ล่าง (`สวสด`) แต่ output ถูก — pwsh ไม่เป็น |
+| 4.9 ไทยใน terminal | ✅ | |
+| 4.10 ไทยใน opencode | ✅ | พิมพ์ยาว + backspace ไม่มีข้อความหายหรือค้าง (เช็คจาก buffer ของ xterm) |
+| 4.11 Open in | ✅ | VS Code (ไม่มี Rider / Visual Studio ในเครื่อง) |
+| 4.12 AI test | ⚠️ | ส่งถึง OpenRouter แต่ตอบ `User not found.` = key ไม่ถูกต้อง/ถูกยกเลิก (key เดียวกับ Electron) และ Electron ยังไม่ได้เลือก model |
+| 4.13 copy / paste | ✅ | รวมข้อความไทย |
+| 4.14 Ctrl+W | ✅ | confirm "Close repo" แล้วปิด tab + จบ shell หน้าต่างยังอยู่ |
+| 4.15 ซูม | ✅ | 125% ทั้งหน้า; ดับเบิลคลิกใน terminal เลือกคำตรงตำแหน่ง |
+
+ข้อ 4 ทดสอบโดยควบคุม WebView2 ตัวจริงผ่าน CDP (`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=…`) ไม่ใช่การพิมพ์ด้วยมือ — การพิมพ์ไทยผ่าน IME จริงยังไม่ได้ลอง
+| 5. installer ติดตั้งได้ | ✅ | `Git Cano_1.9.12_x64-setup.exe` 3.49 MiB (Electron 121.3 MiB) ติดตั้งแบบ `/S` ไปที่ `%LOCALAPPDATA%\Git Cano` อยู่ร่วมกับตัว Electron ได้ |
+| 5. memory Electron | ✅ | 189.1 MB (4 process), CPU 0.02 % |
+| 5. memory Tauri | ✅ | 147.8 MB (`git-cano.exe` 13.6 + WebView2 6 process), CPU 0.03 % — น้อยกว่า Electron ~22 % |
+
+ข้อ 5 วัดด้วย repo ชุดเดียวกัน 8 ตัว (session `Main` ของตัว Electron, active = git-cano) หลังเปิดแอปและปล่อยไว้ ~1 นาที โดยรวม private working
+set (คอลัมน์ Memory ของ Task Manager) ของทุก process ใต้แอป และวัด CPU เฉลี่ย 15 วินาที เทียบกับทุก core
