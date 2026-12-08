@@ -96,8 +96,19 @@ describe('cleanTerminalTitle', () => {
         expect(cleanTerminalTitle('C:\\WINDOWS\\system32\\cmd.exe')).toBeNull()
     })
 
+    it('drops an elevated shell title that prefixes the exe path', () => {
+        expect(
+            cleanTerminalTitle('Administrator: C:\\Program Files\\WindowsApps\\Microsoft.PowerShell_7.7.0.0_x64__8wekyb3d8bbwe\\pwsh.exe')
+        ).toBeNull()
+        expect(cleanTerminalTitle('ผู้ดูแลระบบ: C:\\WINDOWS\\system32\\powershell.exe')).toBeNull()
+    })
+
     it('keeps the command cmd shows after its exe path', () => {
         expect(cleanTerminalTitle('C:\\WINDOWS\\system32\\cmd.exe - claude')).toBe('claude')
+    })
+
+    it('keeps the command cmd shows after an elevated exe path', () => {
+        expect(cleanTerminalTitle('Administrator: C:\\WINDOWS\\system32\\cmd.exe - claude')).toBe('claude')
     })
 
     it('keeps ordinary titles, including a leading ~ path', () => {
