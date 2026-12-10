@@ -16,6 +16,7 @@
         currentPlatform,
         formatCombo,
         formatComboMac,
+        SYNC_SHORTCUT_ALIASES,
         type CustomShortcutId,
         type ShortcutGroupId,
     } from '../utils/shortcuts'
@@ -65,11 +66,12 @@
         return formatComboFor(combo).split('+')
     }
 
-    /** Effective combos for one row: the customized value on this platform, plus double-Shift for the palette. */
+    /** Effective combos for one row: the customized value on this platform, plus double-Shift for the palette and the fixed sync aliases. */
     function shortcutCombos(id: string): string[] {
         if (!isCustomizable(id)) return SHORTCUTS.find(shortcut => shortcut.id === id)![platform]
         const combos = [ui.getShortcut(id, platform)]
         if (id === 'commandPalette') combos.push('Shift+Shift')
+        if (id === 'fetch' || id === 'pull' || id === 'push') combos.push(SYNC_SHORTCUT_ALIASES[id])
         return combos
     }
 

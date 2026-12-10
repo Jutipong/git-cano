@@ -9,7 +9,7 @@
     import { useSyncStore } from '../stores/sync'
     import { useTerminalStore } from '../stores/terminal'
     import { useUiStore } from '../stores/ui'
-    import { formatCombo } from '../utils/shortcuts'
+    import { formatCombo, SYNC_SHORTCUT_ALIASES } from '../utils/shortcuts'
     import { useTabSlider } from '../utils/tabSlider'
     import CloseXIcon from './CloseXIcon.vue'
     import OpenInButton from './OpenInButton.vue'
@@ -237,7 +237,7 @@
                 class="sync-chip primary-action"
                 :class="{ 'has-count': repo?.ahead }"
                 :disabled="!!syncBusy || !repo"
-                :title="`Push (${formatCombo(ui.getShortcut('push'))})`"
+                :title="`Push (${formatCombo(ui.getShortcut('push'))} / ${formatCombo(SYNC_SHORTCUT_ALIASES.push)})`"
                 aria-label="Push"
                 @click="actPush()">
                 <ThinkSpinner
@@ -261,7 +261,7 @@
                 class="sync-chip action-pull"
                 :class="{ 'has-count': repo?.behind }"
                 :disabled="!!syncBusy || !repo"
-                :title="`Pull (${formatCombo(ui.getShortcut('pull'))})`"
+                :title="`Pull (${formatCombo(ui.getShortcut('pull'))} / ${formatCombo(SYNC_SHORTCUT_ALIASES.pull)})`"
                 aria-label="Pull"
                 @click="actPull()">
                 <ThinkSpinner
@@ -284,7 +284,7 @@
             <button
                 class="sync-chip action-fetch"
                 :disabled="!!syncBusy || !repo"
-                :title="`Fetch (${formatCombo(ui.getShortcut('fetch'))})`"
+                :title="`Fetch (${formatCombo(ui.getShortcut('fetch'))} / ${formatCombo(SYNC_SHORTCUT_ALIASES.fetch)})`"
                 aria-label="Fetch"
                 @click="actFetch()">
                 <ThinkSpinner
