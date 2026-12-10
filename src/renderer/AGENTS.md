@@ -221,8 +221,9 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   only when `isWindows` (`utils/shortcuts.ts`), and main forces them off outside win32
   (`setStatusAccelerators()` in `main/git.ts`). The Performance group itself is cross-platform now:
   "Watch working tree for changes" (`app:get/setWorktreeWatcher`, default on) is shown everywhere and
-  applies immediately to open repos. "Use GPU for rendering" (`app:get/setHardwareAcceleration`, default
-  off) renders only on Windows (`isWindows`) and is read once at launch, so it applies after a restart: main
+  applies immediately to open repos. "Rendering" (`CPU render` | `GPU render`; `app:get/setHardwareAcceleration`,
+  default off = CPU render) shows only on Windows (`isWindows`) and is read once at launch, so it applies after a
+  restart: main
   calls `app.disableHardwareAcceleration()` before ready (`main/index.ts`).
   Settings → Terminal hides its shell section the same
   way (Command Prompt / Windows PowerShell / PowerShell 7 render only when `isWindows`; elsewhere the

@@ -52,8 +52,8 @@ every spawn. Keep that sweep too — the git envs we inject ourselves are added 
   "Watch working tree for changes" is on (default), the repo root recursively for worktree edits. The setting lives in
   `<userData>/settings.json` (`worktreeWatcher`, missing = on) behind `app:get/setWorktreeWatcher`; toggling applies
   immediately to every open repo — keep the separate `.git`/worktree maps so a toggle never restarts the `.git` watcher.
-- Settings → General → Performance → "Use GPU for rendering" (`hardwareAcceleration` in `settings.json`, missing = off,
-  Windows only) is read once at the top of `index.ts`: `app.disableHardwareAcceleration()` must run before the app is
+- Settings → General → Performance → "Rendering" (`CPU render` | `GPU render`; `hardwareAcceleration` in `settings.json`,
+  missing = off, Windows only) is read once at the top of `index.ts`: `app.disableHardwareAcceleration()` must run before the app is
   ready, so `app:setHardwareAcceleration` only persists and the change applies on the next launch.
   Next to it, `index.ts` appends `enable-features=NetworkServiceInProcess2`: Chromium's network service runs inside
   the main process instead of a ~13 MB utility process. Only renderer fetches and update downloads use it.

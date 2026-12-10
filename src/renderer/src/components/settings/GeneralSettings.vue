@@ -23,7 +23,7 @@
     // Performance toggles persisted main-side in settings.json
     const statusAccelerators = ref(false)
     const worktreeWatcher = ref(true)
-    // GPU switch (Windows only): both shells read it once at launch.
+    // Rendering (Windows only): both shells read it once at launch.
     const showHardwareAcceleration = isWindows
     const hardwareAcceleration = ref(false)
     onMounted(async () => {
@@ -53,14 +53,14 @@
         }
     }
 
-    async function toggleHardwareAcceleration() {
-        const next = !hardwareAcceleration.value
-        hardwareAcceleration.value = next
+    async function setHardwareAcceleration(enabled: boolean) {
+        if (enabled === hardwareAcceleration.value) return
+        hardwareAcceleration.value = enabled
         try {
-            await window.api.setHardwareAcceleration(next)
-            notify('Restart Git Cano to apply the GPU setting', 'info')
+            await window.api.setHardwareAcceleration(enabled)
+            notify('Restart Git Cano to apply the rendering setting', 'info')
         } catch (error) {
-            hardwareAcceleration.value = !next
+            hardwareAcceleration.value = !enabled
             notify(errorMessage(error), 'error')
         }
     }
@@ -323,17 +323,40 @@
                     <span
                         id="hardware-acceleration-label"
                         class="settings-row-label"
-                        >Use GPU for rendering</span
+                        >Rendering</span
                     >
                     <span class="settings-row-hint">
-                        Off saves about 40 MB of memory; the screen is drawn on the CPU instead. Turn on for very large or
-                        high-resolution displays. Takes effect after restarting Git Cano.
+                        <template v-if="hardwareAcceleration"
+                            >Uses about 40 MB more memory; the screen is drawn on the GPU. Smoother on very large or high-resolution
+                            displays. Takes effect after restarting Git Cano.</template
+                        >
+                        <template v-else
+                            >Saves about 40 MB of memory; the screen is drawn on the CPU. Best for most displays. Takes effect after
+                            restarting Git Cano.</template
+                        >
                     </span>
                 </div>
-                <AppSwitch
-                    :model-value="hardwareAcceleration"
-                    labelled-by="hardware-acceleration-label"
-                    @update:model-value="toggleHardwareAcceleration" />
+                <div
+                    class="segmented settings-segmented"
+                    role="group"
+                    aria-labelledby="hardware-acceleration-label">
+                    <button
+                        type="button"
+                        class="segmented-btn labeled"
+                        :class="{ active: !hardwareAcceleration }"
+                        :aria-pressed="!hardwareAcceleration"
+                        @click="setHardwareAcceleration(false)">
+                        CPU render
+                    </button>
+                    <button
+                        type="button"
+                        class="segmented-btn labeled"
+                        :class="{ active: hardwareAcceleration }"
+                        :aria-pressed="hardwareAcceleration"
+                        @click="setHardwareAcceleration(true)">
+                        GPU render
+                    </button>
+                </div>
             </div>
         </div>
     </section>
