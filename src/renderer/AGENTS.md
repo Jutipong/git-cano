@@ -333,7 +333,9 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   its search box for next match). When adding a shortcut, add the entry to
   `SHORTCUTS` (with `group` + `mac`/`win` keys) and wire the handler.
 - Sync defaults (`SYNC_SHORTCUT_DEFAULTS`): Push `Ctrl+ArrowUp`, Pull
-  `Ctrl+ArrowDown`, Fetch `Ctrl+Shift+ArrowDown`. `eventToCombo()` normalizes
+  `Ctrl+ArrowDown`, Fetch `Ctrl+Shift+ArrowDown`. Fixed secondary aliases
+  (`SYNC_SHORTCUT_ALIASES`, not editable and not cleared by Reset) always run alongside them:
+  Fetch `Ctrl+Shift+F`, Pull `Ctrl+Shift+L`, Push `Ctrl+Shift+P`. `eventToCombo()` normalizes
   events to canonical combos (`Cmd` counts as `Ctrl`); `formatCombo()` renders
   arrows (`ArrowUp` → `↑`) for `kbd` display and TabBar tooltips,
   `formatComboMac()` renders the macOS column (`Ctrl` → `⌘`).
@@ -352,18 +354,22 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   palette, Toggle / focus terminal. Click Change… under macOS or Windows then press keys
   (`Esc` cancels, capture listener while recording), combos must include `Ctrl`/`Cmd` (`isValidSyncCombo`),
   conflicts with fixed combos (`Ctrl+=, -, 0` zoom, `Ctrl+W` close tab / terminal tab,
-  terminal tabs `Ctrl+T` / `Ctrl+Tab` / `Ctrl+Shift+Tab` / `Alt+Shift+←→`, split-pane focus `Alt+←→↑↓`, `Alt+Enter` terminal full height) or other customized ids
+  terminal tabs `Ctrl+T` / `Ctrl+Tab` / `Ctrl+Shift+Tab` / `Alt+Shift+←→`, split-pane focus `Alt+←→↑↓`, `Alt+Enter` terminal full height,
+  the fixed sync aliases `Ctrl+Shift+F/L/P`) or other customized ids
   on the same platform are rejected (`isReservedCombo`). `?` and zoom stay fixed.
   Overrides live in `ui.shortcutOverrides` as `{ [id]: { mac?, win? } }` (persisted, invalid or
   default-equal values are pruned, legacy single-string values migrate to both platforms) with `getShortcut(id, platform?)` /
   `setShortcut(id, combo, platform?)` / `resetShortcuts` plus a Default button (confirmed). `ShortcutsModal.vue`
   shows the effective value on the platform it runs on (customized or default). Settings lists each shortcut in
   macOS (`⌘`) / Windows columns with a separate Change… button each; Command palette keeps double-Shift fixed.
-- App.vue sync handling skips while typing in inputs (where `Ctrl+Arrows`
-  are word jumps), while the command palette is open (owns Arrows), with no
-  repo, or while busy. Customizable shortcuts match canonical combos, so
-  `Ctrl` and `⌘` both work.
-- Current set: Fetch `Ctrl+Shift+↓`, Pull `Ctrl+↓`, Push `Ctrl+↑`,
+- App.vue sync handling for the customizable (arrow) defaults skips while typing in inputs
+  (where `Ctrl+Arrows` are word jumps), while the command palette is open (owns Arrows), with no
+  repo, or while busy. The fixed aliases instead live in `handleAppShortcut()` (checked after the
+  customizable combos, so a pre-existing custom binding on `Ctrl+Shift+F/L/P` keeps winning) and
+  fire everywhere except palette-open/no-repo/busy — including a focused terminal or text input.
+  Customizable shortcuts match canonical combos, so `Ctrl` and `⌘` both work.
+- Current set: Fetch `Ctrl+Shift+↓` / `Ctrl+Shift+F`, Pull `Ctrl+↓` / `Ctrl+Shift+L`,
+  Push `Ctrl+↑` / `Ctrl+Shift+P` (the letter combos are the fixed aliases above),
   Command palette `Ctrl+P`/double-Shift, Open repo `Ctrl+O`, Clone repo `Ctrl+N`, Close tab
   `Ctrl+W` (fixed, works while typing — closes the active terminal tab, behind the same confirm as
   its ✕, while the keyboard is inside a terminal panel, otherwise the active repo tab behind the
@@ -403,7 +409,8 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
 - **App shortcuts run twice on purpose**: `App.vue` registers the bubble-phase `keydown` handler and
   a capture-phase twin (`onKeyDownCapture`) that runs `handleAppShortcut()` for the app-level combos
   (open repo, clone, settings, palette, terminal toggle, terminal tabs, Ctrl+Tab / Ctrl+Shift+Tab /
-  Alt+Shift+←→ / Alt+arrows in a split / Ctrl+W / Alt+Enter / Alt+R / Alt+F4 into a focused terminal, commit search). The capture gate routes Ctrl/Cmd **and** Alt — only the exact app
+  Alt+Shift+←→ / Alt+arrows in a split / Ctrl+W / Alt+Enter / Alt+R / Alt+F4 into a focused terminal, commit search, the fixed sync
+  aliases `Ctrl+Shift+F/L/P`). The capture gate routes Ctrl/Cmd **and** Alt — only the exact app
   combos act, every other Alt key still reaches the shell. xterm stops
   propagation of character keys, so without the capture listener every one of those combos dies while
   a shell has the keyboard. The capture handler calls `stopPropagation()` after acting, so the bubble
@@ -414,7 +421,9 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   through the header ✕'s confirm) while the terminal panel is
   focused: they belong to the app like in Windows Terminal, so a focused TUI never sees a press that
   actually moves (it loses readline's delete-word for Ctrl+W, its Alt+Arrow word motion while a split
-  is on screen, and the `ESC+CR` Alt+Enter may carry for TUIs).
+  is on screen, and the `ESC+CR` Alt+Enter may carry for TUIs). The fixed sync aliases
+  `Ctrl+Shift+F/L/P` are the other deliberate exception and are not panel-scoped: they fire from a
+  focused shell too, so the shell/TUI there loses its `^F`/`^P`/`^L` to fetch/pull/push.
 - **Double-Shift stays in the bubble handler**: it must not fire while typing in text fields
   (`input` / `textarea` / `contenteditable`), or capital letters would open the palette. The xterm
   helper textarea is the one exemption (`.terminal-panel .xterm`), so the palette opens from a
