@@ -93,3 +93,36 @@ test('a pushed tag is marked on remote, a local-only tag stays unmarked', async 
     })
     expect(await pushed.locator('.tag-on-remote').evaluate(el => getComputedStyle(el).color)).toBe(orange)
 })
+
+test('the Ctrl+Shift+F/L/P aliases fetch, pull and push like the buttons', async () => {
+    fs.appendFileSync(path.join(fx.remote.main, 'readme.md'), 'shortcut change\n')
+    await page.evaluate(async (repo: string) => {
+        const api = (window as unknown as { api: any }).api
+        await api.stageAll(repo)
+        await api.commitWithAmend('feat: shortcut change', false, repo)
+    }, fx.remote.main)
+
+    await page.locator('.graph-row').first().click()
+    await page.keyboard.press('Control+Shift+P')
+    await expect.poll(() => git(fx.remote.bare, ['rev-parse', 'main'])).toBe(git(fx.remote.main, ['rev-parse', 'HEAD']))
+
+    git(fx.remote.peer, ['pull', '--ff-only'])
+    fs.writeFileSync(path.join(fx.remote.peer, 'peer-alias.txt'), 'peer alias change\n')
+    git(fx.remote.peer, ['add', 'peer-alias.txt'])
+    git(fx.remote.peer, ['commit', '-m', 'feat: peer alias change'])
+    git(fx.remote.peer, ['push'])
+
+    await page.keyboard.press('Control+Shift+F')
+    await expect
+        .poll(() =>
+            page.evaluate(() => {
+                const api = (window as unknown as { api: any }).api
+                return api.status().then((status: { behind: number }) => status.behind)
+            })
+        )
+        .toBeGreaterThan(0)
+
+    await page.keyboard.press('Control+Shift+L')
+    await expect.poll(() => fs.existsSync(path.join(fx.remote.main, 'peer-alias.txt'))).toBe(true)
+    await expect.poll(() => git(fx.remote.main, ['rev-parse', 'HEAD'])).toBe(git(fx.remote.peer, ['rev-parse', 'HEAD']))
+})
