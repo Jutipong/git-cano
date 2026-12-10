@@ -122,6 +122,9 @@ test('the Ctrl+Shift+F/L/P aliases fetch, pull and push like the buttons', async
         )
         .toBeGreaterThan(0)
 
+    // behind flips as soon as fetch updates the ref, but the fetch action holds the busy gate until
+    // its refresh finishes — an alias pressed inside that window is dropped, so wait for the overlay.
+    await expect(page.locator('.busy-overlay')).toBeHidden()
     await page.keyboard.press('Control+Shift+L')
     await expect.poll(() => fs.existsSync(path.join(fx.remote.main, 'peer-alias.txt'))).toBe(true)
     await expect.poll(() => git(fx.remote.main, ['rev-parse', 'HEAD'])).toBe(git(fx.remote.peer, ['rev-parse', 'HEAD']))
