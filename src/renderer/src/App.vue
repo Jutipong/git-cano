@@ -49,7 +49,7 @@
     } from './utils/panelLayout'
     import { beginPersistenceBurst, endPersistenceBurst } from './utils/persistStorage'
     import { promptDialog } from './utils/prompt'
-    import { eventToCombos, formatCombo, mainKeysOf } from './utils/shortcuts'
+    import { eventToCombos, formatCombo, mainKeysOf, SYNC_SHORTCUT_ALIASES } from './utils/shortcuts'
     import { SPLASH_MIN_MS } from './utils/splash'
     import {
         layoutRects,
@@ -480,7 +480,8 @@
          * Alt+←→ while the terminal panel is focused (next / previous tab, wrapping), Ctrl+W while it is focused (closes the shell's tab),
          * Alt+Enter while it is focused (toggles full height; elsewhere it toggles fullscreen on the diff / preview / conflict overlay on
          * top), Alt+R while it is focused (renames the active tab), Alt+F4 while it is focused (closes the panel through the header ✕'s
-         * confirm) and commit-search focus. Returns true when it handled the combo (and preventDefault()s it).
+         * confirm), commit-search focus and the fixed sync aliases (Ctrl+Shift+F/L/P for fetch/pull/push — captured before xterm, so a
+         * focused shell/TUI loses its ^F/^P/^L to them). Returns true when it handled the combo (and preventDefault()s it).
          *
          * This runs twice on purpose. xterm stops propagation of character keys, so a focused shell would otherwise swallow Ctrl+P / Ctrl+,
          * / Ctrl+O entirely — the capture-phase listener below grabs them first and stops the event there, which also keeps the
@@ -598,6 +599,25 @@
                 event.preventDefault()
                 graphView.value?.focusSearch()
                 return true
+            }
+            // Fixed secondary sync aliases (Ctrl+Shift+F/L/P). Placed after the customizable checks above so a pre-existing custom
+            // binding on one of these combos keeps winning; the capture-phase twin also reaches them from a focused shell.
+            if (!repoStore.commandPaletteOpen && repoStore.repo) {
+                if (combos.includes(SYNC_SHORTCUT_ALIASES.fetch)) {
+                    event.preventDefault()
+                    void syncStore.fetch(repoStore.refreshWithTags)
+                    return true
+                }
+                if (combos.includes(SYNC_SHORTCUT_ALIASES.pull)) {
+                    event.preventDefault()
+                    void syncStore.pull(repoStore.refreshWithTags)
+                    return true
+                }
+                if (combos.includes(SYNC_SHORTCUT_ALIASES.push)) {
+                    event.preventDefault()
+                    void syncStore.push(repoStore.refresh)
+                    return true
+                }
             }
             return false
         }

@@ -5,6 +5,7 @@ import {
     SHORTCUTS,
     SHORTCUT_DEFAULTS,
     SHORTCUT_GROUPS,
+    SYNC_SHORTCUT_ALIASES,
     eventToCombo,
     eventToCombos,
     formatCombo,
@@ -34,6 +35,13 @@ describe('eventToCombo', () => {
         expect(eventToCombo(keyEvent('ArrowDown', { ctrl: true, shift: true }))).toBe('Ctrl+Shift+ArrowDown')
         expect(eventToCombo(keyEvent('a', { ctrl: true }))).toBe('Ctrl+A')
         expect(eventToCombo(keyEvent(' ', { ctrl: true }))).toBe('Ctrl+Space')
+    })
+
+    it('normalizes the fixed sync aliases, including from the physical key on a Thai layout', () => {
+        expect(eventToCombo(keyEvent('F', { ctrl: true, shift: true }))).toBe('Ctrl+Shift+F')
+        expect(eventToCombo(keyEvent('l', { ctrl: true, shift: true, code: 'KeyL' }))).toBe('Ctrl+Shift+L')
+        expect(eventToCombo(keyEvent('พ', { ctrl: true, shift: true, code: 'KeyP' }))).toBe('Ctrl+Shift+P')
+        expect(eventToCombo(keyEvent('P', { meta: true, shift: true }))).toBe('Ctrl+Shift+P')
     })
 
     it('treats Cmd as Ctrl and rejects modifier-only presses', () => {
@@ -112,6 +120,12 @@ describe('isReservedCombo', () => {
         expect(isReservedCombo('Ctrl+K', { push: 'Ctrl+K' })).toBe(true)
         expect(isReservedCombo('Ctrl+K', { push: 'Ctrl+K' }, 'push')).toBe(false)
         expect(isReservedCombo('Ctrl+J', { push: 'Ctrl+K' })).toBe(false)
+    })
+
+    it('reserves the fixed sync aliases so no customizable id can take them', () => {
+        expect(isReservedCombo(SYNC_SHORTCUT_ALIASES.fetch, {})).toBe(true)
+        expect(isReservedCombo(SYNC_SHORTCUT_ALIASES.pull, {})).toBe(true)
+        expect(isReservedCombo(SYNC_SHORTCUT_ALIASES.push, {})).toBe(true)
     })
 
     it('reserves the fixed terminal tab combos', () => {
