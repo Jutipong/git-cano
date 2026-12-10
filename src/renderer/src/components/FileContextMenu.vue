@@ -20,6 +20,7 @@
     import { useMenuKeyboard } from '../utils/menuKeyboard'
     import { editorTargetOptions, fetchOpenInTargets, peekOpenInTargets } from '../utils/openIn'
     import { isBrowserPreviewPath, isPreviewablePath } from '../utils/preview'
+    import { isMac } from '../utils/shortcuts'
     import MenuHeader from './MenuHeader.vue'
 
     import type { ToastKind } from '../stores/uiTransient'
@@ -193,11 +194,23 @@
         return slash > 0 ? path.slice(0, slash) : 'Repository root'
     })
 
+    /** A folder opens itself; a file is revealed (selected) in its containing folder. */
+    const folderActionLabel = computed(() =>
+        props.menu?.directory ? 'Open folder' : isMac ? 'Reveal in Finder' : 'Show in Explorer'
+    )
+    /** A deleted file is no longer on disk, so there is nothing to reveal or open. */
+    const canShowFolderAction = computed(() => !!props.menu?.repoPath && !props.menu.deleted && !props.menu.missingFromWorktree)
+
     function menuStyle() {
         const menu = props.menu
         if (!menu) return {}
         // Header + section labels ≈ 110px, rows 30px, the Open in strip ≈ 44px.
-        const rows = 3 + (isPreviewable.value ? 1 : 0) + (canOpenInBrowser.value ? 1 : 0) + (menu.workdir && !menu.deleted ? 1 : 0)
+        const rows =
+            3 +
+            (canShowFolderAction.value ? 1 : 0) +
+            (isPreviewable.value ? 1 : 0) +
+            (canOpenInBrowser.value ? 1 : 0) +
+            (menu.workdir && !menu.deleted ? 1 : 0)
         const estimatedHeight = 110 + rows * 30 + (canOpenInEditor.value ? 44 : 0) + (menu.ignored ? 90 : 0)
         return {
             left: `${Math.max(8, Math.min(menu.x, window.innerWidth - 350))}px`,
@@ -229,6 +242,16 @@
         if (!menu?.repoPath) return
         emit('close')
         window.api.openFileInBrowser(menu.repoPath, menu.path).catch(error => notify(errorMessage(error), 'error'))
+    }
+
+    function openFolderOrReveal() {
+        const menu = props.menu
+        if (!menu?.repoPath) return
+        emit('close')
+        const request = menu.directory
+            ? window.api.openInFolder(`${menu.repoPath}/${menu.path}`)
+            : window.api.revealInFolder(menu.repoPath, menu.path)
+        request.catch(error => notify(errorMessage(error), 'error'))
     }
 
     async function addIgnoreRule(rule: string) {
@@ -278,6 +301,16 @@
                 width="15"
                 height="15" />
         </MenuHeader>
+        <button
+            v-if="canShowFolderAction"
+            class="file-context-menu-item ctx-item blue"
+            @click="openFolderOrReveal()">
+            <Folder
+                class="ctx-ic"
+                width="14"
+                height="14" />
+            <span class="ctx-text">{{ folderActionLabel }}</span>
+        </button>
         <div class="ctx-label">Inspect</div>
         <button
             class="file-context-menu-item ctx-item blue"

@@ -338,3 +338,18 @@ export function openFileInBrowser(repoPath: string, file: string): Promise<void>
         if (errorMessage) throw new Error(errorMessage)
     })
 }
+
+/**
+ * Opens the file's containing folder in the OS file manager with the file selected. A file that no longer exists in the worktree has
+ * nothing to select, so the parent folder opens on its own instead.
+ */
+export function revealInFolder(repoPath: string, file: string): Promise<void> {
+    const filePath = path.resolve(repoPath, file)
+    try {
+        fs.statSync(filePath)
+    } catch {
+        return openFolder(path.dirname(filePath))
+    }
+    shell.showItemInFolder(filePath)
+    return Promise.resolve()
+}

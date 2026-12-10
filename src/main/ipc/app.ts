@@ -15,6 +15,7 @@ import {
     openTerminal,
     openVisualStudio,
     openVSCode,
+    revealInFolder,
 } from '../openIn'
 import { downloadUpdate, installUpdate, isAutoUpdateSupported, openReleasePage } from '../updater'
 
@@ -138,6 +139,7 @@ export function registerAppIpc(): void {
     handle('app:openInVSCode', (dir: string) => openVSCode(dir as string))
     handle('app:openFileInEditor', (target: EditorTarget, repoPath: string, file: string) => openFileInEditor(target, repoPath, file))
     handle('app:openFileInBrowser', (repoPath: string, file: string) => openFileInBrowser(repoPath as string, file as string))
+    handle('app:revealInFolder', (repoPath: string, file: string) => revealInFolder(repoPath as string, file as string))
     handle('app:getOpenInTargets', (dir: string) => getOpenInTargets(dir as string))
     handle('app:openInKiro', (dir: string) => openKiro(dir as string))
     handle('app:openInRider', (dir: string) => openRider(dir as string))
