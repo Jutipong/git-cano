@@ -93,6 +93,9 @@ Follow this checklist in order:
    write) comes from `GH_TOKEN`, from `%TEMP%\opencode\gh-token.txt` when the
    user drops it there, or from the credential Git already stored for
    github.com (`git credential fill`) — read it into a variable, never echo it.
+   This Electron release (the `1.x` line) is the one marked **latest**: installed
+   Electron builds up to 1.9.15 still check `/releases/latest`, so a Tauri (`2.x`)
+   release must never take that mark — see `docs/tauri-release.md` on the `tauri` branch.
 8. Verify the release lists all three assets and `latest.yml` names the new
    version. `release/` is gitignored and never committed; macOS `.dmg`s only
    ship when built on a Mac.

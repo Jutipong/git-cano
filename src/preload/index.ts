@@ -105,7 +105,8 @@ const api = {
     setHardwareAcceleration: (enabled: boolean): Promise<boolean> => call('app:setHardwareAcceleration', enabled),
     getLastCloneRoot: (): Promise<string> => call('app:getLastCloneRoot'),
     updateCanAuto: (): Promise<boolean> => call('update:canAuto'),
-    updateDownload: (): Promise<string> => call('update:download'),
+    /** `tag` is the release the update check found; the Tauri app downloads that release's feed, Electron's updater finds it itself. */
+    updateDownload: (tag?: string): Promise<string> => call('update:download', tag),
     updateInstall: (): Promise<boolean> => call('update:install'),
     openReleasePage: (url: string): Promise<void> => call('update:openRelease', url),
     onUpdateProgress: (callback: (progress: UpdateProgress) => void): (() => void) => {

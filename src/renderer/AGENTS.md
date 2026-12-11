@@ -482,11 +482,16 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
 
 ## Updates UI (renderer)
 
-- Update checks hit `GET repos/Jutipong/git-cano/releases/latest` from the renderer
+- Update checks hit `GET repos/Jutipong/git-cano/releases?per_page=50` from the renderer
   (CSP `connect-src` in `src/renderer/index.html` must keep allowing `api.github.com`;
-  `script-src` keeps `'wasm-unsafe-eval'` for the terminal's Sixel decoder).
-  `updater.checkForUpdate()` compares `tag_name` against `window.api.getVersion()`
-  (leading `v` stripped, numeric segments, release beats prerelease).
+  `script-src` keeps `'wasm-unsafe-eval'` for the terminal's Sixel decoder) — never `/releases/latest`.
+  **Two version lines share the repo**: the Electron app ships `1.x` and stops there, the Tauri app is `2.x`.
+  `releasesForApp()` keeps only releases on the running app's major (no drafts; pre-releases only when the
+  running build is itself a pre-release), and both the check and What's new go through it, so neither app is
+  ever offered the other's release. `checkForUpdate()` takes the newest of those and compares it with
+  `window.api.getVersion()` via `compareVersions()` (leading `v` stripped, numeric segments, release beats
+  prerelease, pre-releases in semver order). `updateDownload(tag)` passes the found tag on: the Tauri app reads
+  that release's `latest.json`; Electron's updater ignores it and refuses another major itself.
 - Sidebar update button (`Sidebar.vue`, green `.update-version-btn`) renders on
   `available` (`lucide:circle-arrow-up` = Download), `downloading` (spinner
   with % title) and `downloaded` (`lucide:rotate-cw` = restart to install) — never on
@@ -505,7 +510,7 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   launch — a mismatch on a non-empty value means the app was just updated, so
   `updater.changelogOpen` flips and the modal opens once. A blank value is a fresh
   install and must never open it. Notes come from GitHub release bodies
-  (`loadReleases()` → `releases?per_page=10`, loaded once per session, failure leaves
+  (`loadReleases()` → the same list through `releasesForApp()`, the newest 10 shown, loaded once per session, failure leaves
   `releases` empty and the modal says so — never an `ErrorDialog`). Layout (design 6B): the
   version list on the left (installed / new badges), the picked release on the right, opening
   on the pending update, else the installed version; the footer swaps Close for Later +
