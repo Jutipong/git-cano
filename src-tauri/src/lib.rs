@@ -81,7 +81,7 @@ fn open_link_window(
     let blank = tauri::WebviewUrl::External("about:blank".parse().expect("about:blank is a valid URL"));
     let page_sized = features.size().is_some();
     let app_name = app.package_info().name.clone();
-    let mut builder = tauri::WebviewWindowBuilder::new(app, label, blank)
+    let builder = tauri::WebviewWindowBuilder::new(app, label, blank)
         .window_features(features)
         .title(&app_name)
         .browser_accelerator_keys(false)
@@ -91,9 +91,7 @@ fn open_link_window(
             let _ = window.set_title(if untitled { &app_name } else { &title });
         });
     #[cfg(windows)]
-    {
-        builder = builder.additional_browser_args(browser_args);
-    }
+    let builder = builder.additional_browser_args(browser_args);
     #[cfg(not(windows))]
     let _ = browser_args;
     match builder.build() {
