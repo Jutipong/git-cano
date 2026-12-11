@@ -426,9 +426,8 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
 - Busy gate: while `uiTransient.busy` is set, shortcuts are ignored — except app zoom
   and close tab, which are intentionally handled above the gate in `App.vue`
   (close tab still no-ops on busy and on unknown indexes via its own guards).
-  The native Close-window `CmdOrCtrl+W` accelerator is rebound to
-  `CmdOrCtrl+Shift+W` in `setupMenu()` (`main/index.ts`) so `Ctrl/Cmd+W`
-  reaches the renderer.
+  `Ctrl/Cmd+W` reaches the renderer: Windows/Linux have no menu bar, and on macOS
+  `setupMenu()` (`main/index.ts`) rebinds File → Close to `Cmd+Shift+W`.
 
 ## Feedback: toasts & error dialog
 
@@ -502,7 +501,7 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   on the pending update, else the installed version; the footer swaps Close for Later +
   Download update / Downloading n% / Install & restart while that newer release is waiting. `changelogOpen` is the
   single flag behind all three entry points: the auto-open, the What's new link in the
-  Settings nav footer, and the native Window menu. Body text is rendered as plain text — `utils/changelog.ts`
+  Settings nav footer, and the macOS Window menu. Body text is rendered as plain text — `utils/changelog.ts`
   `parseReleaseNotes()` splits `## Area` / `### Improvements|Bugfixes` / bullets into sections
   of `stripMarkdown()`ed strings — never `v-html`, never add a markdown library. Its footer follows the app-standard action row (`.changelog-actions`:
   `border-top` separator, `align-items: center`, plain `btn` + `btn primary` / `btn success`) — do not go

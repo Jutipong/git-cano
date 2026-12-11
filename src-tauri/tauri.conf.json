@@ -21,6 +21,7 @@
         "minHeight": 600,
         "backgroundColor": "#0f0f14",
         "dragDropEnabled": false,
+        "browserAcceleratorKeys": false,
         "create": false
       }
     ],

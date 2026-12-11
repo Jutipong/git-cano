@@ -397,13 +397,14 @@ flows (merge/cherry-pick/rebase continuations) are owned by abort — never jour
   `update:error`), exposed via `update:*` IPC (`preload/index.ts`, typed in
   `shared/types.ts`). `isAutoUpdateSupported()` is win32 + packaged;
   everything else falls back to `update:openRelease`.
-- The native Window menu is hand-written in `setupMenu()` (`main/index.ts`) on both
-  platforms, because the stock `windowMenu` role can't be extended; it holds only
-  What's new and About Git Cano → the repo. macOS's app menu is hand-written too, with
-  `{ role: 'about', visible: false }` to hide the stock About dialog. On Windows/Linux
-  the Close role stays as a `visible: false` item purely to keep the
-  `Cmd/Ctrl+Shift+W` close-window accelerator registered — dropping it outright would
-  take the shortcut with it.
+- Windows/Linux have **no menu bar** (`Menu.setApplicationMenu(null)` in `setupMenu()`,
+  `main/index.ts`): nothing in it was used, so there is no Reload / DevTools / zoom /
+  close-window accelerator either. What's new lives in the Tools modal. macOS keeps a
+  menu (the screen-top bar always shows one, and Cmd+C/V/A need the Edit menu): a
+  hand-written app menu with `{ role: 'about', visible: false }` to hide the stock About
+  dialog, File → Close on Cmd+Shift+W, Edit, View → fullscreen only, and a hand-written
+  Window menu (the stock `windowMenu` role can't be extended) with What's new and About
+  Git Cano → the repo. The Tauri build (`src-tauri/src/menu.rs`) mirrors this.
 - Release flow & checklist live in the root `AGENTS.md` → Releasing. Per version the
   Setup `.exe` comes from `pnpm dist:win` (NSIS) and the Mac arm64 dmg from
   `pnpm dist:mac`; the `latest.yml` next to the Setup `.exe` is required — it is the

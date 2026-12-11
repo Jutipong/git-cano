@@ -364,3 +364,24 @@ Branch `tauri` (10 commit จาก `main` 1.9.12) ทำให้ git-cano ร�
    - ที่ยังเฉพาะ Electron: `terminal.spec.ts` (Windows, ดัก `webContents.send` / `shell.openExternal`), `memory-bench.spec.ts`
    - `app.spec.ts › …share the same margins` ได้ 13 แทน 12 px **ทั้งบน Electron และ Tauri/WebKit บน macOS** — เป็นเรื่อง layout ของ
      macOS ไม่ใช่ของ shell (บน Windows CI ผ่าน)
+
+## ปรับให้พฤติกรรมเท่า Electron (Windows)
+
+audit โค้ดสองฝั่ง แล้วทดสอบกับแอปจริงผ่าน CDP + คีย์จริงจาก OS
+
+1. **Rust backend:** ตรวจรูปใน clipboard ได้ (`arboard`, แปะ screenshot ลง TUI ใน terminal ได้), log แบบเดียวกับ Electron
+   (`logger.rs` แทน `tauri-plugin-log`), ตัด `error:` นำหน้า error ของ IPC, ล้าง cache `remote:has` เมื่อ `.git/config` เปลี่ยน,
+   ทิ้ง event `repo:changed` ที่ค้างตอนปิด repo / ปิด watcher, `opencode.json` ที่มี model เสียบางตัวไม่ลบ token ทิ้ง
+2. **ลิงก์ `target="_blank"`:** เปิดหน้าต่างใหม่ในแอป (title ตามหน้าเว็บ) เหมือน Electron — ปิด `open_js_links_on_click` ของ opener
+   plugin และสร้างหน้าต่างเองใน `on_new_window` (ต้องใช้ `additional_browser_args` ชุดเดียวกับหน้าต่างหลัก ไม่งั้น WebView2 สร้างไม่ได้);
+   หน้าต่างนี้ไม่ได้สิทธิ์ IPC (Electron ส่ง preload ไปให้หน้าต่างลูกด้วย — ไม่ได้ลอกมา)
+3. **ปุ่มลัดของ WebView2:** `browserAcceleratorKeys: false` — F5 / F12 / Alt+Left ไม่ทำงานเหมือน Electron; Ctrl+C/V/A ยังใช้ได้
+4. **เอาแถบเมนูออก (ทั้ง Electron และ Tauri) บน Windows/Linux** — ไม่มีใครใช้; macOS ยังมีเมนู (ไม่มี Reload / DevTools) จึงตัด feature
+   `devtools` ของ Tauri ออกด้วย
+   - เจอระหว่างทาง: wry ไม่ส่งต่อ accelerator ของ WebView2 ให้เมนู — คีย์ลัดของเมนูไม่ทำงานเลยตอน focus อยู่ในหน้าเว็บ (Ctrl+R / Ctrl+Shift+I ที่เคย
+     ใช้ได้มาจาก WebView2 เอง), `is_focused()` ของ tao เป็น false เมื่อ focus อยู่ใน WebView2, `PredefinedMenuItem::fullscreen` ไม่รองรับ
+     Windows, และ WebView2 ไม่มี API ปิด DevTools
+5. **ปิด terminal:** process ที่ผูกกับ console ของ terminal ตายตามทั้งตอนปิด tab / ปิดแอป; process ที่แยก console เอง (`Start-Process`)
+   รอดทั้งสอง shell (node-pty kill เฉพาะ console process list)
+
+**ค้างทดสอบบน macOS:** รายการอยู่ที่ [`tauri-mac-test.md`](./tauri-mac-test.md)
