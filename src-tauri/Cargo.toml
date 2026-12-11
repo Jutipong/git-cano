@@ -29,6 +29,7 @@ tokio-tungstenite = { version = "0.28", optional = true }
 futures-util = { version = "0.3", optional = true, default-features = false, features = ["sink", "std"] }
 arboard = "3"
 tokio = { version = "1", features = ["process", "sync", "time", "macros", "rt"] }
+rusty-leveldb = "4.0.2"
 
 [features]
 # Test bridge for the Playwright suite (see src/bridge.rs). Never part of a release build.

@@ -39,6 +39,9 @@ fn create_main_window_handle(app: &tauri::AppHandle) -> tauri::Result<()> {
     {
         builder = builder.additional_browser_args(&browser_args);
     }
+    if let Some(script) = app.try_state::<migrate::LocalStorageSeed>().and_then(|seed| seed.0.clone()) {
+        builder = builder.initialization_script(script);
+    }
     let handle = app.clone();
     builder = builder.on_new_window(move |url, features| open_link_window(&handle, url, features, &browser_args));
     if let Some(seed) = std::env::var_os("GIT_CANO_E2E_SEED") {
@@ -164,15 +167,13 @@ pub fn run() {
         .manage(state::AppState::default())
         .setup(|app| {
             logger::init(app.handle());
-            // First run after switching from the Electron build: bring its config files over (copy only, once). Skipped when the
-            // data dir is overridden (tests must never read the user's real Electron files).
-            if std::env::var_os("GIT_CANO_DATA_DIR").is_none()
-                && let Some(from) = migrate::electron_user_data()
-            {
+            // First run after switching from the Electron build: bring its config files and localStorage over (copy only, once).
+            if let Some(from) = migrate::source_dir() {
                 let imported = migrate::import(&from, &settings::data_dir(app.handle()));
                 if !imported.is_empty() {
                     log::info!(target: "app", "imported from the Electron build: {}", imported.join(", "));
                 }
+                app.manage(migrate::LocalStorageSeed(migrate::local_storage_script(&from, &settings::data_dir(app.handle()))));
             }
             let stored = settings::read(app.handle());
             let state = app.state::<state::AppState>();

@@ -351,7 +351,11 @@ Branch `tauri` (10 commit จาก `main` 1.9.12) ทำให้ git-cano ร�
    `%APPDATA%\git-cano`, `~/.config/git-cano`) มาไว้ในโฟลเดอร์ของ Tauri
    - คัดลอกอย่างเดียว ไม่แตะไฟล์ของ Electron; ไม่ทับไฟล์ที่ Tauri มีอยู่แล้ว; ทำครั้งเดียว (ไฟล์ marker); ไฟล์ที่มี token ตั้งสิทธิ์ 600
    - ข้ามเมื่อตั้ง `GIT_CANO_DATA_DIR` (เทสต์ไม่อ่านไฟล์จริงของผู้ใช้)
-   - **ยังไม่ครอบคลุม localStorage** (tab ของ workspace, ค่าตั้ง UI) — ต้องให้ Electron รุ่นสุดท้าย export
+   - **localStorage** (tab ของ workspace, ค่าตั้ง UI): Tauri อ่านเองจาก `Local Storage/leveldb` ของ Electron ด้วย `rusty-leveldb` —
+     copy โฟลเดอร์ไป temp ก่อนเปิด (Electron เปิดค้างได้ และ DB ของ Electron ไม่ถูกเขียน), เอาเฉพาะ key ของ origin `file://`
+     (แอปที่ติดตั้ง), แล้วใส่ให้หน้าต่างหลักผ่าน `initialization_script` เฉพาะตอน localStorage ของ Tauri ยังว่าง; ทำครั้งเดียว (marker
+     `.imported-local-storage-from-electron`); อ่านไม่ได้ก็ log warn แล้วลองใหม่รอบหน้า ไม่ต้องแก้ฝั่ง Electron
+   - เทสต์ชี้ไปที่โปรไฟล์ Electron ทดสอบได้ด้วย `GIT_CANO_ELECTRON_DIR` (ใช้คู่กับ `GIT_CANO_DATA_DIR` ได้)
    - `workspace.json` ใน `userData` เป็นไฟล์เก่าที่ไม่มีโค้ดไหนใช้แล้ว จึงไม่ย้าย
 2. ~~**CI บน Windows (`.github/workflows/tauri.yml`)**~~ — เพิ่มแล้วลบออก: ทดสอบบนเครื่อง Windows จริงแทนตาม
    [`tauri-windows-test.md`](./tauri-windows-test.md) (CI รอบที่รันไปเจอว่าเทสต์ interactive rebase ต้อง `cargo build` ก่อน

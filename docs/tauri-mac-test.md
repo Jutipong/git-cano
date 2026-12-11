@@ -54,6 +54,7 @@ Settings → AI → เลือก OpenRouter → คลิกลิงก์ `
 | 3.2 | ดูไฟล์ log `~/Library/Application Support/com.jutipong.git-cano/logs/git-cano.log` | มีไฟล์ บรรทัดรูปแบบ `<ISO เวลา> INFO  [app] ready (version …)` เหมือน Electron |
 | 3.3 | Clone / เลือกโฟลเดอร์ | หน้าต่างเลือกโฟลเดอร์มีปุ่ม New Folder |
 | 3.4 | `GIT_CANO_LOG_LEVEL=debug pnpm tauri:dev` | log มีบรรทัด DEBUG และ URL ที่มี token ถูกซ่อนเป็น `https://***@…` |
+| 3.5 | ใช้ Electron ที่ติดตั้งจริงสักพัก (เปลี่ยน theme, เปิดหลาย tab) แล้วปิด จากนั้นเปิด Tauri ครั้งแรก | theme / tab / workspace เหมือนใน Electron; log มี `imported localStorage from the Electron build: ...`; อ่านจาก `~/Library/Application Support/git-cano/Local Storage/leveldb` |
 
 ---
 
@@ -66,4 +67,4 @@ Settings → AI → เลือก OpenRouter → คลิกลิงก์ `
 | 0. cargo check / test / e2e | — | | |
 | 1.1–1.10 เมนู | | | |
 | 2.1–2.3 ลิงก์ | | | |
-| 3.1–3.4 อื่น ๆ | — | | |
+| 3.1–3.5 อื่น ๆ | — | | |
