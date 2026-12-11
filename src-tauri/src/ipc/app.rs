@@ -91,7 +91,7 @@ pub async fn handle(app: &AppHandle, state: &AppState, channel: &str, args: &Arg
         "app:getLastCloneRoot" => ok(settings::read(app).last_clone_root.unwrap_or_default()),
         // Not ported yet — answer like a machine without the feature so the UI stays usable.
         "update:canAuto" => ok(crate::updater::can_auto(app)),
-        "update:download" => crate::updater::download(app, &app.state::<crate::updater::PendingUpdate>())
+        "update:download" => crate::updater::download(app, &app.state::<crate::updater::PendingUpdate>(), &args.str(0))
             .await
             .and_then(ok),
         "update:install" => crate::updater::install(app, &app.state::<crate::updater::PendingUpdate>()).and_then(|_| ok(true)),

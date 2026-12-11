@@ -84,12 +84,44 @@ where
     }
 }
 
+/// The feed of the release the renderer's check found: the configured `…/releases/latest/download/latest.json` with `latest` swapped
+/// for `download/<tag>`. The release marked latest on GitHub stays on the Electron app's 1.x line, which has no Tauri feed.
+fn feed_url(app: &AppHandle, tag: &str) -> Result<tauri::Url, String> {
+    let tag = tag.trim();
+    if tag.is_empty() || !tag.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_')) {
+        return Err("No update found".into());
+    }
+    let configured = app
+        .config()
+        .plugins
+        .0
+        .get("updater")
+        .and_then(|u| u.get("endpoints"))
+        .and_then(|e| e.get(0))
+        .and_then(|e| e.as_str())
+        .ok_or("No update feed configured")?;
+    tauri::Url::parse(&feed_for_tag(configured, tag)?).map_err(|e| e.to_string())
+}
+
+fn feed_for_tag(configured: &str, tag: &str) -> Result<String, String> {
+    const LATEST: &str = "/releases/latest/download/";
+    if !configured.contains(LATEST) {
+        return Err(format!("Update feed is not a releases/latest URL: {configured}"));
+    }
+    Ok(configured.replacen(LATEST, &format!("/releases/download/{tag}/"), 1))
+}
+
 /// Re-validates through the feed, then downloads (progress as `update:progress`). Resolves with the downloaded version.
-pub async fn download(app: &AppHandle, pending: &PendingUpdate) -> Result<String, String> {
+pub async fn download(app: &AppHandle, pending: &PendingUpdate, tag: &str) -> Result<String, String> {
     if !can_auto(app) {
         return Err("Automatic download is only available in the installed Windows app".into());
     }
-    let updater = app.updater().map_err(|e| e.to_string())?;
+    let feed = feed_url(app, tag)?;
+    let updater = app
+        .updater_builder()
+        .endpoints(vec![feed])
+        .and_then(|builder| builder.build())
+        .map_err(|e| e.to_string())?;
     let update = with_retry("checkForUpdates", || async { updater.check().await.map_err(|e| e.to_string()) })
         .await?
         .ok_or("No update found")?;
@@ -177,5 +209,14 @@ mod tests {
             "Could not reach GitHub. Check your connection and try again."
         );
         assert_eq!(friendly("Error: No update found"), "No update found");
+    }
+
+    #[test]
+    fn feed_points_at_the_found_release_not_latest() {
+        assert_eq!(
+            feed_for_tag("https://github.com/Jutipong/git-cano/releases/latest/download/latest.json", "v2.0.0-preview.2").unwrap(),
+            "https://github.com/Jutipong/git-cano/releases/download/v2.0.0-preview.2/latest.json"
+        );
+        assert!(feed_for_tag("https://example.com/latest.json", "v2.0.0").is_err());
     }
 }
