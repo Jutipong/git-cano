@@ -20,6 +20,12 @@ export default defineConfig({
         },
     },
     plugins: [
+        // The page's CSP meta is written for Electron. A meta policy applies on top of the one Tauri sends (`tauri.conf.json`), so
+        // without Tauri's IPC origins every invoke was blocked from its fetch transport and fell back to the slower postMessage one.
+        {
+            name: 'tauri-ipc-csp',
+            transformIndexHtml: html => html.replace("connect-src 'self'", "connect-src 'self' ipc: http://ipc.localhost"),
+        },
         vue(),
         Icons({
             compiler: 'vue3',
