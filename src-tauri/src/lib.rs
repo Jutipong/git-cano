@@ -54,7 +54,14 @@ fn create_main_window_handle(app: &tauri::AppHandle) -> tauri::Result<()> {
     if let Ok(script) = std::env::var("GIT_CANO_E2E_SCRIPT") {
         builder = builder.initialization_script(script);
     }
-    builder.build()?;
+    let window = builder.build()?;
+    // Electron's width/height and min sizes are the outer frame; the config gives Tauri's inner size.
+    size_outer_frame(&window, config.width, config.height);
+    if let (Some(min_width), Some(min_height)) = (config.min_width, config.min_height)
+        && let Some(inside) = inner_size_for_outer(&window, min_width, min_height)
+    {
+        let _ = window.set_min_size(Some(inside));
+    }
     Ok(())
 }
 
@@ -70,12 +77,15 @@ fn open_link_window(
     let label = format!("link-{}", OPENED.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
     let blank = tauri::WebviewUrl::External("about:blank".parse().expect("about:blank is a valid URL"));
     let page_sized = features.size().is_some();
+    let app_name = app.package_info().name.clone();
     let mut builder = tauri::WebviewWindowBuilder::new(app, label, blank)
         .window_features(features)
-        .title(url.as_str())
+        .title(&app_name)
         .browser_accelerator_keys(false)
-        .on_document_title_changed(|window, title| {
-            let _ = window.set_title(&title);
+        .on_document_title_changed(move |window, title| {
+            // Like Electron, a page without a <title> keeps the app name; WebView2 would report the URL instead.
+            let untitled = window.url().is_ok_and(|page| is_url_title(&title, &page));
+            let _ = window.set_title(if untitled { &app_name } else { &title });
         });
     #[cfg(windows)]
     {
@@ -97,14 +107,27 @@ fn open_link_window(
     }
 }
 
-/// Electron's default window size (800×600) is the outer frame, while Tauri only sets the inner size: measure the frame the OS
-/// drew and size the inside so the outside matches.
+/// Electron sizes a window by its outer frame, while Tauri only sets the inner size: measure the frame the OS drew and size the
+/// inside so the outside matches.
 fn size_outer_frame(window: &tauri::WebviewWindow, width: f64, height: f64) {
-    let (Ok(outer), Ok(inner), Ok(scale)) = (window.outer_size(), window.inner_size(), window.scale_factor()) else { return };
+    if let Some(inside) = inner_size_for_outer(window, width, height) {
+        let _ = window.set_size(inside);
+    }
+}
+
+/// Whether a document title is only the browser's stand-in for a page without one: empty, or the page's URL with or without its scheme.
+fn is_url_title(title: &str, page: &tauri::Url) -> bool {
+    let full = page.as_str();
+    let without_scheme = full.split_once("://").map_or(full, |(_, rest)| rest);
+    title.is_empty() || title == full || title == without_scheme
+}
+
+/// The inner size (physical pixels) that gives an outer frame of `width`×`height` logical pixels.
+fn inner_size_for_outer(window: &tauri::WebviewWindow, width: f64, height: f64) -> Option<tauri::PhysicalSize<u32>> {
+    let (Ok(outer), Ok(inner), Ok(scale)) = (window.outer_size(), window.inner_size(), window.scale_factor()) else { return None };
     let frame_width = f64::from(outer.width.saturating_sub(inner.width));
     let frame_height = f64::from(outer.height.saturating_sub(inner.height));
-    let inside = tauri::PhysicalSize::new((width * scale - frame_width).round() as u32, (height * scale - frame_height).round() as u32);
-    let _ = window.set_size(inside);
+    Some(tauri::PhysicalSize::new((width * scale - frame_width).round() as u32, (height * scale - frame_height).round() as u32))
 }
 
 /// WebView2 flags for the main window. Passing any flags replaces wry's defaults, so they are repeated here.
