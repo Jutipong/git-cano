@@ -83,6 +83,26 @@ function currentProcessPath(): string {
     return typeof value === 'string' ? value : ''
 }
 
+/**
+ * The standard pwsh install locations, independent of PATH: a GUI launch inherits the login-time
+ * PATH snapshot, which can predate the MSIX install that (re)adds WindowsApps to the user PATH —
+ * then the PATH scan below misses a Store install that is present and every shell falls back to cmd.
+ */
+function knownPwshLocations(): string[] {
+    const programFiles = process.env.ProgramFiles || 'C:\\Program Files'
+    const localAppData =
+        process.env.LOCALAPPDATA || (process.env.USERPROFILE ? path.join(process.env.USERPROFILE, 'AppData', 'Local') : '')
+    return [
+        path.join(programFiles, 'PowerShell', '7', 'pwsh.exe'),
+        localAppData ? path.join(localAppData, 'Microsoft', 'WindowsApps', 'pwsh.exe') : '',
+    ].filter(Boolean)
+}
+
+/** Spawn by full path when pwsh was found at a standard location — a stale PATH snapshot must not matter. */
+function pwshFile(): string {
+    return knownPwshLocations().find(shellFileExists) ?? 'pwsh.exe'
+}
+
 function hasPwsh(): boolean {
     if (pwshInstalled !== null) return pwshInstalled
     const exts = (process.env.PATHEXT || '.EXE').split(';').filter(Boolean)
@@ -95,6 +115,7 @@ function hasPwsh(): boolean {
                 return candidates.some(candidate => shellFileExists(candidate))
             })
         })
+    if (!pwshInstalled) pwshInstalled = knownPwshLocations().some(shellFileExists)
     return pwshInstalled
 }
 
@@ -149,7 +170,7 @@ function shellCommand(preferred: TerminalShell): { file: string; args: string[];
     // PowerShell 7 is the default, but it is installed separately: without it the request silently
     // resolves to Command Prompt so a fresh install still opens a working shell.
     if (preferred === 'pwsh')
-        return hasPwsh() ? { file: 'pwsh.exe', args: POWER_SHELL_ARGS, label: 'pwsh' } : { file: cmd, args: cmdArgs, label: 'cmd' }
+        return hasPwsh() ? { file: pwshFile(), args: POWER_SHELL_ARGS, label: 'pwsh' } : { file: cmd, args: cmdArgs, label: 'cmd' }
     if (preferred === 'powershell') return { file: 'powershell.exe', args: POWER_SHELL_ARGS, label: 'powershell' }
     return { file: cmd, args: cmdArgs, label: 'cmd' }
 }

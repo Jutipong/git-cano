@@ -28,9 +28,9 @@ export interface ShortcutDef {
 }
 
 export const SHORTCUTS: ShortcutDef[] = [
-    { id: 'fetch', label: 'Fetch', group: 'sync', mac: ['Ctrl+Shift+↓'], win: ['Ctrl+Shift+↓'] },
-    { id: 'pull', label: 'Pull', group: 'sync', mac: ['Ctrl+↓'], win: ['Ctrl+↓'] },
-    { id: 'push', label: 'Push', group: 'sync', mac: ['Ctrl+↑'], win: ['Ctrl+↑'] },
+    { id: 'fetch', label: 'Fetch', group: 'sync', mac: ['Ctrl+Shift+↓', 'Ctrl+Shift+F'], win: ['Ctrl+Shift+↓', 'Ctrl+Shift+F'] },
+    { id: 'pull', label: 'Pull', group: 'sync', mac: ['Ctrl+↓', 'Ctrl+Shift+L'], win: ['Ctrl+↓', 'Ctrl+Shift+L'] },
+    { id: 'push', label: 'Push', group: 'sync', mac: ['Ctrl+↑', 'Ctrl+Shift+P'], win: ['Ctrl+↑', 'Ctrl+Shift+P'] },
     { id: 'openRepo', label: 'Open repo', group: 'repo', mac: ['Ctrl+O'], win: ['Ctrl+O'] },
     { id: 'cloneRepo', label: 'Clone repo', group: 'repo', mac: ['Ctrl+N'], win: ['Ctrl+N'] },
     { id: 'closeTab', label: 'Close tab / terminal', group: 'repo', mac: ['Ctrl+W'], win: ['Ctrl+W'] },
@@ -70,6 +70,16 @@ export const SYNC_SHORTCUT_DEFAULTS: Record<SyncShortcutId, string> = {
     push: 'Ctrl+ArrowUp',
     pull: 'Ctrl+ArrowDown',
     fetch: 'Ctrl+Shift+ArrowDown',
+}
+
+/**
+ * Fixed secondary sync combos, always active alongside the customizable defaults above (not editable in Settings and not cleared by Reset).
+ * Unlike the arrow defaults they run in the capture-phase handler, so they also fire while the terminal panel has focus.
+ */
+export const SYNC_SHORTCUT_ALIASES: Record<SyncShortcutId, string> = {
+    fetch: 'Ctrl+Shift+F',
+    pull: 'Ctrl+Shift+L',
+    push: 'Ctrl+Shift+P',
 }
 
 /** Shortcuts customizable in Settings → Shortcuts. '?' and zoom stay fixed. */
@@ -141,6 +151,10 @@ const RESERVED_COMBOS = new Set([
     'Alt+ArrowDown',
     // Terminal full height while the panel has focus (captured before xterm); elsewhere the diff / preview / conflict fullscreen.
     'Alt+Enter',
+    // Fixed secondary sync aliases (captured before xterm, so they also fire from a focused shell).
+    'Ctrl+Shift+F',
+    'Ctrl+Shift+L',
+    'Ctrl+Shift+P',
 ])
 
 /** Punctuation keys whose `event.code` name differs from the character in a canonical combo. */

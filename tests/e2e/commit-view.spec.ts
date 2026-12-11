@@ -143,6 +143,16 @@ test('selecting commits fills the Changes panel; revisiting one shows it again',
     await expect(changedFiles().filter({ hasText: 'img.png' })).toBeVisible()
 })
 
+test('deleted commit files offer no reveal in the file manager', async () => {
+    await commitRow('chore: delete and rewrite').click()
+    await expect(changedFiles()).toHaveCount(4)
+    await changedFiles().filter({ hasText: 'old.txt' }).click({ button: 'right' })
+    await expect(page.locator('.file-context-menu')).toBeVisible()
+    await expect(page.locator('.file-context-menu-item', { hasText: /Reveal in Finder|Show in Explorer/ })).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.file-context-menu')).toHaveCount(0)
+})
+
 test('holding the arrow key through the graph lands on the last commit reached', async () => {
     const graph = page.locator('.graph-scroll')
     await commitRow('chore: delete and rewrite').click()

@@ -52,9 +52,11 @@ every spawn. Keep that sweep too — the git envs we inject ourselves are added 
   "Watch working tree for changes" is on (default), the repo root recursively for worktree edits. The setting lives in
   `<userData>/settings.json` (`worktreeWatcher`, missing = on) behind `app:get/setWorktreeWatcher`; toggling applies
   immediately to every open repo — keep the separate `.git`/worktree maps so a toggle never restarts the `.git` watcher.
-- Settings → General → Performance → "Use GPU for rendering" (`hardwareAcceleration` in `settings.json`, missing = off,
-  Windows only) is read once at the top of `index.ts`: `app.disableHardwareAcceleration()` must run before the app is
+- Settings → General → Performance → "Rendering" (`CPU render` | `GPU render`; `hardwareAcceleration` in `settings.json`,
+  missing = off, Windows only) is read once at the top of `index.ts`: `app.disableHardwareAcceleration()` must run before the app is
   ready, so `app:setHardwareAcceleration` only persists and the change applies on the next launch.
+  Next to it, `index.ts` appends `enable-features=NetworkServiceInProcess2`: Chromium's network service runs inside
+  the main process instead of a ~13 MB utility process. Only renderer fetches and update downloads use it.
 - `repo:changed` carries `(repoPath, source: 'git' | 'worktree')`. Worktree events are debounced 300ms with a 2s
   max-wait (continuous agent/build writes must not starve the panel); the renderer answers them with
   `refreshWorktreeStatus()` (status only), while `.git` events keep the full-refresh path.
@@ -397,6 +399,8 @@ flows (merge/cherry-pick/rebase continuations) are owned by abort — never jour
   `update:error`), exposed via `update:*` IPC (`preload/index.ts`, typed in
   `shared/types.ts`). `isAutoUpdateSupported()` is win32 + packaged;
   everything else falls back to `update:openRelease`.
+  `electron-updater` is loaded lazily (`loadUpdater()`, a dynamic `import()`) on the first download/install, never at
+  startup — it drags in ~150 modules, and update checks run in the renderer. Keep it out of every static import.
 - Windows/Linux have **no menu bar** (`Menu.setApplicationMenu(null)` in `setupMenu()`,
   `main/index.ts`): nothing in it was used, so there is no Reload / DevTools / zoom /
   close-window accelerator either. What's new lives in the Tools modal. macOS keeps a

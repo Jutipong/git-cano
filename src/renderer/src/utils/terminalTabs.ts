@@ -17,8 +17,11 @@ export interface TerminalTab {
 
 /** Spinner glyphs a TUI puts in front of its title (Claude Code: `· ✢ ✳ ✶ ✻ ✽`, braille spinners). */
 const TITLE_SPINNER_PREFIX = /^[\p{So}·\s]+/u
-/** The shell's own default title — ConPTY reports the exe path, and cmd shows `<exe path> - <command>` while one runs. */
-const TITLE_EXE_PREFIX = /^[A-Za-z]:\\.*?\.exe(?:\s+-\s+|$)/i
+/**
+ * The shell's own default title — ConPTY reports the exe path, and cmd shows `<exe path> - <command>` while one runs. An elevated
+ * shell prefixes it with a localized label (`Administrator: `), so allow one before the path.
+ */
+const TITLE_EXE_PREFIX = /^(?:[^\\\r\n]{1,40}:\s*)?[A-Za-z]:\\.*?\.exe(?:\s+-\s+|$)/i
 
 /**
  * Turns a raw OSC title into a tab label, or null when it carries nothing worth showing. The leading icon stays (see `terminalTitleText`

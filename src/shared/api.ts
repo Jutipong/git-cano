@@ -93,6 +93,7 @@ export function createApi(t: ApiTransport) {
         openFileInEditor: (target: EditorTarget, repoPath: string, file: string): Promise<void> =>
             t.invoke('app:openFileInEditor', target, repoPath, file),
         openFileInBrowser: (repoPath: string, file: string): Promise<void> => t.invoke('app:openFileInBrowser', repoPath, file),
+        revealInFolder: (repoPath: string, file: string): Promise<void> => t.invoke('app:revealInFolder', repoPath, file),
         getOpenInTargets: (dir: string): Promise<OpenInTargets> => t.invoke('app:getOpenInTargets', dir),
         openInRider: (dir: string): Promise<void> => t.invoke('app:openInRider', dir),
         openInVisualStudio: (dir: string): Promise<void> => t.invoke('app:openInVisualStudio', dir),

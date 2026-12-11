@@ -375,15 +375,24 @@ test('inline, split and compare share the same margins around the code', async (
         .evaluate(el => getComputedStyle(el).boxShadow)
     expect(lineNumberShadow).toContain('-8px 0px 0px')
 
+    // Split/compare panes are a half-width each, so their right edge can sit on a half pixel and round
+    // the 12px margin to 13 — the same ±1px snap tolerance the bottom-room checks below use.
+    const expectPaneMargins = async (side: 'left' | 'right') => {
+        const margins = await paneMargins(side)
+        expect(margins.left).toBe(8)
+        expect(Math.abs(margins.right - 12)).toBeLessThanOrEqual(1)
+        expect(margins.top).toBe(4)
+    }
+
     await showDiffMode('split')
     await scrollDiffBody('top')
-    expect(await paneMargins('left')).toEqual({ left: 8, right: 12, top: 4 })
-    expect(await paneMargins('right')).toEqual({ left: 8, right: 12, top: 4 })
+    await expectPaneMargins('left')
+    await expectPaneMargins('right')
 
     await showDiffMode('compare')
     await scrollDiffBody('top')
-    expect(await paneMargins('left')).toEqual({ left: 8, right: 12, top: 4 })
-    expect(await paneMargins('right')).toEqual({ left: 8, right: 12, top: 4 })
+    await expectPaneMargins('left')
+    await expectPaneMargins('right')
 
     await showDiffMode('inline')
 })
