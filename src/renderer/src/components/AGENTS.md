@@ -445,22 +445,22 @@ Panel/modal component patterns. Loaded automatically when working under
   through `window.api.setZoomFactor` (`webFrame.setZoomFactor` in preload); `TerminalView` re-fits the terminal
   grid when `ui.zoom` changes. If the app zoom itself is ever meant to leave terminal text unscaled, that is a
   separate product decision.
-- **A blinking caret is the TUI's repaint cadence, not a font property.** xterm draws the caret as a
-  cell of the grid (block/bar/underline/outline, `cursorBlink: true` here) and blinks it with a 1s
-  `step-end` CSS animation scoped to `.xterm-rows.focus` — so an unfocused terminal shows the steady
-  `cursorInactiveStyle` outline instead. The animation restarts whenever xterm rebuilds that cell's
-  span, and a TUI redraws the caret's row on every keystroke (and on every streamed frame), which is
-  why the caret looks solid while typing and blinks when idle. Reported "some fonts don't blink" is
-  the same thing one step removed: the font changes the TUI's layout/repaint (and colour-sequence)
-  cadence, not the caret. Do not "fix" it with DOM hacks; per-font behaviour here is expected.
+- **The caret does not blink (`cursorBlink: false`).** xterm's DOM renderer blinks it with an infinite 1s
+  `step-end` CSS animation, which kept a focused idle terminal at ~6% CPU — the same idle-CPU trap as the
+  other looping animations. Do not turn it back on. A TUI can still ask for a blinking caret itself
+  (DECSET 12); then the caret looks solid while typing, because xterm rebuilds that cell's span on every
+  redraw and the animation restarts. That is expected, so do not "fix" it with DOM hacks.
 - `markBars()` (TerminalView) tags spans that are a pure run of `▀` with `.terminal-bar`, and
   `modern-ui.css` paints a solid half-height `currentColor` layer behind them. That layer closes
   both the 1px seam against the filled row above and the per-cell antialiased vertical seams
   (opencode's `╹▀▀▀…` footer otherwise reads as stripes). The same pass tags meter spans
   (`████░░░`, sys-status's sidebar bars) with `.terminal-block` + `--block-count`, whose full-height
   background covers only the filled `█` cells so the `░` track keeps its dither. **Call it
-  synchronously from `term.onRender`** — xterm recycles and rewrites those spans on every refresh,
-  and a deferred `requestAnimationFrame` paints one frame of raw glyphs first. A TUI that repaints the
+  synchronously from `term.onRender`** — xterm rewrites those spans on every refresh,
+  and a deferred `requestAnimationFrame` paints one frame of raw glyphs first. It handles only the
+  rows in the event's `start..end` range (xterm builds fresh spans for those rows and leaves the
+  others alone) and skips any span with no U+2500–U+259F glyph. Scanning every span on screen per
+  render was the terminal's largest CPU cost under heavy output, so keep both limits. A TUI that repaints the
   bar every frame (opencode while streaming) then shows the footer as a dashed line the whole time.
   Do not raise the rows' `line-height` to fix the top seam: the opencode block-art wordmark only tiles
   at xterm's cell-height line-height (a taller line box shifts the `█` strokes off the row boundaries
@@ -524,7 +524,8 @@ Panel/modal component patterns. Loaded automatically when working under
   `minimumContrastRatio: 4.5` — the theme hands xterm only bg/fg/cursor/selection, so the 16 ANSI colours stay
   xterm's dark-background defaults and yellow/white output vanished on `light` / `light-retro` (it also lifts the
   default foreground, which is what keeps a light background picked in Settings → Terminal → Background readable);
-  xterm lifts only the cells below that ratio, so dark themes are untouched — and `scrollback: 5000` (was 1000).
+  xterm lifts only the cells below that ratio, so dark themes are untouched — and `scrollback: 2000` (the POC's
+  1000 was too short; 5000 cost ~7 MB per tab at 120 columns). The image addon keeps `storageLimit: 16` MB per tab.
 - **The terminal's body colour is the `Background` setting.** `themeColors()` (`TerminalView.vue`) reads the live
   tokens and hands them to `resolveTerminalColors()` (`utils/terminalSchemes.ts`): `theme` = `--canvas` (the old
   look, and the default), `soft` = `--surface-1`, `paper` = a fixed warm body with dark ink, `custom` =
