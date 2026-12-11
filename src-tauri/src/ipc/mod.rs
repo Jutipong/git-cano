@@ -15,7 +15,7 @@ mod merge;
 mod refs;
 mod remotes;
 pub(crate) mod repo;
-mod terminal;
+pub(crate) mod terminal;
 
 use serde_json::Value;
 use tauri::{AppHandle, Manager};

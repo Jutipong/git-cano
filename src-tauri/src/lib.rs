@@ -180,6 +180,7 @@ pub fn run() {
             state.set_worktree_watcher(stored.worktree_watcher != Some(false));
             app.manage(watcher::RepoWatcher::new(app.handle().clone()));
             app.manage(terminal::Terminals::default());
+            app.manage(ipc::terminal::TerminalChannel::default());
             app.manage(updater::PendingUpdate::default());
             // Windows / Linux have no menu bar, like the Electron build.
             #[cfg(target_os = "macos")]
@@ -200,6 +201,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             ipc::ipc,
             ipc::ipc_send,
+            ipc::terminal::terminal_subscribe,
             fonts::font_families,
             fonts::font_faces,
             fonts::font_file

@@ -3,7 +3,7 @@
  * both shells. Every request goes through one Rust command (`ipc`) carrying the same channel names and positional arguments as the
  * Electron handlers in `src/main/ipc/*`; events arrive as Tauri events whose payload is the positional argument array.
  */
-import { invoke } from '@tauri-apps/api/core'
+import { Channel, invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
 
@@ -32,6 +32,27 @@ function reviveImage<T>(value: T): T {
     return value
 }
 
+/**
+ * Terminal output arrives on one `Channel` (`terminal_subscribe` in `src-tauri/src/ipc/terminal.rs`) instead of Tauri events: an
+ * event is a script with the payload inlined, which a long output burst turns into gigabytes of script garbage in WebView2.
+ */
+const TERMINAL_EVENTS = new Set(['terminal:data', 'terminal:exit'])
+const terminalListeners = new Map<string, Set<(...args: unknown[]) => void>>()
+let terminalChannel: Channel<{ event: string; payload: unknown[] }> | null = null
+
+function onTerminalEvent(channel: string, listener: (...args: unknown[]) => void): () => void {
+    if (!terminalChannel) {
+        terminalChannel = new Channel(message => {
+            for (const each of terminalListeners.get(message.event) ?? []) each(...message.payload)
+        })
+        void invoke('terminal_subscribe', { channel: terminalChannel }).catch(() => {})
+    }
+    const set = terminalListeners.get(channel) ?? new Set()
+    set.add(listener)
+    terminalListeners.set(channel, set)
+    return () => set.delete(listener)
+}
+
 const transport: ApiTransport = {
     async invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
         try {
@@ -44,6 +65,7 @@ const transport: ApiTransport = {
         void invoke('ipc_send', { channel, args: toArgs(args) }).catch(() => {})
     },
     on(channel, listener) {
+        if (TERMINAL_EVENTS.has(channel)) return onTerminalEvent(channel, listener as (...args: unknown[]) => void)
         let disposed = false
         let unlisten: (() => void) | null = null
         void listen<unknown[]>(channel, event => {

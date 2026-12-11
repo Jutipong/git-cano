@@ -8,7 +8,8 @@ use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
+use std::time::{Duration, Instant};
 
 use portable_pty::{ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_system};
 use serde::Serialize;
@@ -265,6 +266,27 @@ fn take_utf8(pending: &mut Vec<u8>) -> String {
     text
 }
 
+/// How long a burst may gather after its first chunk, and how big it may get. Each message to the webview has a fixed cost, and a
+/// large one travels as a fetch rather than a script, so a long burst (a log dump, a TUI redraw) goes out as a few big messages.
+/// A few ms is far below one frame, so typing still echoes at once.
+const COALESCE_WINDOW: Duration = Duration::from_millis(4);
+const COALESCE_MAX_BYTES: usize = 256 * 1024;
+
+/// Waits for the next chunk, then appends every chunk that follows within `COALESCE_WINDOW` (up to `COALESCE_MAX_BYTES`) to
+/// `pending`. `None` once the reader has gone with nothing left; `Some(false)` when it went during this burst (flush, then stop).
+fn coalesce_chunks(chunks: &mpsc::Receiver<Vec<u8>>, pending: &mut Vec<u8>) -> Option<bool> {
+    pending.extend(chunks.recv().ok()?);
+    let deadline = Instant::now() + COALESCE_WINDOW;
+    while pending.len() < COALESCE_MAX_BYTES {
+        match chunks.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+            Ok(chunk) => pending.extend(chunk),
+            Err(mpsc::RecvTimeoutError::Timeout) => break,
+            Err(mpsc::RecvTimeoutError::Disconnected) => return Some(false),
+        }
+    }
+    Some(true)
+}
+
 impl Terminals {
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, Session>> {
         self.sessions.lock().unwrap_or_else(|p| p.into_inner())
@@ -331,25 +353,35 @@ impl Terminals {
             },
         );
 
-        let (emit_out, id_out, repo_out) = (Arc::clone(&emit), id.to_string(), repo.to_string());
+        let (chunks_tx, chunks_rx) = mpsc::channel::<Vec<u8>>();
         std::thread::spawn(move || {
             let mut buf = [0u8; 64 * 1024];
-            let mut pending = Vec::new();
             loop {
                 match reader.read(&mut buf) {
                     Ok(0) | Err(_) => break,
                     Ok(n) => {
-                        pending.extend_from_slice(&buf[..n]);
-                        let data = take_utf8(&mut pending);
-                        if !data.is_empty() {
-                            let payload = TerminalData {
-                                terminal_id: &id_out,
-                                repo_path: &repo_out,
-                                data,
-                            };
-                            emit_out("terminal:data", json!([payload]));
+                        if chunks_tx.send(buf[..n].to_vec()).is_err() {
+                            break;
                         }
                     }
+                }
+            }
+        });
+        let (emit_out, id_out, repo_out) = (Arc::clone(&emit), id.to_string(), repo.to_string());
+        std::thread::spawn(move || {
+            let mut pending = Vec::new();
+            while let Some(open) = coalesce_chunks(&chunks_rx, &mut pending) {
+                let data = take_utf8(&mut pending);
+                if !data.is_empty() {
+                    let payload = TerminalData {
+                        terminal_id: &id_out,
+                        repo_path: &repo_out,
+                        data,
+                    };
+                    emit_out("terminal:data", json!([payload]));
+                }
+                if !open {
+                    break;
                 }
             }
         });
