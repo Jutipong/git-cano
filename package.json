@@ -25,6 +25,7 @@
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
     "tauri:web": "vite build --config vite.tauri.config.ts",
+    "tauri:release": "node scripts/tauri-release.mjs",
     "uplib": "pnpm update --latest"
   },
   "dependencies": {

@@ -319,9 +319,9 @@ Branch `tauri` (10 commit จาก `main` 1.9.12) ทำให้ git-cano ร�
 
 | # | ความเสี่ยง | ระดับ | ทางจัดการ |
 |---|---|---|---|
-| 1 | **Windows ยังไม่ได้ทดสอบเลย** (build, WebView2, ConPTY + ไทยใน TUI, pwsh, Open in, memory) | สูง | build + ทดสอบบนเครื่อง Windows; เพิ่ม job CI (Playwright ต่อ WebView2 ผ่าน CDP) |
-| 2 | **ย้ายผู้ใช้ Electron → Tauri**: identifier เดียวกันแต่โฟลเดอร์ข้อมูลคนละที่; localStorage (workspace, ตั้งค่า UI) อยู่ใน leveldb ของ Electron | สูง | Electron รุ่นสุดท้าย export ข้อมูล (ไฟล์ใน userData + localStorage เป็น JSON) → Tauri import ตอนเปิดครั้งแรก, แล้วให้ updater ของ Electron พาไปหน้า/ไฟล์ของ Tauri |
-| 3 | **Signing key ของ updater** ยังไม่มี | กลาง | `pnpm tauri signer generate` แล้วเก็บ private key ไว้นอก repo |
+| 1 | ~~Windows ยังไม่ได้ทดสอบเลย~~ — ทดสอบแล้ว: e2e กับ backend Rust, แอปจริงผ่าน CDP + คีย์จริง เทียบกับ Electron (ดูท้ายไฟล์) | — | ที่เหลือ: installer + release build บนเครื่องจริง |
+| 2 | **ย้ายผู้ใช้ Electron → Tauri**: ข้อมูลย้ายเองแล้ว (ไฟล์ config + localStorage) — เหลือเลือกทางติดตั้ง | กลาง | ดู [`tauri-release.md`](./tauri-release.md) → "ยังต้องตัดสินใจ" |
+| 3 | **Signing key ของ updater** ยังไม่มี (สคริปต์ `pnpm tauri:release` พร้อมแล้ว) | กลาง | สร้าง key ตาม [`tauri-release.md`](./tauri-release.md) แล้วใส่ `pubkey` |
 | 4 | **macOS ad-hoc signing**: สิทธิ์ระบบ (เช่น Screen Recording) และ Gatekeeper ไม่จำข้ามอัปเดต — เป็นทั้ง Electron และ Tauri | กลาง | ถ้าจะจริงจังกับ macOS ต้องมี Developer ID + notarization |
 | 5 | **WebKit ≠ Chromium** บน macOS: อาจมีจุด CSS/JS อื่นที่ต่างอีก | กลาง | e2e บน WebKit จับได้แล้ว 2 จุด — รันชุดเต็มบน WebKit เป็นประจำ |
 | 6 | spec ที่ยังรันกับ Tauri ไม่ได้ 5 ไฟล์ (heap main, `BrowserWindow`, dialog stub, memory-bench, terminal Windows) | ต่ำ | เพิ่ม test command ฝั่ง Rust เฉพาะ feature `e2e` |
