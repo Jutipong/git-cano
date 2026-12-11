@@ -99,7 +99,7 @@ osascript -e 'tell application "System Events" to get size of front window of pr
 
 ข้อ 6.5 ทำได้ครั้งเดียวต่อโฟลเดอร์ข้อมูลของ Tauri ถ้าจะลองซ้ำ ให้ลบ `~/Library/Application Support/com.jutipong.git-cano/` (ของ Tauri
 เท่านั้น ห้ามลบ `~/Library/Application Support/git-cano/` ซึ่งเป็นของ Electron) และ localStorage ของ Tauri ใน WebKit
-(หาด้วย `find ~/Library/WebKit -maxdepth 1 -iname '*git-cano*'` — ยังไม่ได้ยืนยันตำแหน่งบน Mac จริง ดูก่อนลบ) แล้วเปิดใหม่
+(`~/Library/WebKit/com.jutipong.git-cano/` — ยืนยันบน Mac จริงแล้ว) แล้วเปิดใหม่
 
 ## 7. Build `.dmg` แล้วติดตั้งจริง (Tauri)
 
@@ -126,14 +126,14 @@ open src-tauri/target/release/bundle/dmg/
 
 ## ผลทดสอบ
 
-เครื่อง (รุ่น / macOS):
+เครื่อง (รุ่น / macOS): MacBookAir10,1 (M1) / macOS 27.2.1 — Rust 1.100.0, Node 26.13.1, pnpm 12.21.0
 
 | ส่วน | Electron | Tauri | หมายเหตุ |
 |---|---|---|---|
-| 1. cargo check / build / test, e2e, pnpm test | | | |
-| 2.1–2.10 เมนู | | | |
-| 3.1–3.5 ลิงก์ | | | |
-| 4.1–4.2 ขนาดหน้าต่าง | | | |
-| 5.1–5.3 Reveal in Finder | | | |
-| 6.1–6.6 อื่น ๆ | — | | |
-| 7.1–7.4 dmg | — | | |
+| 1. cargo check / build / test, e2e, pnpm test | ✅ | ✅ | cargo check ผ่าน (menu.rs คอมไพล์บน Mac ได้); cargo test 89 ผ่าน; e2e Tauri/WebKit 152 ผ่าน, Electron `pnpm test` 152 ผ่าน — 40 skipped ทั้งคู่ตามตั้งใจ (terminal = Windows/Electron เท่านั้น, memory bench ต้องเปิดเอง). แก้ warning `unused mut` ใน `lib.rs` ที่ขึ้นเฉพาะนอก Windows |
+| 2.1–2.10 เมนู | ✅ | ✅ | ทดสอบผ่าน Accessibility (osascript) กับ Electron ที่ build จากโค้ดปัจจุบัน และ Tauri ที่ติดตั้งจาก dmg. ไม่มี Reload / DevTools และ Cmd+R, Cmd+Shift+R, Alt+Cmd+I ไม่ทำอะไร; Cut / Copy / Paste / Undo / Select All ใช้กับข้อความไทยได้; Cmd+W ขึ้น confirm ปิด repo; Cmd+Shift+W ปิดหน้าต่างแต่แอปยังอยู่ เรียกกลับจาก Dock ได้; Cmd+Q ปิด zsh ของ terminal หมด. ต่างกันเล็กน้อย: Electron เขียน "Hide/Quit git-cano" ส่วน Tauri "Hide/Quit Git Cano". Full Screen บน macOS 27 ใช้ Fn+F (ไม่ใช่ Ctrl+Cmd+F) ทั้งคู่ — ทดสอบผ่านเมนูแทน |
+| 3.1–3.5 ลิงก์ | ✅ | ✅ | เปิดหน้าต่างในแอป title `Sign In \| OpenRouter` ขนาด 800×600, กดซ้ำได้หน้าต่างที่สอง, Cmd+Shift+W ปิดเฉพาะหน้าต่างลิงก์. 3.5: ชี้ลิงก์ชั่วคราวไปที่ `raw.githubusercontent.com/…/LICENSE` (text/plain ไม่มี `<title>`) — โหลดเนื้อหาได้ และ title หน้าต่างเป็นชื่อแอป ไม่ใช่ URL (Tauri "Git Cano", Electron "git-cano" ตามชื่อแพ็กเกจ เหมือนเมนู) |
+| 4.1–4.2 ขนาดหน้าต่าง | ✅ | ✅ | ทั้งคู่ 1400×900 ตอนเปิด และย่อได้ต่ำสุด 1000×600 |
+| 5.1–5.3 Reveal in Finder | ✅ | ✅ | Finder เปิดโฟลเดอร์ของ repo และเลือกไว้ 1 ไฟล์; โฟลเดอร์มี Open folder ไม่มี Reveal; ไฟล์สถานะ deleted ไม่มี Reveal |
+| 6.1–6.6 อื่น ๆ | — | 6.1 ✅ 6.2 ✅ 6.3 ✅ 6.5 ✅ 6.6 ✅ | 6.1: แปะ screenshot ใน opencode ได้รูป `[Image 1]` และเปิดดูได้ (ผู้ใช้ทดสอบเอง). 6.2: log อยู่ที่ path ตามข้อ รูปแบบตรงกับ Electron. 6.3: หน้าต่างเลือกโฟลเดอร์มี New Folder (Electron **ไม่มี** — dialog ไม่ได้ตั้ง `createDirectory`). 6.4: มีบรรทัด DEBUG ✅ ส่วนการซ่อน token ยังไม่ได้ลอง (repo ที่เปิดไม่มี token ใน URL). 6.5: log `imported from the Electron build: settings.json, opencode.json, recent.json` + `imported localStorage …: ui, workspace`; เปิด repo จาก workspace ที่ import มาได้; `opencode.json` ได้สิทธิ์ 0600. มี `DEBUG [tauri_runtime_wry] web content process terminated` ครั้งเดียวตอนเปิด ก่อนหน้าโหลด — ไม่มีผลต่อแอป. 6.6: ทั้งสองตัวมีปุ่ม `Get update v1.9.16 — opens the release page` เปิดหน้า release ใน browser ไม่ดาวน์โหลดเอง. เพิ่มเติม: ฟอนต์ที่ติดตั้งใน `~/Library/Fonts` (Maple / JetBrains / OpenMono / Cascadia) ขึ้นว่าไม่ได้ติดตั้งและ terminal ช่องกว้างผิด — WKWebView ซ่อนฟอนต์ของ user จาก canvas; แก้แล้วด้วย `src-tauri/src/fonts.rs` + `utils/nativeFonts.ts` (โหลดผ่าน `FontFace`) ✅ |
+| 7.1–7.4 dmg | — | 7.1 ✅ 7.2 ⚠️ 7.3 ✅ 7.4 📝 | 7.1: `Git Cano_1.9.15_aarch64.dmg` 6.1 MB ไม่มี error เรื่อง signing key. 7.2: เปิดได้เมื่อ copy เอง แต่ถ้าดาวน์โหลดมา (มี quarantine) Gatekeeper ขึ้น **"damaged and can't be opened"** เพราะลายเซ็น ad-hoc ไม่ครบ (`code has no resources but signature indicates they must be present`) — Electron 1.9.15 ที่ติดตั้งอยู่ก็ลายเซ็นแบบเดียวกัน; ลอง `codesign --force --deep -s -` แล้วกลายเป็น "Not Opened" ซึ่งกด Open Anyway ได้ → ควรตั้ง `bundle.macOS.signingIdentity: "-"`. 7.3: ไม่รีโหลด ไม่มี DevTools. 7.4 (footprint): Tauri ~151 MB (app 64 + WebContent 65 + GPU 15 + Networking 7, repo vibe-buddy) เทียบ Electron ~237 MB (main 70 + GPU 83 + renderer 65 + อื่น ๆ 19, repo git-cano) |
