@@ -385,3 +385,8 @@ audit โค้ดสองฝั่ง แล้วทดสอบกับแ�
    รอดทั้งสอง shell (node-pty kill เฉพาะ console process list)
 
 **ค้างทดสอบบน macOS:** รายการอยู่ที่ [`tauri-mac-test.md`](./tauri-mac-test.md)
+
+### merge `main` 1.9.15
+
+port ของใหม่ฝั่ง main process: `app:revealInFolder` (เมนูไฟล์ → Show in Explorer / Reveal in Finder, ใช้ `reveal_item_in_dir` ของ opener
+plugin; ไฟล์ที่ไม่มีแล้วเปิดโฟลเดอร์แทน) และหา pwsh ที่ตำแหน่งติดตั้งมาตรฐานเมื่อ PATH เก่า (spawn ด้วย path เต็ม) — ที่เหลือเป็นของ renderer

@@ -77,6 +77,17 @@ pub async fn handle(app: &AppHandle, state: &AppState, channel: &str, args: &Arg
         "app:openFileInBrowser" => crate::open_in::file_for_browser(&args.str(0), &args.str(1))
             .and_then(|p| app.opener().open_path(p.to_string_lossy(), None::<&str>).map_err(|e| e.to_string()))
             .and_then(ok),
+        "app:revealInFolder" => {
+            // Like Electron's revealInFolder: select the file, or open its folder when the file is gone from the worktree.
+            let path = std::path::Path::new(&args.str(0)).join(args.str(1));
+            let opened = if path.exists() {
+                app.opener().reveal_item_in_dir(&path)
+            } else {
+                let folder = path.parent().unwrap_or(&path).to_string_lossy().into_owned();
+                app.opener().open_path(folder, None::<&str>)
+            };
+            opened.map_err(|e| e.to_string()).and_then(|_| ok(()))
+        }
         "app:getLastCloneRoot" => ok(settings::read(app).last_clone_root.unwrap_or_default()),
         // Not ported yet — answer like a machine without the feature so the UI stays usable.
         "update:canAuto" => ok(crate::updater::can_auto(app)),

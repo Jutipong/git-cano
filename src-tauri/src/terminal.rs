@@ -91,6 +91,29 @@ fn shell_file_exists(candidate: &Path) -> bool {
         .unwrap_or(false)
 }
 
+/// The standard pwsh install locations, independent of PATH (`knownPwshLocations`): a GUI launch inherits the login-time PATH
+/// snapshot, which can predate the MSIX install that (re)adds WindowsApps to the user PATH — the PATH scan then misses a Store install
+/// that is present and every shell falls back to cmd.
+fn known_pwsh_locations() -> Vec<PathBuf> {
+    let program_files = std::env::var_os("ProgramFiles").map_or_else(|| PathBuf::from(r"C:\Program Files"), PathBuf::from);
+    let local_app_data = std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("USERPROFILE").map(|home| Path::new(&home).join("AppData").join("Local")));
+    let mut locations = vec![program_files.join("PowerShell").join("7").join("pwsh.exe")];
+    if let Some(local) = local_app_data {
+        locations.push(local.join("Microsoft").join("WindowsApps").join("pwsh.exe"));
+    }
+    locations
+}
+
+/// Spawn by full path when pwsh was found at a standard location — a stale PATH snapshot must not matter.
+fn pwsh_file() -> String {
+    known_pwsh_locations()
+        .into_iter()
+        .find(|p| shell_file_exists(p))
+        .map_or_else(|| "pwsh.exe".into(), |p| p.to_string_lossy().into_owned())
+}
+
 fn has_pwsh() -> bool {
     static CACHE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *CACHE.get_or_init(|| {
@@ -100,13 +123,14 @@ fn has_pwsh() -> bool {
             .filter(|e| !e.is_empty())
             .map(String::from)
             .collect();
-        std::env::split_paths(&path_var()).any(|dir| {
+        let on_path = std::env::split_paths(&path_var()).any(|dir| {
             exts.iter().any(|ext| {
                 [ext.to_lowercase(), ext.clone()]
                     .iter()
                     .any(|e| shell_file_exists(&dir.join(format!("pwsh{e}"))))
             })
-        })
+        });
+        on_path || known_pwsh_locations().iter().any(|p| shell_file_exists(p))
     })
 }
 
@@ -141,7 +165,7 @@ fn shell_command(preferred: &str) -> ShellCommand {
     };
     match preferred {
         // PowerShell 7 is the default but optional — fall back to Command Prompt silently.
-        "pwsh" if has_pwsh() => ps("pwsh.exe", "pwsh"),
+        "pwsh" if has_pwsh() => ps(&pwsh_file(), "pwsh"),
         "powershell" => ps("powershell.exe", "powershell"),
         _ => cmd_shell(),
     }
