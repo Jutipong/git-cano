@@ -31,6 +31,10 @@ arboard = "3"
 tokio = { version = "1", features = ["process", "sync", "time", "macros", "rt"] }
 rusty-leveldb = "4.0.2"
 
+# WKWebView only sees the fonts that ship with macOS; `fonts.rs` reads the user's installed ones so the renderer can load them itself.
+[target.'cfg(target_os = "macos")'.dependencies]
+ttf-parser = "0.25"
+
 [features]
 # Test bridge for the Playwright suite (see src/bridge.rs). Never part of a release build.
 e2e = ["dep:tokio-tungstenite", "dep:futures-util", "tokio/net"]

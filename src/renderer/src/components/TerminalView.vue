@@ -4,6 +4,7 @@
     import ILucideTriangleAlert from '~icons/lucide/triangle-alert'
 
     import { useUiStore, DEFAULT_TERMINAL_FONT_FAMILY } from '../stores/ui'
+    import { loadNativeFont } from '../utils/nativeFonts'
     import { isMac } from '../utils/shortcuts'
     import { blockArtBackground, blockArtRects, fullBlockCells, verticalRuleRun } from '../utils/terminalBars'
     import { terminalCopyDecision } from '../utils/terminalCopy'
@@ -344,6 +345,8 @@
                     })
             )
         )
+        // A user-installed face the webview cannot see by itself (Tauri on macOS) has to be in `document.fonts` first.
+        await loadNativeFont(family)
         await document.fonts.ready
         // Preload the picked face before xterm measures its cell — otherwise the first measure
         // uses a fallback metric and Thai marks drift off their column until the fonts settle.
@@ -553,13 +556,16 @@
     // for some sizes — refitAfterFontChange waits for the face + stable grid instead.
     watch(
         () => [ui.terminalFontSize, ui.terminalFontFamily, ui.fontScale] as const,
-        () => {
+        async () => {
             if (!term) return
+            const seq = ++fontRefitSeq
             const familyStack = resolveTerminalFontFamily(ui.terminalFontFamily, DEFAULT_TERMINAL_FONT_FAMILY)
+            // xterm measures the cell when the option changes, so a user-installed face must be loaded before it is applied.
+            await loadNativeFont(primaryFontFamily(familyStack))
+            if (disposed || seq !== fontRefitSeq || !term) return
             term.options.fontSize = fontSizePx()
             term.options.fontFamily = familyStack
-            fontRefitSeq += 1
-            void refitAfterFontChange(fontRefitSeq, familyStack, fontSizePx())
+            void refitAfterFontChange(seq, familyStack, fontSizePx())
         }
     )
 

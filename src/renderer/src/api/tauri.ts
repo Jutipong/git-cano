@@ -9,6 +9,8 @@ import { getCurrentWebview } from '@tauri-apps/api/webview'
 
 import { createApi, type ApiTransport } from '@shared/api'
 
+import { setNativeFontSource, type NativeFontFace } from '../utils/nativeFonts'
+
 /** Electron passes `undefined` through IPC as-is; JSON turns trailing `undefined`s into `null`, which Rust reads as "not given". */
 function toArgs(args: unknown[]): unknown[] {
     return args.map(arg => (arg === undefined ? null : arg))
@@ -116,4 +118,17 @@ function bridgeTransport(port: string): ApiTransport {
 export function installTauriApi(): void {
     const bridgePort = new URLSearchParams(location.search).get('bridge')
     window.api = createApi(bridgePort ? bridgeTransport(bridgePort) : transport)
+    // WKWebView hides user-installed fonts; the backend reads them instead (`src-tauri/src/fonts.rs`). Not over the e2e bridge, whose
+    // page is a plain WebKit tab.
+    if (!bridgePort) {
+        setNativeFontSource({
+            families: () => invoke<string[]>('font_families'),
+            faces: family => invoke<NativeFontFace[]>('font_faces', { family }),
+            // The bytes arrive as a JSON number array; `FontFace` only takes a buffer.
+            file: async id => {
+                const data = await invoke<ArrayBuffer | number[]>('font_file', { id })
+                return data instanceof ArrayBuffer ? data : Uint8Array.from(data).buffer
+            },
+        })
+    }
 }

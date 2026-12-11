@@ -6,6 +6,7 @@ mod auth;
 #[cfg(feature = "e2e")]
 mod bridge;
 mod clone_name;
+mod fonts;
 mod git;
 mod ipc;
 mod logger;
@@ -196,7 +197,13 @@ pub fn run() {
             create_main_window(app)?;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![ipc::ipc, ipc::ipc_send])
+        .invoke_handler(tauri::generate_handler![
+            ipc::ipc,
+            ipc::ipc_send,
+            fonts::font_families,
+            fonts::font_faces,
+            fonts::font_file
+        ])
         .build(tauri::generate_context!())
         .expect("error while building git-cano")
         .run(|app, event| match event {

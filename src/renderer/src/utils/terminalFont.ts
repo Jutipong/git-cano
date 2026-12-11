@@ -1,8 +1,11 @@
 /**
  * Terminal font-family builders — pure string logic plus a fail-open `document.fonts` probe. No electron imports, so this stays
  * unit-testable (see `tests/unit/terminalFont.test.ts`). Callers live in `TerminalView.vue` (xterm construction + live watch) and
- * `ToolsModal.vue` (preset chips, custom input, not-installed hint).
+ * `ToolsModal.vue` (preset chips, custom input, not-installed hint). User-installed fonts the webview cannot see by itself (Tauri on macOS)
+ * come from `nativeFonts.ts`.
  */
+
+import { isNativeFont } from './nativeFonts'
 
 /**
  * Thai fallback every terminal stack must keep — xterm measures one cell width, and Thai combining marks only land on their column when
@@ -58,9 +61,11 @@ export function familyDiffersFromFallback(
  * True when the family is usable here: it differs from **at least one** generic fallback. One chain is not enough — on Windows `monospace`
  * resolves to Consolas, so comparing against it alone reported Consolas itself as missing. (`document.fonts.check()` can't do this job — it
  * reports even a bogus family as available.) Fail-open (no `document`/canvas, or anything throws) so an exotic setup never loses its
- * terminal font — xterm itself falls back silently per glyph.
+ * terminal font — xterm itself falls back silently per glyph. A user-installed font the webview hides (Tauri on macOS) counts as installed:
+ * it is loaded on demand before it paints (`loadNativeFont`).
  */
 export function isFontInstalled(family: string): boolean {
+    if (isNativeFont(family)) return true
     try {
         const doc = (globalThis as unknown as { document?: Document }).document
         const ctx = doc?.createElement('canvas').getContext('2d')

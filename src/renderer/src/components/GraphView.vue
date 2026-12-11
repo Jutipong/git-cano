@@ -21,6 +21,7 @@
     import { useUiTransientStore, type ToastKind } from '../stores/uiTransient'
     import { splitCoAuthors } from '../utils/commitMessage'
     import { formatCommitDate, formatDatePattern } from '../utils/format'
+    import { nativeFontsVersion } from '../utils/nativeFonts'
     import { isLightTheme, lanePaletteColors } from '../utils/lanePalettes'
     import { mainKeysOf } from '../utils/shortcuts'
     import { buildPrefix, indexAtOffset } from '../utils/virtual'
@@ -643,9 +644,10 @@
     const measureCtx = document.createElement('canvas').getContext('2d')
     const measureCache = new Map<string, number>()
     // Settings → Appearance → Font family writes `--font-ui` on the document root. Re-read it once the store has applied the token and drop
-    // the cached widths, or the author/date columns would keep the old face's metrics until the graph remounts.
+    // the cached widths, or the author/date columns would keep the old face's metrics until the graph remounts. A user-installed face that
+    // loads later (Tauri on macOS) changes the metrics too.
     watch(
-        () => ui.uiFontFamily,
+        () => [ui.uiFontFamily, nativeFontsVersion.value],
         () => {
             UI_FONT.value = cssFont('--font-ui', UI_FONT_FALLBACK)
             measureCache.clear()

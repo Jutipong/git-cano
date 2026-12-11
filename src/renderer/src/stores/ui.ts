@@ -20,6 +20,7 @@ import {
     isTerminalBackgroundScheme,
     type TerminalBackgroundScheme,
 } from '../utils/terminalSchemes'
+import { loadNativeFont } from '../utils/nativeFonts'
 import { buildUiFontFamily } from '../utils/uiFont'
 
 import type { LocalChangesMode, TerminalShell } from '@shared/types'
@@ -237,6 +238,8 @@ export const useUiStore = defineStore(
             const family = uiFontFamily.value.trim()
             if (!family) root.style.removeProperty('--font-ui')
             else root.style.setProperty('--font-ui', buildUiFontFamily(family))
+            // A user-installed face the webview cannot see by itself (Tauri on macOS); a no-op in Electron.
+            if (family) void loadNativeFont(family)
         })
         // Terminal preferences: which shell new terminals spawn, and their own text size. Both are
         // persisted; the size is deliberately independent of `fontSize` (the UI scale above).
