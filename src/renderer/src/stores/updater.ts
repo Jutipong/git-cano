@@ -4,8 +4,11 @@ import { ref } from 'vue'
 
 export type UpdaterStatus = 'idle' | 'checking' | 'available' | 'downloading' | 'downloaded' | 'up-to-date' | 'error'
 
-const RELEASES_URL = 'https://api.github.com/repos/Jutipong/git-cano/releases/latest'
-const RELEASE_LIST_URL = 'https://api.github.com/repos/Jutipong/git-cano/releases?per_page=10'
+// One list serves the update check and What's new: `/releases/latest` cannot be used, the newest release may be the other app's line
+// (see releasesForApp). 50 keeps this app's releases in reach while the other line publishes.
+const RELEASE_LIST_URL = 'https://api.github.com/repos/Jutipong/git-cano/releases?per_page=50'
+/** How many releases the What's new list shows. */
+const WHATS_NEW_COUNT = 10
 
 export interface ReleaseNote {
     version: string
@@ -14,6 +17,35 @@ export interface ReleaseNote {
     htmlUrl: string
     /** ISO date, empty when GitHub gave none. */
     publishedAt: string
+}
+
+/** The fields of a GitHub release this store reads. */
+export interface GitHubRelease {
+    tag_name?: string
+    name?: string
+    body?: string
+    html_url?: string
+    published_at?: string
+    draft?: boolean
+    prerelease?: boolean
+}
+
+function majorOf(version: string): number {
+    return Number.parseInt(version.trim().replace(/^v/i, ''), 10) || 0
+}
+
+/**
+ * The releases this app may see, newest first. Each app stays on its own major line — the Electron app ships 1.x and stops there, the
+ * Tauri app starts at 2.x — so neither is ever offered the other's releases. Drafts never count, and pre-releases only for a build that is
+ * itself a pre-release.
+ */
+export function releasesForApp<T extends GitHubRelease>(list: T[], current: string): T[] {
+    const major = majorOf(current)
+    const wantsPrereleases = current.includes('-')
+    return list
+        .filter(release => !release.draft && release.tag_name && majorOf(release.tag_name) === major)
+        .filter(release => wantsPrereleases || !release.prerelease)
+        .sort((a, b) => compareVersions(String(b.tag_name), String(a.tag_name)))
 }
 
 export function compareVersions(a: string, b: string): number {
@@ -32,7 +64,25 @@ export function compareVersions(a: string, b: string): number {
     }
     const preA = a.includes('-') ? 0 : 1
     const preB = b.includes('-') ? 0 : 1
-    return preA === preB ? 0 : preA > preB ? 1 : -1
+    if (preA !== preB) return preA > preB ? 1 : -1
+    return preA === 0 ? comparePrerelease(a, b) : 0
+}
+
+/** Semver pre-release order, so `2.0.0-preview.2` beats `2.0.0-preview.1`: numeric parts by value, numbers before words. */
+function comparePrerelease(a: string, b: string): number {
+    const parts = (v: string) => v.slice(v.indexOf('-') + 1).split('.')
+    const pa = parts(a)
+    const pb = parts(b)
+    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+        if (pa[i] === undefined) return -1
+        if (pb[i] === undefined) return 1
+        const numA = /^\d+$/.test(pa[i]) ? Number(pa[i]) : null
+        const numB = /^\d+$/.test(pb[i]) ? Number(pb[i]) : null
+        if (numA !== null && numB !== null && numA !== numB) return numA > numB ? 1 : -1
+        if ((numA === null) !== (numB === null)) return numA === null ? 1 : -1
+        if (pa[i] !== pb[i]) return pa[i] > pb[i] ? 1 : -1
+    }
+    return 0
 }
 
 /**
@@ -67,16 +117,15 @@ export const useUpdaterStore = defineStore('updater', () => {
         try {
             const current = await window.api.getVersion()
             currentVersion.value = current
-            const res = await fetch(RELEASES_URL, { headers: { Accept: 'application/vnd.github+json' } })
-            if (res.status === 404) {
+            const res = await fetch(RELEASE_LIST_URL, { headers: { Accept: 'application/vnd.github+json' } })
+            if (!res.ok) throw new Error(`GitHub responded ${res.status}`)
+            const data = releasesForApp((await res.json()) as GitHubRelease[], current)[0]
+            if (!data) {
                 status.value = 'up-to-date'
                 lastCheckedAt.value = Date.now()
                 return
             }
-            if (!res.ok) throw new Error(`GitHub responded ${res.status}`)
-            const data = (await res.json()) as { tag_name?: string; name?: string; html_url?: string }
-            const latest = String(data.tag_name ?? data.name ?? '').trim()
-            if (!latest) throw new Error('Release has no version tag')
+            const latest = String(data.tag_name).trim()
             latestVersion.value = latest
             releaseUrl.value = typeof data.html_url === 'string' ? data.html_url : ''
             lastCheckedAt.value = Date.now()
@@ -132,16 +181,10 @@ export const useUpdaterStore = defineStore('updater', () => {
         try {
             const res = await fetch(RELEASE_LIST_URL, { headers: { Accept: 'application/vnd.github+json' } })
             if (!res.ok) throw new Error(`GitHub responded ${res.status}`)
-            const data = (await res.json()) as {
-                tag_name?: string
-                name?: string
-                body?: string
-                html_url?: string
-                published_at?: string
-                draft?: boolean
-            }[]
-            releases.value = data
-                .filter(release => !release.draft && release.tag_name)
+            const current = currentVersion.value || (await window.api.getVersion())
+            currentVersion.value = current
+            releases.value = releasesForApp((await res.json()) as GitHubRelease[], current)
+                .slice(0, WHATS_NEW_COUNT)
                 .map(release => ({
                     version: String(release.tag_name),
                     name: String(release.name || release.tag_name),
@@ -181,7 +224,8 @@ export const useUpdaterStore = defineStore('updater', () => {
         progress.value = 0
         error.value = null
         try {
-            const version = await window.api.updateDownload()
+            // The tag the check found: the Tauri app reads that release's feed instead of `releases/latest` (another line's release).
+            const version = await window.api.updateDownload(latestVersion.value)
             downloadedVersion.value = version || latestVersion.value
             progress.value = 100
             status.value = 'downloaded'

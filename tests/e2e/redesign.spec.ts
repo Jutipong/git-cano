@@ -187,10 +187,14 @@ test('reflog filters by kind and always shows Restore', async () => {
 
 test("what's new lists versions and renders the notes as plain sections", async () => {
     const version = await page.evaluate(() => (window as unknown as { api: any }).api.getVersion())
+    // The future release stays on this app's major line; the other line's release (Electron 1.x / Tauri 2.x) must never be listed.
+    const major = Number.parseInt(version, 10)
+    const future = `v${major}.99.0`
     // No network in e2e: answer the releases request from the renderer itself.
-    await page.evaluate((current: string) => {
+    await page.evaluate(([current, futureTag, otherLine]: string[]) => {
         const releases = [
-            { tag_name: 'v99.0.0', name: 'v99.0.0 — Future', body: '## Core\n### Improvements\n- Later things', published_at: '2030-01-02T00:00:00Z' },
+            { tag_name: otherLine, name: `${otherLine} — Other app`, body: '## Core\n- Not ours', published_at: '2030-02-01T00:00:00Z' },
+            { tag_name: futureTag, name: `${futureTag} — Future`, body: '## Core\n### Improvements\n- Later things', published_at: '2030-01-02T00:00:00Z' },
             {
                 tag_name: `v${current}`,
                 name: `v${current} — Installed`,
@@ -199,7 +203,7 @@ test("what's new lists versions and renders the notes as plain sections", async 
             },
         ]
         window.fetch = () => Promise.resolve(new Response(JSON.stringify(releases), { status: 200 }))
-    }, version)
+    }, [version, future, `v${major + 1}.0.0`])
 
     await page.keyboard.press('Control+,')
     await page.locator('.settings-link', { hasText: "What's new" }).click()
@@ -219,7 +223,7 @@ test("what's new lists versions and renders the notes as plain sections", async 
 
     // No update check has found anything, so a newer release is notes only — no install button.
     await versions.nth(0).click()
-    await expect(modal.locator('.changelog-head strong')).toHaveText('v99.0.0 — Future')
+    await expect(modal.locator('.changelog-head strong')).toHaveText(`${future} — Future`)
     await expect(modal.locator('.changelog-actions').getByRole('button', { name: 'Close', exact: true })).toBeVisible()
     await expect(modal.getByRole('button', { name: /Install|Download/ })).toHaveCount(0)
 

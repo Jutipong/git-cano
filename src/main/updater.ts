@@ -50,6 +50,10 @@ async function withRetry<T>(label: string, run: () => Promise<T>): Promise<T> {
     }
 }
 
+function majorOf(version: string): number {
+    return Number.parseInt(version.trim().replace(/^v/i, ''), 10) || 0
+}
+
 /** True only for the installed Windows build (NSIS Setup .exe). macOS stays manual (unsigned dmg). Dev is never auto. */
 export function isAutoUpdateSupported(): boolean {
     if (process.platform !== 'win32') return false
@@ -121,6 +125,12 @@ export async function downloadUpdate(): Promise<string> {
     const result = await withRetry('checkForUpdates', () => autoUpdater.checkForUpdates())
     const info = result?.updateInfo
     if (!info || !info.version) throw new Error('No update found')
+    // The Electron app ships 1.x only; 2.x is the Tauri app. electron-updater follows the release marked "latest", so refuse a release of
+    // another major line even if one is ever marked latest by mistake.
+    if (majorOf(info.version) !== majorOf(app.getVersion())) {
+        log('warn', 'updater', `ignoring ${info.version}: not this app's version line`)
+        throw new Error('No update found')
+    }
     log('info', 'updater', `downloading ${info.version}`)
     await withRetry('downloadUpdate', () => autoUpdater.downloadUpdate())
     return info.version

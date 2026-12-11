@@ -108,7 +108,8 @@ export function createApi(t: ApiTransport) {
         setHardwareAcceleration: (enabled: boolean): Promise<boolean> => t.invoke('app:setHardwareAcceleration', enabled),
         getLastCloneRoot: (): Promise<string> => t.invoke('app:getLastCloneRoot'),
         updateCanAuto: (): Promise<boolean> => t.invoke('update:canAuto'),
-        updateDownload: (): Promise<string> => t.invoke('update:download'),
+        /** `tag` is the release the update check found; the Tauri app downloads that release's feed, Electron's updater finds it itself. */
+        updateDownload: (tag?: string): Promise<string> => t.invoke('update:download', tag),
         updateInstall: (): Promise<boolean> => t.invoke('update:install'),
         openReleasePage: (url: string): Promise<void> => t.invoke('update:openRelease', url),
         onUpdateProgress: (callback: (progress: UpdateProgress) => void): (() => void) => t.on('update:progress', callback),
