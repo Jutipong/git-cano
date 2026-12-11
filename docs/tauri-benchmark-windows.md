@@ -77,5 +77,6 @@ Terminal ตอน output หนัก:
 ## ที่ยังเหลือ
 
 - RAM ของ terminal ยังสูงกว่า Electron ~1.6 เท่า และ CPU ตอนพักสูงกว่าเล็กน้อย
+  (CPU ตอนพักแก้แล้ว และการส่ง bytes ดิบที่ลองแล้วไม่ได้ผล ดู [`terminal-perf.md`](./terminal-perf.md))
 - พบระหว่างวัด และเป็นทั้งใน Electron และ Tauri: repo ที่มี lane เยอะมาก (เช่น git/git) ทำให้ช่อง graph กว้างจนชื่อ commit ตกขอบจอ
   เพราะ `graphW` ใน `GraphView.vue` ไม่มีเพดาน **ตัดสินใจปล่อยไว้ก่อน**
