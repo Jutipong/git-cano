@@ -258,25 +258,38 @@
         span.style.setProperty('--rule-anchor', rule.part === 'bottom' ? '100%' : '0')
     }
 
-    function markBars() {
-        const root = host.value?.querySelector('.xterm-rows')
-        if (!root) return
-        for (const span of root.querySelectorAll<HTMLElement>('span')) {
-            // A cursor span paints its own block — leave it alone so the cursor stays visible.
-            const cursor = span.classList.contains('xterm-cursor')
-            const text = span.textContent ?? ''
-            span.classList.toggle('terminal-bar', !cursor && BAR_RUN.test(text))
-            const cells = cursor ? 0 : fullBlockCells(text)
-            const block = cells >= MIN_BLOCK_CELLS
-            span.classList.toggle('terminal-block', block)
-            if (block) span.style.setProperty('--block-count', String(cells))
-            else if (span.style.getPropertyValue('--block-count')) span.style.removeProperty('--block-count')
-            const rule = cursor ? null : verticalRuleRun(text)
-            span.classList.toggle('terminal-rule-light', rule?.kind === 'light')
-            span.classList.toggle('terminal-rule-heavy', rule?.kind === 'heavy')
-            applyRuleBox(span, rule)
-            applyBlockArt(span, cursor ? null : blockArtRects(text))
+    /**
+     * Only the rows xterm just rebuilt (`start..end`): it replaces a rewritten row's spans with fresh ones, so untouched rows keep their
+     * tags. Scanning every span of the screen on each render was the terminal's biggest CPU cost under heavy output.
+     */
+    function markBars({ start, end }: { start: number; end: number }) {
+        const rows = host.value?.querySelector('.xterm-rows')?.children
+        if (!rows) return
+        for (let row = start; row <= end && row < rows.length; row++) {
+            for (const span of rows[row].querySelectorAll<HTMLElement>('span')) markSpan(span)
         }
+    }
+
+    /** Every glyph the passes below look for (`│ ┃`, the rail caps, `▀ █ ░`, the quarter blocks) sits in U+2500–U+259F. */
+    const BOX_OR_BLOCK_GLYPH = /[─-▟]/
+
+    function markSpan(span: HTMLElement) {
+        const text = span.textContent ?? ''
+        // A fresh span carries no tags yet, so plain text (nearly every span) has nothing to set or clear.
+        if (!BOX_OR_BLOCK_GLYPH.test(text)) return
+        // A cursor span paints its own block — leave it alone so the cursor stays visible.
+        const cursor = span.classList.contains('xterm-cursor')
+        span.classList.toggle('terminal-bar', !cursor && BAR_RUN.test(text))
+        const cells = cursor ? 0 : fullBlockCells(text)
+        const block = cells >= MIN_BLOCK_CELLS
+        span.classList.toggle('terminal-block', block)
+        if (block) span.style.setProperty('--block-count', String(cells))
+        else if (span.style.getPropertyValue('--block-count')) span.style.removeProperty('--block-count')
+        const rule = cursor ? null : verticalRuleRun(text)
+        span.classList.toggle('terminal-rule-light', rule?.kind === 'light')
+        span.classList.toggle('terminal-rule-heavy', rule?.kind === 'heavy')
+        applyRuleBox(span, rule)
+        applyBlockArt(span, cursor ? null : blockArtRects(text))
     }
 
     /**
@@ -402,7 +415,8 @@
 
         const colors = themeColors()
         term = new Terminal({
-            cursorBlink: true,
+            // A steady caret: xterm blinks with an infinite CSS animation, which kept a focused idle terminal at ~6% CPU.
+            cursorBlink: false,
             cursorStyle: 'bar',
             cursorWidth: 2,
             cursorInactiveStyle: 'bar',
@@ -411,7 +425,8 @@
             // Must be exactly 1.0: block-element ASCII art (opencode's logo) fills the em box, and a
             // taller cell leaves a visible gap in the art.
             lineHeight: 1.0,
-            scrollback: 5000,
+            // ~12 bytes per cell: 2000 rows at 120 columns is ~3 MB per tab (5000 was ~7 MB).
+            scrollback: 2000,
             // The theme only hands xterm bg/fg/cursor/selection, so the 16 ANSI colours stay xterm's dark-background defaults —
             // yellow/white/cyan output is unreadable on the light themes and on a light body picked in Settings → Terminal →
             // Background. Lift only the cells that fall below WCAG AA (this covers the default foreground too).
@@ -447,7 +462,8 @@
                     sixelSupport: true,
                     iipSupport: true,
                     enableSizeReports: false,
-                    storageLimit: 64,
+                    // MB of decoded image pixels kept per tab (the addon default is 128).
+                    storageLimit: 16,
                 })
             )
         } catch {

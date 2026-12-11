@@ -21,6 +21,9 @@ interface TerminalSession {
 
 const sessions = new Map<string, TerminalSession>()
 
+const COALESCE_WINDOW_MS = 4
+const COALESCE_MAX_CHARS = 256 * 1024
+
 /** Callbacks wired from index.ts to push output/exit to the renderer window. */
 let onData: ((payload: TerminalData) => void) | null = null
 let onExit: ((payload: TerminalExit) => void) | null = null
@@ -229,8 +232,26 @@ export function createTerminal(terminalId: string, repoPath: string, cols: numbe
     const session: TerminalSession = { id: terminalId, repoPath, pty: ptyProcess, cols: clampCols(cols), rows: clampRows(rows) }
     sessions.set(terminalId, session)
 
-    ptyProcess.onData(data => onData?.({ terminalId, repoPath, data }))
+    // One IPC message per pty chunk made a long output burst cost more in messaging than in rendering. Batch what arrives within
+    // COALESCE_WINDOW_MS (the same window as src-tauri/src/terminal.rs) — far below a frame, so typing still echoes at once.
+    let pending = ''
+    let flushTimer: ReturnType<typeof setTimeout> | null = null
+    const flush = () => {
+        if (flushTimer) clearTimeout(flushTimer)
+        flushTimer = null
+        if (!pending) return
+        const data = pending
+        pending = ''
+        onData?.({ terminalId, repoPath, data })
+    }
+    ptyProcess.onData(data => {
+        pending += data
+        if (pending.length >= COALESCE_MAX_CHARS) flush()
+        else if (!flushTimer) flushTimer = setTimeout(flush, COALESCE_WINDOW_MS)
+    })
     ptyProcess.onExit(({ exitCode, signal }) => {
+        // The last output must reach the view before the exit that closes it.
+        flush()
         // Only clear if this is still the live session for the id (a fast reopen
         // may have replaced it before the old shell's exit event lands).
         if (sessions.get(terminalId) === session) sessions.delete(terminalId)
