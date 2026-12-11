@@ -11,9 +11,12 @@ import { join, resolve } from 'node:path'
 
 const REPO = 'Jutipong/git-cano'
 const root = resolve(import.meta.dirname, '..')
-const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const tauriConfig = JSON.parse(readFileSync(join(root, 'src-tauri', 'tauri.conf.json'), 'utf8'))
 const { productName } = tauriConfig
+// The Tauri version is its own (e.g. a preview line ahead of Electron), unless the config points at package.json.
+const version = tauriConfig.version.endsWith('.json')
+    ? JSON.parse(readFileSync(join(root, 'src-tauri', tauriConfig.version), 'utf8')).version
+    : tauriConfig.version
 
 if (process.platform !== 'win32') {
     console.error('tauri-release: in-app updates exist only for the Windows build; run this on Windows.')

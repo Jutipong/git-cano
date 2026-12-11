@@ -110,8 +110,8 @@ open src-tauri/target/release/bundle/dmg/
 
 | # | ลอง | สิ่งที่ควรเห็น |
 |---|---|---|
-| 7.1 | build | ได้ `Git Cano_<version>_aarch64.dmg` ไม่มี error เรื่อง signing key / pubkey |
-| 7.2 | ติดตั้งจาก dmg ลง Applications แล้วเปิด | เปิดได้ (ad-hoc signed — ถ้า Gatekeeper กันให้คลิกขวา → Open ครั้งแรก) |
+| 7.1 | build | ได้ `Git Cano Preview_<version>_aarch64.dmg` ไม่มี error เรื่อง signing key / pubkey |
+| 7.2 | ติดตั้งจาก dmg ลง Applications แล้วเปิด (อยู่คู่กับ `Git Cano.app` ของ Electron ได้) | เปิดได้ (ad-hoc signed — ถ้า Gatekeeper กันให้คลิกขวา → Open ครั้งแรก) |
 | 7.3 | Cmd+R, Alt+Cmd+I ในตัวที่ติดตั้ง | ไม่รีโหลด ไม่เปิด DevTools (release build ไม่มี DevTools) |
 | 7.4 | Activity Monitor: memory รวมของ Tauri เทียบ Electron ตอนเปิด repo เดียวกัน | จดตัวเลขไว้ (ไม่มีเกณฑ์ผ่าน/ไม่ผ่าน) |
 
