@@ -281,72 +281,99 @@
     const remoteFiltered = computed(() => remote.value.filter(b => matchText(b.name)))
     const tagsFiltered = computed(() => tags.value.filter(t => matchText(t.name)))
 
-    // A repo can carry thousands of tags (git/git: ~1000). Rendering them all cost a full-document style recalc on every repo switch,
-    // so only the rows in view (plus overscan) are built, between two spacers that keep the scroll height.
-    const TAG_OVERSCAN_ROWS = 8
-    const TAG_FALLBACK_ROWS = 60
-    const tagsBody = ref<HTMLElement | null>(null)
-    const tagListStart = ref<HTMLElement | null>(null)
-    /** Row height plus the gap to the next row, read from the rendered rows (themes size `.branch-row` differently). */
-    const tagRowPitch = ref(32)
-    const tagScroll = ref({ top: 0, height: 0 })
-    const tagWindow = computed(() =>
-        uniformWindow(
-            tagsFiltered.value.length,
-            tagRowPitch.value,
-            tagScroll.value.top,
-            tagScroll.value.height,
-            TAG_OVERSCAN_ROWS,
-            TAG_FALLBACK_ROWS
+    // A repo can carry thousands of tags (git/git: ~1000) or hundreds of remote branches. Rendering them all cost a full-document style
+    // recalc on every repo switch, so each list builds only the rows in view (plus overscan), between two spacers that keep the scroll
+    // height.
+    const LIST_OVERSCAN_ROWS = 8
+    const LIST_FALLBACK_ROWS = 60
+
+    /** Window state for one sidebar list. `body` is the list's scrolling `.section-body`, `listStart` the spacer above its first row. */
+    function useListWindow(count: () => number) {
+        const body = ref<HTMLElement | null>(null)
+        const listStart = ref<HTMLElement | null>(null)
+        /** Row height plus the gap to the next row, read from the rendered rows (themes size `.branch-row` differently). */
+        const rowPitch = ref(32)
+        const scroll = ref({ top: 0, height: 0 })
+        const range = computed(() =>
+            uniformWindow(count(), rowPitch.value, scroll.value.top, scroll.value.height, LIST_OVERSCAN_ROWS, LIST_FALLBACK_ROWS)
         )
-    )
-    const visibleTags = computed(() => tagsFiltered.value.slice(tagWindow.value.start, tagWindow.value.end))
-    function syncTagScroll() {
-        const body = tagsBody.value
-        const start = tagListStart.value
-        if (!body || !start) return
-        const rows = body.querySelectorAll<HTMLElement>('.tag-row')
-        if (rows.length >= 2) {
-            const pitch = rows[1].getBoundingClientRect().top - rows[0].getBoundingClientRect().top
-            if (pitch > 0 && Math.abs(pitch - tagRowPitch.value) > 0.5) tagRowPitch.value = pitch
+        function sync() {
+            const bodyEl = body.value
+            const startEl = listStart.value
+            if (!bodyEl || !startEl) return
+            const rows = bodyEl.querySelectorAll<HTMLElement>('.branch-row')
+            if (rows.length >= 2) {
+                const pitch = rows[1].getBoundingClientRect().top - rows[0].getBoundingClientRect().top
+                if (pitch > 0 && Math.abs(pitch - rowPitch.value) > 0.5) rowPitch.value = pitch
+            }
+            // Loading / empty rows can sit above the list, so measure from the list's own start.
+            const listOffset = startEl.getBoundingClientRect().top - bodyEl.getBoundingClientRect().top + bodyEl.scrollTop
+            scroll.value = { top: bodyEl.scrollTop - listOffset, height: bodyEl.clientHeight }
         }
-        // Loading / empty rows can sit above the list, so measure from the list's own start.
-        const listOffset = start.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop
-        tagScroll.value = { top: body.scrollTop - listOffset, height: body.clientHeight }
-    }
-    watch([tagsFiltered, tagsExpanded, searching, loadingTags], () => syncTagScroll(), { flush: 'post' })
-    let tagsBodyObserver: ResizeObserver | null = null
-    onMounted(() => {
-        if (!tagsBody.value) return
-        tagsBodyObserver = new ResizeObserver(syncTagScroll)
-        tagsBodyObserver.observe(tagsBody.value)
-    })
-    onBeforeUnmount(() => tagsBodyObserver?.disconnect())
-    /** Home/End must reach the first/last tag, not the first/last row that happens to be rendered. */
-    function onTagListKeydown(event: KeyboardEvent) {
-        const body = tagsBody.value
-        const target = event.target instanceof HTMLElement ? event.target : null
-        const jump = event.key === 'Home' || event.key === 'End'
-        if (!body || !jump || target?.closest('button, input, textarea, select, a')) {
-            handleListKeydown(event, '.branch-row')
-            return
-        }
-        event.preventDefault()
-        const toEnd = event.key === 'End'
-        body.scrollTop = toEnd ? body.scrollHeight : 0
-        syncTagScroll()
-        void nextTick(() => {
-            const rows = body.querySelectorAll<HTMLElement>('.tag-row')
-            const row = toEnd ? rows[rows.length - 1] : rows[0]
-            row?.focus()
+        let observer: ResizeObserver | null = null
+        onMounted(() => {
+            if (!body.value) return
+            observer = new ResizeObserver(sync)
+            observer.observe(body.value)
         })
+        onBeforeUnmount(() => observer?.disconnect())
+        /** Home/End must reach the first/last row of the whole list, not the first/last row that happens to be rendered. */
+        function onKeydown(event: KeyboardEvent) {
+            const bodyEl = body.value
+            const target = event.target instanceof HTMLElement ? event.target : null
+            const jump = event.key === 'Home' || event.key === 'End'
+            if (!bodyEl || !jump || target?.closest('button, input, textarea, select, a')) {
+                handleListKeydown(event, '.branch-row')
+                return
+            }
+            event.preventDefault()
+            const toEnd = event.key === 'End'
+            bodyEl.scrollTop = toEnd ? bodyEl.scrollHeight : 0
+            sync()
+            void nextTick(() => {
+                const rows = bodyEl.querySelectorAll<HTMLElement>('.branch-row')
+                const row = toEnd ? rows[rows.length - 1] : rows[0]
+                row?.focus()
+            })
+        }
+        return { body, listStart, range, sync, onKeydown }
     }
+
+    const {
+        body: localBody,
+        listStart: localListStart,
+        range: localWindow,
+        sync: syncLocalScroll,
+        onKeydown: onLocalListKeydown,
+    } = useListWindow(() => localFiltered.value.length)
+    const visibleLocal = computed(() => localFiltered.value.slice(localWindow.value.start, localWindow.value.end))
+    watch([localFiltered, localExpanded, searching], () => syncLocalScroll(), { flush: 'post' })
+
+    const {
+        body: remoteBody,
+        listStart: remoteListStart,
+        range: remoteWindow,
+        sync: syncRemoteScroll,
+        onKeydown: onRemoteListKeydown,
+    } = useListWindow(() => remoteFiltered.value.length)
+    const visibleRemote = computed(() => remoteFiltered.value.slice(remoteWindow.value.start, remoteWindow.value.end))
+
+    const {
+        body: tagsBody,
+        listStart: tagListStart,
+        range: tagWindow,
+        sync: syncTagScroll,
+        onKeydown: onTagListKeydown,
+    } = useListWindow(() => tagsFiltered.value.length)
+    const visibleTags = computed(() => tagsFiltered.value.slice(tagWindow.value.start, tagWindow.value.end))
+    watch([tagsFiltered, tagsExpanded, searching, loadingTags], () => syncTagScroll(), { flush: 'post' })
     const remoteExpanded = computed({
         get: () => ui.sidebarSections.remote,
         set: value => {
             ui.sidebarSections.remote = value
         },
     })
+    watch([remoteFiltered, remoteExpanded, searching], () => syncRemoteScroll(), { flush: 'post' })
     const menu = ref<MenuState | null>(null)
     const localBranchMenu = ref<LocalBranchMenuState | null>(null)
     const dropTarget = ref<string | null>(null)
@@ -764,14 +791,20 @@
             </div>
 
             <div
+                ref="localBody"
                 class="section-body"
                 tabindex="0"
                 role="listbox"
                 aria-label="Local branches"
-                @keydown="event => handleListKeydown(event, '.branch-row')">
+                @scroll.passive="syncLocalScroll"
+                @keydown="onLocalListKeydown">
                 <template v-if="localExpanded || searching">
                     <div
-                        v-for="branch in localFiltered"
+                        ref="localListStart"
+                        aria-hidden="true"
+                        :style="{ height: `${localWindow.padTop}px` }" />
+                    <div
+                        v-for="branch in visibleLocal"
                         :key="branch.name"
                         class="branch-row"
                         tabindex="-1"
@@ -850,6 +883,9 @@
                             </button>
                         </span>
                     </div>
+                    <div
+                        aria-hidden="true"
+                        :style="{ height: `${localWindow.padBottom}px` }" />
                 </template>
             </div>
         </div>
@@ -901,11 +937,13 @@
                 </button>
             </div>
             <div
+                ref="remoteBody"
                 class="section-body"
                 tabindex="0"
                 role="listbox"
                 aria-label="Remote branches"
-                @keydown="event => handleListKeydown(event, '.branch-row')">
+                @scroll.passive="syncRemoteScroll"
+                @keydown="onRemoteListKeydown">
                 <template v-if="remoteExpanded || searching">
                     <div
                         v-if="remote.length === 0"
@@ -913,7 +951,11 @@
                         {{ hasRemote ? 'Fetch a remote to see branches' : 'No remote configured' }}
                     </div>
                     <div
-                        v-for="branch in remoteFiltered"
+                        ref="remoteListStart"
+                        aria-hidden="true"
+                        :style="{ height: `${remoteWindow.padTop}px` }" />
+                    <div
+                        v-for="branch in visibleRemote"
                         :key="branch.name"
                         class="branch-row remote"
                         tabindex="-1"
@@ -956,6 +998,9 @@
                             </button>
                         </span>
                     </div>
+                    <div
+                        aria-hidden="true"
+                        :style="{ height: `${remoteWindow.padBottom}px` }" />
                 </template>
             </div>
         </div>
