@@ -14,7 +14,6 @@
     import { useTabSlider } from '../utils/tabSlider'
     import {
         MAX_PANE_RATIO,
-        MAX_TERMINAL_PANES,
         MIN_PANE_RATIO,
         layoutRects,
         paneEdgeAt,
@@ -302,17 +301,14 @@
     const paneDropTarget = ref<string | null>(null)
 
     /**
-     * Whether the current tab drag can land: an off-screen shell splits the target (unless the split is full). A shell that is already
+     * Whether the current tab drag can land: an off-screen shell splits the target. A shell that is already
      * on screen is left to its pane name chip, so its tab pill cannot move it between panes again.
      */
     function checkDrop(target: { id: string; edge: PaneEdge } | null): { ok: boolean; text: string } | null {
         const id = draggingId.value
         if (!id || !target) return null
         if (paneIds.value.includes(id)) return { ok: false, text: 'Already in split — drag its pane name to move it' }
-        if (paneIds.value.length >= MAX_TERMINAL_PANES) {
-            return { ok: false, text: `Full ${MAX_TERMINAL_PANES}/${MAX_TERMINAL_PANES} — remove a pane first` }
-        }
-        return { ok: true, text: `Drop to split · ${paneIds.value.length + 1}/${MAX_TERMINAL_PANES}` }
+        return { ok: true, text: `Drop to split · ${paneIds.value.length + 1} panes` }
     }
 
     /** Panes on screen after the drop: a move keeps the count, an off-screen shell adds one. */
@@ -791,7 +787,7 @@
                     <div class="terminal-drop-ghost-new">
                         <span class="terminal-pane-label">{{ dropLabel }}</span>
                         <span class="terminal-drop-ghost-meta">
-                            {{ dropCount }}/{{ MAX_TERMINAL_PANES }} · {{ EDGE_LABELS[ghostTarget.edge] }}
+                            {{ dropCount }} panes · {{ EDGE_LABELS[ghostTarget.edge] }}
                         </span>
                         <span class="terminal-drop-ghost-tag">{{ movingPaneId ? 'MOVED' : 'NEW' }}</span>
                     </div>

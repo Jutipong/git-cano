@@ -95,11 +95,10 @@ export const DEFAULT_TERMINAL_FONT_SIZE = 14
 const LEGACY_TERMINAL_FONT_SIZE = 13
 
 /**
- * Tabs a single repo may hold at once (Settings → Terminal → Tabs). Each tab is its own shell process, so this stays a short list — the
- * default is the historical cap.
+ * Tabs a single repo may hold at once (Settings → Terminal → Tabs). Each tab is its own shell process, so this stays a short list.
  */
-export const TERMINAL_MAX_TABS_OPTIONS = [4, 6, 8, 10]
-export const DEFAULT_TERMINAL_MAX_TABS = 4
+export const TERMINAL_MAX_TABS_OPTIONS = [6, 8, 10]
+export const DEFAULT_TERMINAL_MAX_TABS = 6
 
 /**
  * Terminal font family, per platform. Windows: Consolas leads (inbox on every Windows) with Leelawadee UI for the Thai glyphs it lacks.
