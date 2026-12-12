@@ -22,7 +22,17 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   the glyph is coloured (`+` green, open-in teal); the pill tint appears on hover or while their menu is open. They sit
   at the right end of the tab strip, **outside** `.tab-scroll`, so many open repos scroll under a
   20px right-edge fade instead of pushing or covering them (the track carries matching end padding
-  so the last tab scrolls clear of the fade). The open-repo menu lists Open from local / Clone from URL
+  so the last tab scrolls clear of the fade). **Overflow (design A, picked from a mockup; the scroll-arrow
+  variant C was tried twice and dropped — do not bring the `‹ n` / `n ›` arrows back)**: while the tabs
+  outgrow the strip (`scrollWidth > clientWidth`, re-measured by a `ResizeObserver` on the strip and the
+  track), `.tab-overflow-btn` appears right after the strip and **before** `.tab-group-actions`' hairline
+  (button design 4 "go to vs do", picked from a mockup — the list belongs with the tabs, `+` / Open in stay
+  the action group): a neutral 28px circle (`--surface-2`, lucide `layers`) whose corner
+  `.tab-overflow-badge` (the terminal badge's shape, neutral text) shows the open-tab total. It opens `RepoTabsMenu.vue`:
+  a search field (focused on open, filters name + path via `filterPaletteItems`, ↑↓ / Enter / Esc) over
+  every open repo with its tab colour on the folder chip, its shell count, and `current` or its parent
+  folder. The active tab is always scrolled into view (`revealActiveTab`) after a switch, open or close.
+  The open-repo menu lists Open from local / Clone from URL
   (catppuccin `folder` / `folder-git`, shortcut hints on the right).
   The right column has no branch chip: `.tab-sync-actions` (design 02 "round icon chips" with design 04's separate
   round buttons, picked from a 10-variant mockup that showed each design with and without ahead/behind counts)

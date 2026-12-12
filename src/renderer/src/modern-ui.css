@@ -1401,6 +1401,113 @@ body {
     padding-right: 20px;
 }
 
+/* Overflow (design A, picked from a mockup; button design 4 "go to vs do"): a neutral round layers button
+   right after the strip, before the actions' hairline, opens the searchable list of every open repo. Its
+   corner badge (the terminal count badge's shape, neutral text) is the open-tab total. Shown only while
+   the tabs outgrow the strip. */
+.tab-overflow-btn {
+    position: relative;
+    flex: 0 0 var(--control-h-md);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--control-h-md);
+    height: var(--control-h-md);
+    /* The wider left gap keeps the button clear of the strip's faded edge. */
+    margin: 0 var(--space-1) 0 var(--space-5);
+    padding: 0;
+    color: var(--text-secondary);
+    background: var(--surface-2);
+    border: 0;
+    border-radius: 50%;
+    cursor: pointer;
+}
+
+.tab-overflow-btn:is(:hover, [aria-expanded='true']) {
+    color: var(--text);
+    background: var(--surface-hover);
+}
+
+/* .tab-group clips its overflow, so the badge rides closer to the circle than the terminal badge does. */
+.tab-overflow-badge {
+    position: absolute;
+    top: -3px;
+    right: -4px;
+    display: grid;
+    place-items: center;
+    min-width: 14px;
+    height: 14px;
+    padding: 0 3px;
+    color: var(--text-secondary);
+    background: var(--surface-0);
+    border: 1px solid var(--line-soft);
+    border-radius: var(--radius-pill);
+    font-family: var(--font-mono);
+    font-size: var(--font-xs);
+    font-weight: 600;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+}
+
+.repo-tabs-menu.ctx-menu {
+    z-index: var(--z-fixed-menu);
+    width: 320px;
+}
+
+.repo-tabs-menu-search {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    height: var(--control-h-lg);
+    margin-bottom: var(--space-1);
+    padding: 0 var(--space-5);
+    color: var(--text-muted);
+    background: var(--surface-1);
+    border-radius: var(--radius-pill);
+}
+
+.repo-tabs-menu-search input {
+    flex: 1;
+    min-width: 0;
+    color: var(--text);
+    background: transparent;
+    border: 0;
+    font: inherit;
+    font-size: var(--font-base);
+}
+
+/* Chromeless input inside a styled field: the field is the cue, not a ring. */
+.repo-tabs-menu-search input:focus-visible {
+    outline: none;
+}
+
+.repo-tabs-menu-list {
+    max-height: 360px;
+    overflow-y: auto;
+}
+
+.repo-tabs-menu-item.highlighted {
+    color: var(--text);
+    background: color-mix(in srgb, var(--text-muted) 12%, transparent);
+}
+
+.repo-tabs-menu-folder {
+    flex: 0 1 auto;
+    max-width: 120px;
+    overflow: hidden;
+    color: var(--text-muted);
+    font-size: var(--font-sm);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.repo-tabs-menu-current {
+    flex: none;
+    color: var(--green);
+    font-size: var(--font-sm);
+}
+
 /* Open in + Open repo, pinned to the right end of the tab strip behind a hairline */
 .tab-group-actions {
     flex: 0 0 auto;
