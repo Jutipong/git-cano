@@ -32,3 +32,8 @@ playwright-report/
 .vscode/*
 !.vscode/extensions.json
 /PLAN.md
+
+# Tauri shell (spike)
+out-tauri/
+src-tauri/target/
+src-tauri/gen/
