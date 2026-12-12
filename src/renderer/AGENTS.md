@@ -465,16 +465,18 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   AI commit-message generation failures in `FilePanel.vue` use `notify(msg, 'error')`.
 - Toasts carry kinds (`success | error | warning | info | fetch | pull | push | stash`); the
   `push`/`pull`/`fetch`/`stash` kinds are action-accent colors for the sidebar sync card.
-- **Look (design C "Outline pill", picked from a mockup)**: no leading kind icon. The surface
-  is near-neutral (5% `--toast-accent` over `--surface-2`, dark over `--glass-bg`), with a
-  1.5px border of 55% `--toast-accent` and text tinted 40% accent / 60% `--text`; the tinted
-  `.toast-action` keeps its pill. Do not bring back the icon chip or fill the whole toast with
-  the kind colour (solid fill is unreadable on light's very dark accents).
+- **Look (design 6 "Segmented", picked from a 10-variant mockup; replaced design C)**: a neutral
+  pill (`--surface-2` + 1px `--line`, dark `--glass-bg` + `--glass-border`) with `--text` text,
+  split into segments like the tab bar's sync control: a leading `.toast-kind` pill (14%
+  `--toast-accent` tint, icon + short label per kind from `TOAST_KINDS` in `App.vue`), the message,
+  then — each behind a `.toast-sep` hairline — the `.toast-action` (accent text, tint only on hover)
+  and the close button. Do not tint the border/text again or fill the whole toast with the kind
+  colour (solid fill is unreadable on light's very dark accents).
 - **Countdown + pause** (`App.vue`, styles in `modern-ui.css`): the countdown ring
-  (`.toast-ring-progress`, dash offset from `t.progress`) wraps the 20px `.toast-close` X;
+  (`.toast-ring-progress`, dash offset from `t.progress`) wraps the X inside the 28px `.toast-close`;
   there is no seconds digit. At rest the X (`.toast-close-x`) is faint (40% opacity); hovering the
-  ring itself (or keyboard focus) brings it to full and turns the ring, X and tint `--red`. Hovering the toast pauses the countdown
-  (`pauseToast`/`resumeToast` shift the deadline) and dims the ring.
+  ring itself (or keyboard focus) brings it to full and turns the ring, X and tint `--red`. Hovering
+  the toast pauses the countdown (`pauseToast`/`resumeToast` shift the deadline) and dims the ring.
   Keep the ring upright by rotating only `.toast-ring-progress` (`transform-box: fill-box`),
   never the whole SVG.
 - **Undo toasts**: the Undo button (`.toast-action` in `App.vue`) appears when `notifyUndoable`

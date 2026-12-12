@@ -31,7 +31,8 @@
     backdrop-filter: blur(24px) saturate(180%);
 }
 :root[data-theme='dark'] .toast {
-    background: color-mix(in srgb, var(--toast-accent, var(--teal)) 5%, var(--glass-bg));
+    background: var(--glass-bg);
+    border-color: var(--glass-border);
     box-shadow:
         inset 0 1px 0 var(--glass-highlight),
         0 12px 40px var(--shadow);
@@ -6668,16 +6669,16 @@ body {
     position: static;
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 2px;
     width: max-content;
-    max-width: min(400px, calc(100vw - 32px));
-    min-height: 36px;
-    padding: 4px 4px 4px 14px;
+    max-width: min(440px, calc(100vw - 32px));
+    min-height: 38px;
+    padding: 4px;
     overflow: hidden;
-    /* Outline pill: near-neutral surface, the kind colour carries the border and tints the text. */
-    color: color-mix(in srgb, var(--toast-accent, var(--teal)) 40%, var(--text));
-    background: color-mix(in srgb, var(--toast-accent, var(--teal)) 5%, var(--surface-2));
-    border: 1.5px solid color-mix(in srgb, var(--toast-accent, var(--teal)) 55%, transparent);
+    /* Segmented: neutral surface and text; the kind colour lives in the leading segment, the action and the ring. */
+    color: var(--text);
+    background: var(--surface-2);
+    border: 1px solid var(--line);
 
     border-radius: 20px;
     box-shadow: 0 12px 40px var(--shadow);
@@ -6710,9 +6711,30 @@ body {
     transition: transform 180ms ease;
 }
 
+.toast-kind {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 11px;
+    color: var(--toast-accent, var(--teal));
+    background: color-mix(in srgb, var(--toast-accent, var(--teal)) 14%, transparent);
+    border-radius: var(--radius-pill);
+    font-weight: 700;
+}
+
 .toast-message {
     min-width: 0;
+    padding: 0 10px;
     overflow-wrap: anywhere;
+}
+
+.toast-sep {
+    flex: 0 0 1px;
+    width: 1px;
+    height: 16px;
+    background: var(--line-soft);
 }
 
 .toast-action {
@@ -6720,10 +6742,10 @@ body {
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    height: var(--control-h-sm);
-    padding: 0 12px;
+    height: 28px;
+    padding: 0 11px;
     color: var(--toast-accent, var(--teal));
-    background: color-mix(in srgb, var(--toast-accent, var(--teal)) 14%, transparent);
+    background: transparent;
     border: 1px solid transparent;
     border-radius: var(--radius-pill);
     font-size: 12px;
@@ -6735,7 +6757,7 @@ body {
 }
 
 .toast-action:hover {
-    background: color-mix(in srgb, var(--toast-accent, var(--teal)) 24%, transparent);
+    background: color-mix(in srgb, var(--toast-accent, var(--teal)) 14%, transparent);
 }
 
 .toast-action:active {
@@ -6745,12 +6767,10 @@ body {
 .toast-close {
     position: relative;
     display: inline-grid;
-    flex: 0 0 20px;
+    flex: 0 0 28px;
     place-items: center;
-    width: 20px;
-    height: 20px;
-    /* the smaller ring would sit tight against the pill's end; this keeps its old inset */
-    margin-right: 2px;
+    width: 28px;
+    height: 28px;
     padding: 0;
     color: var(--text-muted);
     background: transparent;
@@ -6789,7 +6809,7 @@ body {
 
 .toast-ring {
     position: absolute;
-    inset: 0;
+    inset: 4px;
     width: 20px;
     height: 20px;
     pointer-events: none;
