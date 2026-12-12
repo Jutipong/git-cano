@@ -2,7 +2,7 @@
     import { nextTick, computed, ref } from 'vue'
     import ILucideArchive from '~icons/lucide/archive'
     import ILucideArrowDown from '~icons/lucide/arrow-down'
-    import ILucideArrowDownToLine from '~icons/lucide/arrow-down-to-line'
+    import ILucideCloudDownload from '~icons/lucide/cloud-download'
     import ILucideArrowUp from '~icons/lucide/arrow-up'
 
     import { useRepoStore } from '../stores/repo'
@@ -297,7 +297,7 @@
                 <ThinkSpinner
                     v-if="syncBusy === 'Fetch'"
                     compact />
-                <i-lucide-arrow-down-to-line
+                <i-lucide-cloud-download
                     v-else
                     width="15"
                     height="15" />

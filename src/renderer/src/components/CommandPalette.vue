@@ -8,7 +8,7 @@
     import VisualStudioCode from '~icons/devicon/vscode'
     import Archive from '~icons/lucide/archive'
     import ArrowDown from '~icons/lucide/arrow-down'
-    import ArrowDownToLine from '~icons/lucide/arrow-down-to-line'
+    import CloudDownload from '~icons/lucide/cloud-download'
     import ArrowUp from '~icons/lucide/arrow-up'
     import ChevronLeft from '~icons/lucide/chevron-left'
     import ChevronRight from '~icons/lucide/chevron-right'
@@ -280,7 +280,7 @@
                     group: 'Sync',
                     shortcut: ui.getShortcut('fetch'),
                     accent: 'orange',
-                    icon: ArrowDownToLine,
+                    icon: CloudDownload,
                     run: () => execute(() => syncStore.fetch(repoStore.refreshWithTags)),
                 }
             )
