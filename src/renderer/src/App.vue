@@ -1793,7 +1793,7 @@
                             width="13"
                             height="13"
                             aria-hidden="true" />
-                        {{ TOAST_KINDS[t.type].label }}
+                        <span class="toast-kind-label">{{ TOAST_KINDS[t.type].label }}</span>
                     </span>
                     <span class="toast-message">{{ t.message }}</span>
                     <template v-if="t.action">

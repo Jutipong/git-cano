@@ -6791,6 +6791,11 @@ body {
     font-weight: 700;
 }
 
+/* The font's line box rides the glyphs high in the chip; trim it so flex centering uses the ink */
+.toast-kind-label {
+    text-box: trim-both cap alphabetic;
+}
+
 .toast-message {
     min-width: 0;
     padding: 0 10px;
