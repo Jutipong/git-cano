@@ -53,7 +53,7 @@
     /* Dim warm gray for low glare: the backdrop sits lowest and each raised layer (sidebar → panels → menus/fields)
        steps lighter, so cards and popovers separate without going to bright paper; hover/selected and chips step darker.
        Three distinct text steps — muted still clears 4.5:1 on the sidebar and panels. */
-    --canvas: #aaa69b;
+    --canvas: #afaba0;
     --surface-0: #bab6ab;
     --surface-1: #c1bdb2;
     --surface-2: #cac6bb;
