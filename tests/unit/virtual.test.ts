@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildPrefix, indexAtOffset, windowFor } from '../../src/renderer/src/utils/virtual'
+import { buildPrefix, indexAtOffset, uniformWindow, windowFor } from '../../src/renderer/src/utils/virtual'
 
 describe('buildPrefix', () => {
     it('builds cumulative offsets with a trailing total', () => {
@@ -39,5 +39,25 @@ describe('windowFor', () => {
     it('falls back to the fallback viewport when the measured height is 0', () => {
         const window = windowFor(prefix, 0, 0, 0, 40)
         expect(window.end).toBe(3)
+    })
+})
+
+describe('uniformWindow', () => {
+    it('returns an empty window for an empty list', () => {
+        expect(uniformWindow(0, 32, 0, 300, 8, 60)).toEqual({ start: 0, end: 0, padTop: 0, padBottom: 0 })
+    })
+
+    it('renders the fallback rows before the viewport is measured', () => {
+        expect(uniformWindow(1000, 32, 0, 0, 8, 60)).toEqual({ start: 0, end: 68, padTop: 0, padBottom: 932 * 32 })
+    })
+
+    it('covers the viewport plus overscan on both sides', () => {
+        // rows 50..59 are on screen (scrollTop 1600 / 32 = 50, 320px tall)
+        expect(uniformWindow(1000, 32, 1600, 320, 8, 60)).toEqual({ start: 42, end: 68, padTop: 42 * 32, padBottom: 932 * 32 })
+    })
+
+    it('clamps at both ends of the list', () => {
+        expect(uniformWindow(20, 32, -50, 320, 8, 60)).toEqual({ start: 0, end: 18, padTop: 0, padBottom: 2 * 32 })
+        expect(uniformWindow(20, 32, 5000, 320, 8, 60)).toEqual({ start: 20, end: 20, padTop: 640, padBottom: 0 })
     })
 })

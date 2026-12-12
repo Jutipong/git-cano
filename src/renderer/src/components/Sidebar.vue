@@ -1,6 +1,6 @@
 <script setup lang="ts">
     import { errorMessage } from '@shared/errors'
-    import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+    import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
     import ILucideCheck from '~icons/lucide/check'
     import ILucideChevronDown from '~icons/lucide/chevron-down'
     import ILucideChevronRight from '~icons/lucide/chevron-right'
@@ -26,6 +26,7 @@
     import { handleListKeydown } from '../utils/listKeyboard'
     import { beginPersistenceBurst, endPersistenceBurst } from '../utils/persistStorage'
     import { promptDialog } from '../utils/prompt'
+    import { uniformWindow } from '../utils/virtual'
     import CollapseAllButton from './CollapseAllButton.vue'
     import ContextMenuVue, { type MenuState } from './ContextMenu.vue'
     import LocalBranchContextMenu, { type LocalBranchMenuState } from './LocalBranchContextMenu.vue'
@@ -279,6 +280,67 @@
     const localFiltered = computed(() => local.value.filter(b => matchText(b.name)))
     const remoteFiltered = computed(() => remote.value.filter(b => matchText(b.name)))
     const tagsFiltered = computed(() => tags.value.filter(t => matchText(t.name)))
+
+    // A repo can carry thousands of tags (git/git: ~1000). Rendering them all cost a full-document style recalc on every repo switch,
+    // so only the rows in view (plus overscan) are built, between two spacers that keep the scroll height.
+    const TAG_OVERSCAN_ROWS = 8
+    const TAG_FALLBACK_ROWS = 60
+    const tagsBody = ref<HTMLElement | null>(null)
+    const tagListStart = ref<HTMLElement | null>(null)
+    /** Row height plus the gap to the next row, read from the rendered rows (themes size `.branch-row` differently). */
+    const tagRowPitch = ref(32)
+    const tagScroll = ref({ top: 0, height: 0 })
+    const tagWindow = computed(() =>
+        uniformWindow(
+            tagsFiltered.value.length,
+            tagRowPitch.value,
+            tagScroll.value.top,
+            tagScroll.value.height,
+            TAG_OVERSCAN_ROWS,
+            TAG_FALLBACK_ROWS
+        )
+    )
+    const visibleTags = computed(() => tagsFiltered.value.slice(tagWindow.value.start, tagWindow.value.end))
+    function syncTagScroll() {
+        const body = tagsBody.value
+        const start = tagListStart.value
+        if (!body || !start) return
+        const rows = body.querySelectorAll<HTMLElement>('.tag-row')
+        if (rows.length >= 2) {
+            const pitch = rows[1].getBoundingClientRect().top - rows[0].getBoundingClientRect().top
+            if (pitch > 0 && Math.abs(pitch - tagRowPitch.value) > 0.5) tagRowPitch.value = pitch
+        }
+        // Loading / empty rows can sit above the list, so measure from the list's own start.
+        const listOffset = start.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop
+        tagScroll.value = { top: body.scrollTop - listOffset, height: body.clientHeight }
+    }
+    watch([tagsFiltered, tagsExpanded, searching, loadingTags], () => syncTagScroll(), { flush: 'post' })
+    let tagsBodyObserver: ResizeObserver | null = null
+    onMounted(() => {
+        if (!tagsBody.value) return
+        tagsBodyObserver = new ResizeObserver(syncTagScroll)
+        tagsBodyObserver.observe(tagsBody.value)
+    })
+    onBeforeUnmount(() => tagsBodyObserver?.disconnect())
+    /** Home/End must reach the first/last tag, not the first/last row that happens to be rendered. */
+    function onTagListKeydown(event: KeyboardEvent) {
+        const body = tagsBody.value
+        const target = event.target instanceof HTMLElement ? event.target : null
+        const jump = event.key === 'Home' || event.key === 'End'
+        if (!body || !jump || target?.closest('button, input, textarea, select, a')) {
+            handleListKeydown(event, '.branch-row')
+            return
+        }
+        event.preventDefault()
+        const toEnd = event.key === 'End'
+        body.scrollTop = toEnd ? body.scrollHeight : 0
+        syncTagScroll()
+        void nextTick(() => {
+            const rows = body.querySelectorAll<HTMLElement>('.tag-row')
+            const row = toEnd ? rows[rows.length - 1] : rows[0]
+            row?.focus()
+        })
+    }
     const remoteExpanded = computed({
         get: () => ui.sidebarSections.remote,
         set: value => {
@@ -949,11 +1011,13 @@
                 </button>
             </div>
             <div
+                ref="tagsBody"
                 class="section-body"
                 tabindex="0"
                 role="listbox"
                 aria-label="Tags"
-                @keydown="event => handleListKeydown(event, '.branch-row')">
+                @scroll.passive="syncTagScroll"
+                @keydown="onTagListKeydown">
                 <template v-if="tagsExpanded || searching">
                     <div
                         v-if="loadingTags"
@@ -972,7 +1036,11 @@
                             No tags yet
                         </div>
                         <div
-                            v-for="tag in tagsFiltered"
+                            ref="tagListStart"
+                            aria-hidden="true"
+                            :style="{ height: `${tagWindow.padTop}px` }" />
+                        <div
+                            v-for="tag in visibleTags"
                             :key="tag.name"
                             class="branch-row tag-row"
                             tabindex="-1"
@@ -992,6 +1060,9 @@
                                 title="Working…" />
                             <span class="branch-name">{{ tag.name }}</span>
                         </div>
+                        <div
+                            aria-hidden="true"
+                            :style="{ height: `${tagWindow.padBottom}px` }" />
                     </template>
                 </template>
             </div>
