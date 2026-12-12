@@ -70,5 +70,5 @@ flow control ทำงานจริง เพราะ output ไหลช้�
 
 ## ที่ยังเหลือ
 
-- สลับ tab repo ยังกิน CPU ~90–100% ทั้งสองตัว ต้อง profile ก่อนว่าเวลาไปหมดที่ไหน
+- สลับ tab repo กิน CPU สูง: แก้แล้ว ดู [`repo-switch-perf.md`](./repo-switch-perf.md)
 - Toast ยังสร้าง array `toasts` ใหม่ทุก 50 ms ตลอด 15 วินาที (`uiTransient.ts`) เปลี่ยนเป็น CSS animation ได้ แต่ยังไม่ได้ทำ
