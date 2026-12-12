@@ -1553,15 +1553,15 @@ body {
     --sync-tone: var(--purple);
 }
 
-/* Fetch / Stash: 34px round icon buttons, a step below the pill so Push / Pull stay the main actions,
+/* Fetch / Stash: 32px round icon buttons, a step below the pill so Push / Pull stay the main actions,
    tinted in their action colour with a matching rim */
 .sync-icon-btn {
     display: inline-flex;
     flex: none;
     align-items: center;
     justify-content: center;
-    width: 34px;
-    height: 34px;
+    width: var(--control-h-lg);
+    height: var(--control-h-lg);
     padding: 0;
     color: var(--sync-tone);
     background: color-mix(in srgb, var(--sync-tone) 14%, transparent);

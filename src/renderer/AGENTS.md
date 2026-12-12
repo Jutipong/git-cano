@@ -34,7 +34,7 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   ahead/behind. The label stays `--text-secondary` and turns `--text` on hover; while the segment has a count
   (`.has-count`) the label takes the action colour too. Segments carry no background at rest or with a count —
   only a 14% tint on hover. `.sync-icon-btn` (Fetch orange via `.action-fetch`, Stash purple via `.action-stash`)
-  is icon-only: a 34px circle (14% tint, 30% rim, 15px icon), a step below the pill so Push / Pull stay the main
+  is icon-only: a 32px (`--control-h-lg`) circle (14% tint, 30% rim, 15px icon), a step below the pill so Push / Pull stay the main
   actions; its name lives in `title` / `aria-label`. The win9x
   themes bevel them like the sync chips, and the retro frames sit on the pill (`.sync-pill`).
   `title` keeps the shortcut and `aria-label` stays `Push` / `Pull` / `Fetch` / `Stashes` (e2e locators). Push/Pull/Fetch swap
