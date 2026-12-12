@@ -245,6 +245,9 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   (`--duration-fast`/`--duration`/`--duration-slow`), focus
   (`--focus-ring`/`--focus-offset`, overridden by the retro/win9x themes) and
   z-index layers below.
+  Diff washes (rows, word marks, compare bands) mix `var(--diff-add, var(--green))` /
+  `var(--diff-del, var(--red))`: the paper themes set those to mid-tone hues because their near-black text
+  accents turn a wash muddy; themes without them fall back to `--green` / `--red`.
 - New font sizes use the scale above. Legacy sizes outside it (8, 9, 9.5, 10.5, 11.5,
   12.5, 15, 34) are frozen: do not add more, but do not round the existing ones either —
   the dense layouts depend on them.

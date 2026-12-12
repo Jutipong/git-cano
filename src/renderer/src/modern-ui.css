@@ -106,10 +106,10 @@
 }
 /* muted word-level diff marks on bright paper */
 :root[data-theme='light'] .diff-line.add mark:not(.search-hit) {
-    background: color-mix(in srgb, var(--green) var(--diff-mark-strength), transparent);
+    background: color-mix(in srgb, var(--diff-add, var(--green)) var(--diff-mark-strength), transparent);
 }
 :root[data-theme='light'] .diff-line.del mark:not(.search-hit) {
-    background: color-mix(in srgb, var(--red) var(--diff-mark-strength), transparent);
+    background: color-mix(in srgb, var(--diff-del, var(--red)) var(--diff-mark-strength), transparent);
 }
 /* softer search hits on bright paper */
 :root[data-theme='light'] .search-hit {
@@ -134,7 +134,7 @@
 }
 
 :root[data-theme='light-retro'] mark {
-    background: #a19d92;
+    background: var(--surface-selected);
 }
 
 /* grayscale syntax tokens — dim paper had no color, so weight carries meaning */
@@ -235,8 +235,14 @@
 }
 
 /* hard offset shadows on floating surfaces — the sprite-like depth cue that sets pixel apart from terminal's flat look */
-:root[data-theme='light-retro'] :is(.diff-overlay, .modal-overlay > div, .confirm-dialog, .error-dialog) {
+:root[data-theme='light-retro'] :is(.diff-overlay, .modal-overlay > div, .confirm-dialog, .error-dialog, .palette) {
     box-shadow: 6px 6px 0 #111111;
+}
+
+/* popups print the same way, one size smaller: ink frame + hard offset instead of a soft blur */
+:root[data-theme='light-retro'] :is(.ctx-menu, .ctx-sub, .workspace-pop, .commit-msg-popover, .toast) {
+    border: 2px solid var(--line);
+    box-shadow: 4px 4px 0 #111111;
 }
 
 /* chunky stepped frame on panes */
@@ -416,8 +422,8 @@
         .toast,
         .workspace-pop,
         .repo-tab-menu,
-        .context-menu,
-        .file-context-menu,
+        .ctx-menu,
+        .ctx-sub,
         .palette
     ) {
     border: 0;
@@ -501,10 +507,10 @@
 
 /* muted word-level diff marks on white */
 :root[data-theme='win9x-opencode'] .diff-line.add mark:not(.search-hit) {
-    background: color-mix(in srgb, var(--green) var(--diff-mark-strength), transparent);
+    background: color-mix(in srgb, var(--diff-add, var(--green)) var(--diff-mark-strength), transparent);
 }
 :root[data-theme='win9x-opencode'] .diff-line.del mark:not(.search-hit) {
-    background: color-mix(in srgb, var(--red) var(--diff-mark-strength), transparent);
+    background: color-mix(in srgb, var(--diff-del, var(--red)) var(--diff-mark-strength), transparent);
 }
 
 /* softer search hits on white */
@@ -626,9 +632,10 @@
 /* popup menu rows are flat — hover/active is solid navy, white text */
 :root[data-theme='win9x-opencode']
     :is(
-        .context-menu-item:hover,
-        .file-context-menu-item:hover,
-        .file-context-menu-wrap:hover > .file-context-menu-item,
+        .ctx-item:hover,
+        .ctx-item:focus-visible,
+        .ctx-wrap:hover > .ctx-item,
+        .ctx-wrap.keyboard-open > .ctx-item,
         .palette-item:hover,
         .palette-item.active,
         .workspace-item:hover,
@@ -643,9 +650,10 @@
 
 :root[data-theme='win9x-opencode']
     :is(
-        .context-menu-item:hover,
-        .file-context-menu-item:hover,
-        .file-context-menu-wrap:hover > .file-context-menu-item,
+        .ctx-item:hover,
+        .ctx-item:focus-visible,
+        .ctx-wrap:hover > .ctx-item,
+        .ctx-wrap.keyboard-open > .ctx-item,
         .palette-item:hover,
         .palette-item.active,
         .workspace-item:hover,
@@ -846,8 +854,8 @@
         .toast,
         .workspace-pop,
         .repo-tab-menu,
-        .context-menu,
-        .file-context-menu,
+        .ctx-menu,
+        .ctx-sub,
         .palette
     ) {
     border: 0;
@@ -931,10 +939,10 @@
 
 /* word-level diff marks — same strength as dark themes */
 :root[data-theme='win9x-dark'] .diff-line.add mark:not(.search-hit) {
-    background: color-mix(in srgb, var(--green) var(--diff-mark-strength), transparent);
+    background: color-mix(in srgb, var(--diff-add, var(--green)) var(--diff-mark-strength), transparent);
 }
 :root[data-theme='win9x-dark'] .diff-line.del mark:not(.search-hit) {
-    background: color-mix(in srgb, var(--red) var(--diff-mark-strength), transparent);
+    background: color-mix(in srgb, var(--diff-del, var(--red)) var(--diff-mark-strength), transparent);
 }
 
 :root[data-theme='win9x-dark'] .search-hit {
@@ -1050,9 +1058,10 @@
 /* popup menu rows are flat — hover/active is solid navy, white text */
 :root[data-theme='win9x-dark']
     :is(
-        .context-menu-item:hover,
-        .file-context-menu-item:hover,
-        .file-context-menu-wrap:hover > .file-context-menu-item,
+        .ctx-item:hover,
+        .ctx-item:focus-visible,
+        .ctx-wrap:hover > .ctx-item,
+        .ctx-wrap.keyboard-open > .ctx-item,
         .palette-item:hover,
         .palette-item.active,
         .workspace-item:hover,
@@ -1067,9 +1076,10 @@
 
 :root[data-theme='win9x-dark']
     :is(
-        .context-menu-item:hover,
-        .file-context-menu-item:hover,
-        .file-context-menu-wrap:hover > .file-context-menu-item,
+        .ctx-item:hover,
+        .ctx-item:focus-visible,
+        .ctx-wrap:hover > .ctx-item,
+        .ctx-wrap.keyboard-open > .ctx-item,
         .palette-item:hover,
         .palette-item.active,
         .workspace-item:hover,
@@ -2541,7 +2551,7 @@ body {
 }
 
 .diff-line.add mark:not(.search-hit) {
-    background: color-mix(in srgb, var(--green) var(--diff-mark-strength), transparent);
+    background: color-mix(in srgb, var(--diff-add, var(--green)) var(--diff-mark-strength), transparent);
     border-radius: 3px;
     color: var(--text);
     padding: 0 1px;
@@ -2550,7 +2560,7 @@ body {
 }
 
 .diff-line.del mark:not(.search-hit) {
-    background: color-mix(in srgb, var(--red) var(--diff-mark-strength), transparent);
+    background: color-mix(in srgb, var(--diff-del, var(--red)) var(--diff-mark-strength), transparent);
     border-radius: 3px;
     color: var(--text);
     padding: 0 1px;
@@ -2838,11 +2848,11 @@ body {
 }
 
 .compare-ribbon.add {
-    fill: color-mix(in srgb, var(--green) var(--diff-row-tint), transparent);
+    fill: color-mix(in srgb, var(--diff-add, var(--green)) var(--diff-row-tint), transparent);
 }
 
 .compare-ribbon.del {
-    fill: color-mix(in srgb, var(--red) var(--diff-row-tint), transparent);
+    fill: color-mix(in srgb, var(--diff-del, var(--red)) var(--diff-row-tint), transparent);
 }
 
 .compare-ribbon.change.hovered {
@@ -2858,11 +2868,11 @@ body {
 }
 
 .compare-stop-del {
-    stop-color: color-mix(in srgb, var(--red) var(--diff-row-tint), transparent);
+    stop-color: color-mix(in srgb, var(--diff-del, var(--red)) var(--diff-row-tint), transparent);
 }
 
 .compare-stop-add {
-    stop-color: color-mix(in srgb, var(--green) var(--diff-row-tint), transparent);
+    stop-color: color-mix(in srgb, var(--diff-add, var(--green)) var(--diff-row-tint), transparent);
 }
 
 .compare-stop-del.hovered {
@@ -2877,7 +2887,7 @@ body {
     --compare-hover-tint: 34%;
 }
 
-/* Paper themes have near-black reds and greens: a stronger band would sink the code under 4.5:1. */
+/* Paper themes: a stronger band would sink the dark syntax colours under 4.5:1. */
 :root:is([data-theme='light'], [data-theme='light-retro']) .compare-stage {
     --compare-hover-tint: 24%;
 }
@@ -2888,7 +2898,7 @@ body {
 
 /* Behind the rows (the sticky stage is the stacking context), spanning the frame's side padding too. */
 .compare-wash {
-    --wash-color: var(--red);
+    --wash-color: var(--diff-del, var(--red));
     position: absolute;
     right: 0;
     left: 0;
@@ -2897,7 +2907,7 @@ body {
 }
 
 .compare-wash.tone-add {
-    --wash-color: var(--green);
+    --wash-color: var(--diff-add, var(--green));
 }
 
 .compare-wash.hovered {
@@ -2928,12 +2938,12 @@ body {
 }
 
 .diff-body.compare .diff-line.add .ln {
-    background: color-mix(in srgb, var(--green) var(--diff-row-tint), var(--diff-bg));
+    background: color-mix(in srgb, var(--diff-add, var(--green)) var(--diff-row-tint), var(--diff-bg));
     border-right-color: transparent;
 }
 
 .diff-body.compare .diff-line.del .ln {
-    background: color-mix(in srgb, var(--red) var(--diff-row-tint), var(--diff-bg));
+    background: color-mix(in srgb, var(--diff-del, var(--red)) var(--diff-row-tint), var(--diff-bg));
     border-right-color: transparent;
 }
 
@@ -12472,11 +12482,11 @@ body {
 }
 
 .history-diff-line.hd-add {
-    background: color-mix(in srgb, var(--green) var(--diff-row-tint, 15%), var(--diff-bg));
+    background: color-mix(in srgb, var(--diff-add, var(--green)) var(--diff-row-tint, 15%), var(--diff-bg));
 }
 
 .history-diff-line.hd-del {
-    background: color-mix(in srgb, var(--red) var(--diff-row-tint, 15%), var(--diff-bg));
+    background: color-mix(in srgb, var(--diff-del, var(--red)) var(--diff-row-tint, 15%), var(--diff-bg));
 }
 
 .history-diff-line.hd-hunk pre {

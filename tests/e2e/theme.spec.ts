@@ -60,13 +60,13 @@ test('theme tokens resolve from the single styles.css source', async () => {
     expect(await read('--pink')).toBe('#ff7eb6')
 
     await select('Light')
-    expect(await read('--pink')).toBe('#960f4e')
-    expect(await read('--diff-mark-strength')).toBe('27%')
+    expect(await read('--pink')).toBe('#870d46')
+    expect(await read('--diff-mark-strength')).toBe('30%')
 
     await select('Light Retro')
     expect(await read('--font-ui')).toBe("'SF Mono', Menlo, 'Cascadia Mono', Consolas, monospace")
     expect(await read('--shadow')).toBe('4px 4px 0 #111111')
-    expect(await read('--diff-mark-strength')).toBe('45%')
+    expect(await read('--diff-mark-strength')).toBe('32%')
 
     await select('Win9x')
     expect(await read('--pink')).toBe('#960f4e')

@@ -149,8 +149,8 @@ export interface ThemeOption {
 const themeOptions: ThemeOption[] = [
     { value: 'dark', label: 'Dark', description: 'Deep navy with vivid blue accents', icon: 'moon', kind: 'dark' },
     { value: 'dark-modern', label: 'Dark Modern', description: 'Deep black with VS Code accents', icon: 'moon', kind: 'dark' },
-    { value: 'light', label: 'Light', description: 'Bright and clear', icon: 'sun', kind: 'light' },
-    { value: 'light-retro', label: 'Light Retro', description: 'Mono paper with faded vintage accents', icon: 'sun', kind: 'light' },
+    { value: 'light', label: 'Light', description: 'Dim warm gray, easy on the eyes', icon: 'sun', kind: 'light' },
+    { value: 'light-retro', label: 'Light Retro', description: 'Cream paper with ink frames and hard shadows', icon: 'sun', kind: 'light' },
     { value: 'win9x-opencode', label: 'Win9x', description: 'Win95 gray with raised bevels', icon: 'sun', kind: 'light' },
     { value: 'win9x-dark', label: 'Win9x Dark', description: 'Win95 bevels on navy-black', icon: 'moon', kind: 'dark' },
 ]

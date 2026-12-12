@@ -50,18 +50,21 @@
 
 :root[data-theme='light'],
 [data-theme-preview='light'] {
-    --canvas: #b3afa5;
-    --surface-0: #b7b3a9;
-    --surface-1: #bdb9ae;
-    --surface-2: #a8a499;
-    --surface-3: #9c988d;
-    --surface-hover: #a19d92;
-    --surface-selected: #9c988d;
-    --line: #8b877b;
-    --line-soft: rgba(50, 45, 35, 0.24);
-    --text: #232a2e;
-    --text-secondary: #2f353a;
-    --text-muted: #363b3e;
+    /* Dim warm gray for low glare: the backdrop sits lowest and each raised layer (sidebar → panels → menus/fields)
+       steps lighter, so cards and popovers separate without going to bright paper; hover/selected and chips step darker.
+       Three distinct text steps — muted still clears 4.5:1 on the sidebar and panels. */
+    --canvas: #aaa69b;
+    --surface-0: #bab6ab;
+    --surface-1: #c1bdb2;
+    --surface-2: #cac6bb;
+    --surface-3: #a9a59a;
+    --surface-hover: #b2aea3;
+    --surface-selected: #a8a499;
+    --line: #8f8b80;
+    --line-soft: rgba(50, 45, 35, 0.2);
+    --text: #1c2024;
+    --text-secondary: #33383d;
+    --text-muted: #44494e;
     --teal: #00389e;
     --teal-dark: #002f86;
     --blue: #052f61;
@@ -69,20 +72,24 @@
     --orange: #581c05;
     --red: #640911;
     --purple: #3a167c;
-    --pink: #960f4e;
-    --yellow: #635100;
-    --diff-bg: #bdb9ae;
-    --diff-inline-bg: #a8a499;
-    --diff-mark-strength: 27%;
-    --toast-bg: #bdb9ae;
-    --toast-border: #8b877b;
-    --conflict-bg: #bfb088;
+    --pink: #870d46;
+    --yellow: #574700;
+    /* Diff washes mix mid-tone hues: the near-black text accents above turned the rows muddy. */
+    --diff-add: #2f8a4c;
+    --diff-del: #c0393f;
+    --diff-bg: #c6c2b7;
+    --diff-inline-bg: #b2aea3;
+    --diff-row-tint: 18%;
+    --diff-mark-strength: 30%;
+    --toast-bg: #cac6bb;
+    --toast-border: #8f8b80;
+    --conflict-bg: #c9b98e;
     --conflict-border: #a08c52;
     --conflict-text: #4e3d06;
-    --conflict-ours-bg: #a9bda6;
-    --conflict-theirs-bg: #c4b295;
-    --conflict-base-bg: #b3afa5;
-    --shadow: rgba(45, 40, 30, 0.24);
+    --conflict-ours-bg: #b2c4ae;
+    --conflict-theirs-bg: #cbb99b;
+    --conflict-base-bg: #bab6ab;
+    --shadow: rgba(40, 35, 25, 0.3);
     --radius-card: 12px;
     --radius-pill: 999px;
 }
@@ -128,37 +135,43 @@
 :root[data-theme='light-retro'],
 [data-theme-preview='light-retro'] {
     --font-ui: 'SF Mono', Menlo, 'Cascadia Mono', Consolas, monospace;
-    --canvas: #b3aa97;
-    --surface-0: #b7b09c;
-    --surface-1: #bdb6a1;
-    --surface-2: #aaa393;
-    --surface-3: #9e9787;
-    --surface-hover: #a39c88;
-    --surface-selected: #9e9787;
-    --line: #2b2b2b;
-    --line-soft: rgba(50, 45, 35, 0.24);
-    --text: #211d14;
-    --text-secondary: #302c21;
-    --text-muted: #3f392d;
+    /* Cream paper printed in ink: one step brighter than Light's warm gray so the two read apart, black ink for lines,
+       the accent and hard offset shadows, and faded vintage inks for the semantic colours. */
+    --canvas: #c9c0a8;
+    --surface-0: #dbd3bd;
+    --surface-1: #e2dac5;
+    --surface-2: #e9e2cf;
+    --surface-3: #cfc6ae;
+    --surface-hover: #d3cab3;
+    --surface-selected: #c9bfa6;
+    --line: #1b1813;
+    --line-soft: rgba(30, 25, 15, 0.26);
+    --text: #161310;
+    --text-secondary: #3a342a;
+    --text-muted: #554d40;
     --teal: #000000;
     --teal-dark: #000000;
-    --blue: #052f61;
-    --green: #06381a;
-    --orange: #581c05;
-    --red: #640911;
-    --purple: #3a167c;
-    --pink: #960f4e;
-    --yellow: #635100;
-    --diff-bg: #bdb6a1;
-    --diff-inline-bg: #aaa393;
-    --toast-bg: #bdb6a1;
-    --toast-border: #2b2b2b;
-    --conflict-bg: #bfb088;
-    --conflict-border: #a08c52;
+    --blue: #1f3f73;
+    --green: #2c5a22;
+    --orange: #8a3d0f;
+    --red: #8f1d1d;
+    --purple: #4b2a7a;
+    --pink: #8a1c4f;
+    --yellow: #6a5300;
+    --diff-add: #4f8a3c;
+    --diff-del: #b8473c;
+    --diff-bg: #ebe4d1;
+    --diff-inline-bg: #d3cab3;
+    --diff-row-tint: 18%;
+    --diff-mark-strength: 32%;
+    --toast-bg: #e9e2cf;
+    --toast-border: #1b1813;
+    --conflict-bg: #e3d19a;
+    --conflict-border: #1b1813;
     --conflict-text: #4e3d06;
-    --conflict-ours-bg: #a9bda6;
-    --conflict-theirs-bg: #c4b295;
-    --conflict-base-bg: #b3aa97;
+    --conflict-ours-bg: #cbd8bd;
+    --conflict-theirs-bg: #e6cfae;
+    --conflict-base-bg: #dbd3bd;
     --shadow: 4px 4px 0 #111111;
     --focus-ring: 1px solid color-mix(in srgb, var(--teal) 60%, transparent);
     --focus-offset: 1px;
@@ -1487,11 +1500,11 @@ kbd {
     line-height: 20px;
 }
 .diff-line.add {
-    background: color-mix(in srgb, var(--green) var(--diff-row-tint), transparent);
+    background: color-mix(in srgb, var(--diff-add, var(--green)) var(--diff-row-tint), transparent);
     box-shadow: inset 2px 0 0 color-mix(in srgb, var(--green) 70%, transparent);
 }
 .diff-line.del {
-    background: color-mix(in srgb, var(--red) var(--diff-row-tint), transparent);
+    background: color-mix(in srgb, var(--diff-del, var(--red)) var(--diff-row-tint), transparent);
     box-shadow: inset 2px 0 0 color-mix(in srgb, var(--red) 70%, transparent);
 }
 .diff-line.hunk {
