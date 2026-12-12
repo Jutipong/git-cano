@@ -175,6 +175,8 @@ test('open repository menu is keyboard navigable', async () => {
 test('repo tabs move with the arrow keys', async () => {
     const tabs = page.locator('.repo-tab')
     await expect(tabs).toHaveCount(2)
+    // Two tabs fit the strip, so the overflow list button stays out of the way.
+    await expect(page.getByRole('button', { name: 'All open repositories' })).toHaveCount(0)
     const first = await page.locator('.repo-tab.active .repo-tab-name').textContent()
     await page.locator('.repo-tab.active').focus()
 

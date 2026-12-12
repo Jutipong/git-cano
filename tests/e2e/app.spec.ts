@@ -780,3 +780,50 @@ test('AI context cap keeps a huge staged diff bounded', async () => {
     expect(result.elapsed).toBeLessThan(45_000)
     expect(result.delta).toBeLessThan(200 * 1024 * 1024)
 })
+
+test('overflowing repo tabs offer a searchable list of every open repo', async () => {
+    const originalSize = await handle.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getSize())
+    // Seven tabs no longer fit the strip at the minimum window width.
+    await handle.app.evaluate(({ BrowserWindow }) => {
+        BrowserWindow.getAllWindows()[0]?.setSize(1000, 760)
+    })
+    const trigger = page.getByRole('button', { name: 'All open repositories' })
+    await expect(trigger).toBeVisible()
+    await expect(trigger.locator('.tab-overflow-badge')).toHaveText('7')
+
+    await trigger.click()
+    const menu = page.locator('.repo-tabs-menu')
+    const search = menu.getByRole('textbox', { name: 'Search open repositories' })
+    await expect(search).toBeFocused()
+    await expect(menu.locator('.repo-tabs-menu-item')).toHaveCount(7)
+
+    await page.keyboard.type('extra-6')
+    await expect(menu.locator('.repo-tabs-menu-item')).toHaveCount(1)
+    await page.keyboard.press('Enter')
+    await expect(menu).toHaveCount(0)
+    await expect(page.locator('.repo-tab.active .repo-tab-name')).toHaveText('extra-6')
+
+    // The picked tab is scrolled into the strip, not left behind its clipped edge.
+    await expect
+        .poll(() =>
+            page.evaluate(() => {
+                const strip = document.querySelector('.tab-scroll')!.getBoundingClientRect()
+                const tab = document.querySelector('.repo-tab.active')!.getBoundingClientRect()
+                return tab.left >= strip.left - 1 && tab.right <= strip.right + 1
+            })
+        )
+        .toBe(true)
+
+    // Escape closes the list without picking anything.
+    await trigger.click()
+    await expect(search).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(menu).toHaveCount(0)
+    await expect(page.locator('.repo-tab.active .repo-tab-name')).toHaveText('extra-6')
+
+    await page.locator('.repo-tab', { hasText: 'main-repo' }).click()
+    await expect(page.locator('.repo-tab.active .repo-tab-name')).toHaveText('main-repo')
+    await handle.app.evaluate(({ BrowserWindow }, size) => {
+        BrowserWindow.getAllWindows()[0]?.setSize(size[0]!, size[1]!)
+    }, originalSize)
+})

@@ -23,7 +23,9 @@ Testing rules for the two layers. Overall architecture lives in the root `AGENTS
       bottom, heads aligned with the panes, gutter and minimap, flat compare chrome and change bands that reach the frame edges — measured
       from the rendered boxes, with a one-device-pixel tolerance where scroll offsets snap at 125% scaling),
       hidden-lines dividers / wrap / hide whitespace on the `layout.txt` fixture, tokenizer state,
-      graph interactions, AI context cap).
+      graph interactions, AI context cap, and — last, on a 1000px window — the repo-tab overflow list: badge
+      count, focused search, Enter switching to a filtered repo and scrolling it into the strip, Esc closing).
+      `keyboard.spec.ts` (two tabs) pins that the overflow button stays hidden while the tabs fit.
     - `keyboard.spec.ts` covers the graph listbox keys, commit/file/branch menus + submenus, repo/Settings
       tab roving focus, the repo-tab close confirm (cancel + Ctrl+W), list rows (sidebar/files/history/reflog)
       and splitter resizing. Terminal tab keys live in `terminal.spec.ts` (Windows).
