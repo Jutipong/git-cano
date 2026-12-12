@@ -102,6 +102,12 @@ Testing rules for the two layers. Overall architecture lives in the root `AGENTS
 - **Isolation is mandatory**: `launchApp()` passes `--user-data-dir=<temp>` (Electron maps both `userData` and
   `sessionData` to it). Do NOT try to isolate via the `APPDATA` env var — Electron ignores it and the run will
   overwrite the real `%APPDATA%\git-cano` profile (recent.json + workspace localStorage).
+- **The window opens off screen**: `launchApp()` sets `GITCANO_E2E_OFFSCREEN=1`, and `createWindow()` (`main/index.ts`) then
+  places it at -20000,-20000 and shows it with `showInactive()`, so a local run neither covers the screen nor steals focus.
+  It must stay shown — never switch to `show: false`: a hidden window reports `document.hidden`, which the app answers by
+  skipping watcher/auto refreshes. Measured on Windows: `document.hidden` stays false, rAF keeps running, and the full suite
+  passes in the same time as on screen (~225 s) — this is about not being disturbed, not speed. `GITCANO_E2E_SHOW=1` brings
+  the window back on screen to watch a run. Not yet checked on macOS, which may pull the window back onto the screen.
 - Specs are `serial` and each spec file launches its own app; fixtures are shared per run, so do not commit in a
   repo another spec asserts on unless the spec owns that repo. Add new fixture repos in `fixtures.ts` instead.
 - `playwright.config.ts` deliberately keeps `workers: 1` / `fullyParallel: false`: all specs read one shared

@@ -108,6 +108,8 @@ export async function launchApp(repoPaths: string[], options: LaunchOptions = {}
         ...(process.env as Record<string, string>),
     }
     if (debugLog) env.GIT_CANO_LOG_LEVEL = 'debug'
+    // Off screen by default so a run does not cover the user's work; GITCANO_E2E_SHOW=1 puts the window back on screen to watch a run.
+    if (process.env.GITCANO_E2E_SHOW !== '1') env.GITCANO_E2E_OFFSCREEN = '1'
     delete env.ELECTRON_RENDERER_URL
     delete env.ELECTRON_RUN_AS_NODE
 
