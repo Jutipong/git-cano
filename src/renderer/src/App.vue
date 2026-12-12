@@ -1,10 +1,18 @@
 <script setup lang="ts">
     import { errorMessage } from '@shared/errors'
     import { storeToRefs } from 'pinia'
-    import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, onUnmounted, provide, ref, watch } from 'vue'
+    import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, onUnmounted, provide, ref, watch, type Component } from 'vue'
     import ICatppuccinFolderOpen from '~icons/catppuccin/folder-open'
     import ICodiconCloudDownload from '~icons/codicon/cloud-download'
+    import ILucideArchive from '~icons/lucide/archive'
+    import ILucideArrowDown from '~icons/lucide/arrow-down'
+    import ILucideArrowUp from '~icons/lucide/arrow-up'
+    import ILucideCheck from '~icons/lucide/check'
     import ILucideChevronLeft from '~icons/lucide/chevron-left'
+    import ILucideCircleX from '~icons/lucide/circle-x'
+    import ILucideInfo from '~icons/lucide/info'
+    import ILucideRefreshCw from '~icons/lucide/refresh-cw'
+    import ILucideTriangleAlert from '~icons/lucide/triangle-alert'
     import ILucideUndo2 from '~icons/lucide/undo-2'
     import ILucideX from '~icons/lucide/x'
 
@@ -339,6 +347,19 @@
     const showEmptyWorkspace = computed(() => wsStore.names.some(name => name !== wsStore.active))
 
     provide('notify', (message: string, type?: ToastKind, opts?: NotifyOptions) => uiTransient.notify(message, type, opts))
+
+    // The toast's leading segment: one icon + short label per kind.
+    const TOAST_KINDS: Record<ToastKind, { icon: Component; label: string }> = {
+        success: { icon: ILucideCheck, label: 'Done' },
+        error: { icon: ILucideCircleX, label: 'Error' },
+        warning: { icon: ILucideTriangleAlert, label: 'Warning' },
+        info: { icon: ILucideInfo, label: 'Info' },
+        fetch: { icon: ILucideRefreshCw, label: 'Fetch' },
+        pull: { icon: ILucideArrowDown, label: 'Pull' },
+        push: { icon: ILucideArrowUp, label: 'Push' },
+        stash: { icon: ILucideArchive, label: 'Stash' },
+    }
+    const TOAST_RING_CIRCUMFERENCE = 2 * Math.PI * 13
 
     function openNewRepo() {
         void repoStore.pickAndOpen()
@@ -1766,16 +1787,32 @@
                     role="status"
                     @mouseenter="uiTransient.pauseToast(t.id)"
                     @mouseleave="uiTransient.resumeToast(t.id)">
-                    <span class="toast-message">{{ t.message }}</span>
-                    <button
-                        v-if="t.action"
-                        class="toast-action"
-                        @click="uiTransient.runToastAction(t.id)">
-                        <i-lucide-undo-2
+                    <!-- Design 6 "Segmented": kind segment · message · action · close, like the tab bar's sync control -->
+                    <span class="toast-kind">
+                        <component
+                            :is="TOAST_KINDS[t.type].icon"
                             width="13"
-                            height="13" />
-                        {{ t.action.label }}
-                    </button>
+                            height="13"
+                            aria-hidden="true" />
+                        {{ TOAST_KINDS[t.type].label }}
+                    </span>
+                    <span class="toast-message">{{ t.message }}</span>
+                    <template v-if="t.action">
+                        <span
+                            class="toast-sep"
+                            aria-hidden="true" />
+                        <button
+                            class="toast-action"
+                            @click="uiTransient.runToastAction(t.id)">
+                            <i-lucide-undo-2
+                                width="13"
+                                height="13" />
+                            {{ t.action.label }}
+                        </button>
+                    </template>
+                    <span
+                        class="toast-sep"
+                        aria-hidden="true" />
                     <button
                         class="toast-close"
                         title="Dismiss"
@@ -1797,8 +1834,8 @@
                                 cx="14"
                                 cy="14"
                                 r="13"
-                                :stroke-dasharray="2 * Math.PI * 13"
-                                :stroke-dashoffset="2 * Math.PI * 13 * (1 - t.progress)" />
+                                :stroke-dasharray="TOAST_RING_CIRCUMFERENCE"
+                                :stroke-dashoffset="TOAST_RING_CIRCUMFERENCE * (1 - t.progress)" />
                         </svg>
                         <i-lucide-x
                             class="toast-close-x"
