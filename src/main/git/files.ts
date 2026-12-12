@@ -21,11 +21,18 @@ export async function listFiles(commitHash?: string): Promise<string[]> {
     return parseNulPaths(await gitBinaryBuffer(p, args))
 }
 
-/** Ignored working-tree paths. A fully ignored folder is one entry ending in `/`, so `node_modules` is never listed file by file. */
+/**
+ * Ignored working-tree paths. A fully ignored folder is one entry ending in `/`, so `node_modules` is never listed file by file.
+ * `git status` rather than `ls-files --directory`: the latter never looks inside an untracked folder that is not itself ignored, so
+ * `new-pkg/debug.log` went missing. `--untracked-files=normal` overrides a `status.showUntrackedFiles=all` config, which would list
+ * every file inside an ignored folder; `--no-optional-locks` keeps this read-only refresh off `index.lock`.
+ */
 export async function listIgnored(dir?: string): Promise<string[]> {
     const { path: p } = dir ? getRepoFor(dir) : getRepo()
-    const args = ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory', '--no-empty-directory']
+    const args = ['--no-optional-locks', 'status', '--porcelain=v1', '-z', '--ignored=traditional', '--untracked-files=normal', '--no-renames']
     return parseNulPaths(await gitBinaryBuffer(p, args))
+        .filter(entry => entry.startsWith('!! '))
+        .map(entry => entry.slice(3))
 }
 
 /** One level of an ignored folder, read from disk because git only reports the folder itself. */
