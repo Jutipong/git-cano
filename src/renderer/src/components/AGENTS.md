@@ -572,14 +572,14 @@ Panel/modal component patterns. Loaded automatically when working under
   shell can land this way: a tab already in the split is blocked (its pane name owns moving it), while
   `movePaneToEdge` takes a pane-chip move out of its old leaf (that sibling
   takes over) and halves the target, so the pane count never changes. `RepoTerminals.layout`
-  is a binary tree of leaves + splits (`PaneLayout` in `utils/terminalTabs.ts`, up to
-  `MAX_TERMINAL_PANES` = 4 leaves), so nesting is free: three columns, a column split in two, whatever
+  is a binary tree of leaves + splits (`PaneLayout` in `utils/terminalTabs.ts`, no pane cap —
+  only the per-repo tab limit bounds it), so nesting is free: three columns, a column split in two, whatever
   the drops create. `paneEdgeAt(fx, fy)` picks the nearest edge (right wins an exact centre tie),
   `splitPaneAtEdge` halves the target leaf, `removePaneFromLayout` collapses the freed space into the
   sibling. While a tab or a pane chip is dragged, the pointed pane shows a **result ghost** (design C
   from a mockup): `.terminal-drop-ghost` draws only the **new half** — a real 6px
   `.terminal-drop-ghost-gutter` with a 2px teal rule, and a translucent teal card
-  (`.terminal-drop-ghost-new`) with the dragged shell's chip, `n/4 · side` and a `NEW`/`MOVED` tag.
+  (`.terminal-drop-ghost-new`) with the dragged shell's chip, `n panes · side` and a `NEW`/`MOVED` tag.
   The old half stays completely empty (no veil, no skeleton), so the live terminal keeps showing while
   the pointer moves — never hide the content the user is deciding on. Other panes dim
   (`.drop-targeting`); a move's origin carries `.terminal-drop-source-tag` "MOVING". The real shells never

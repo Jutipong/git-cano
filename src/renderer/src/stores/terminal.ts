@@ -5,7 +5,6 @@ import {
     activatePaneLayout,
     canAddTerminal,
     cleanTerminalTitle,
-    MAX_TERMINAL_PANES,
     movePaneToEdge,
     moveTerminalTab,
     nextTerminalNumber,
@@ -124,7 +123,7 @@ export const useTerminalStore = defineStore('terminal', () => {
     }
 
     /**
-     * Handles a shell dropped on a pane edge: an off-screen shell splits the pointed pane (up to MAX_TERMINAL_PANES), while a shell that
+     * Handles a shell dropped on a pane edge: an off-screen shell splits the pointed pane, while a shell that
      * is already on screen (moved by its pane name) leaves its own leaf and halves the target, so the pane count never changes. Dropped
      * while a tab outside the split is shown alone, it starts a new split with that tab, replacing the remembered one.
      */
@@ -140,7 +139,6 @@ export const useTerminalStore = defineStore('terminal', () => {
             setRepoTerminals(path, { ...state, layout, activeId: id })
             return
         }
-        if (onScreen.length >= MAX_TERMINAL_PANES) return
         // A lone tab shown outside a remembered split starts a fresh split from itself.
         const lone = onScreen.length === 1 && !layoutIds.includes(onScreen[0]!) ? onScreen[0]! : null
         const base: PaneLayout | null = lone ? { kind: 'leaf', id: lone } : state.layout

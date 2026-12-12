@@ -7,7 +7,6 @@ import {
     cleanTerminalTitle,
     layoutRects,
     MAX_PANE_RATIO,
-    MAX_TERMINAL_PANES,
     MIN_PANE_RATIO,
     movePaneToEdge,
     moveTerminalTab,
@@ -249,12 +248,14 @@ describe('splitPaneAtEdge', () => {
         ])
     })
 
-    it('refuses an unknown pane, a duplicate and a full split', () => {
+    it('refuses an unknown pane and a duplicate', () => {
         expect(splitPaneAtEdge(leaf('a'), 'gone', 'right', 'b')).toBeNull()
         expect(splitPaneAtEdge(leaf('a'), 'a', 'right', 'a')).toBeNull()
-        const full = fourPaneLayout()
-        expect(MAX_TERMINAL_PANES).toBe(4)
-        expect(splitPaneAtEdge(full, 'a', 'right', 'e')).toBeNull()
+    })
+
+    it('has no pane cap — a four-pane split still splits', () => {
+        const next = splitPaneAtEdge(fourPaneLayout(), 'a', 'right', 'e')
+        expect(paneLayoutIds(next)).toEqual(['a', 'e', 'b', 'c', 'd'])
     })
 })
 

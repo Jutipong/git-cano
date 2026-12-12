@@ -98,9 +98,6 @@ export function moveTerminalTab<T>(tabs: T[], from: number, to: number): T[] {
     return next
 }
 
-/** How many shells the panel shows at once. Tabs past this stay on the strip. */
-export const MAX_TERMINAL_PANES = 4
-
 /** Splitter ratio bounds — neither pane may shrink below a fifth of its region. */
 export const MIN_PANE_RATIO = 0.2
 export const MAX_PANE_RATIO = 0.8
@@ -168,11 +165,11 @@ export function visiblePanes(paneIds: string[], activeId: string | null): string
 
 /**
  * Splits `targetId`'s pane on `edge` and puts `newId` in that half — the other half keeps its shell. Null when the target is not on
- * screen, the id is already there, or the panel already shows `MAX_TERMINAL_PANES` shells.
+ * screen or the id is already there.
  */
 export function splitPaneAtEdge(layout: PaneLayout | null, targetId: string, edge: PaneEdge, newId: string): PaneLayout | null {
     const ids = paneLayoutIds(layout)
-    if (!layout || ids.length >= MAX_TERMINAL_PANES || ids.includes(newId) || !ids.includes(targetId)) return null
+    if (!layout || ids.includes(newId) || !ids.includes(targetId)) return null
     const fresh: PaneLayout = { kind: 'leaf', id: newId }
     let found = false
     const walk = (node: PaneLayout): PaneLayout => {

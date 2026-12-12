@@ -964,7 +964,7 @@ test('Settings → Terminal picks a font family with fallback to default', async
     await expect(page.locator('.tools-modal')).toHaveCount(0)
 })
 
-test('a repo stops at four shells', async () => {
+test('a repo stops at six shells', async () => {
     await page.locator('.graph-terminal-btn').click()
     const panel = page.locator('.terminal-panel:visible')
     await expect(panel.locator('.terminal-tab')).toHaveCount(1)
@@ -975,64 +975,62 @@ test('a repo stops at four shells', async () => {
     await expect(panel.locator('.terminal-tab')).toHaveCount(3)
     await panel.locator('.terminal-tab-add').click()
     await expect(panel.locator('.terminal-tab')).toHaveCount(4)
+    await panel.locator('.terminal-tab-add').click()
+    await expect(panel.locator('.terminal-tab')).toHaveCount(5)
+    await panel.locator('.terminal-tab-add').click()
+    await expect(panel.locator('.terminal-tab')).toHaveCount(6)
 
     await expect(panel.locator('.terminal-tab-add')).toBeDisabled()
-    await expect(panel.locator('.terminal-tab-add')).toHaveAttribute('title', 'Maximum 4 terminals per repo')
+    await expect(panel.locator('.terminal-tab-add')).toHaveAttribute('title', 'Maximum 6 terminals per repo')
     await panel.locator('.terminal-tab-add').click({ force: true })
-    await expect(panel.locator('.terminal-tab')).toHaveCount(4)
+    await expect(panel.locator('.terminal-tab')).toHaveCount(6)
 
-    // Ctrl+T at the cap is a silent no-op — no fifth tab, no toast.
+    // Ctrl+T at the cap is a silent no-op — no seventh tab, no toast.
     await page.keyboard.press('Control+t')
-    await expect(panel.locator('.terminal-tab')).toHaveCount(4)
+    await expect(panel.locator('.terminal-tab')).toHaveCount(6)
     await expect(page.locator('.toast', { hasText: 'Maximum' })).toHaveCount(0)
 
     await panel.locator('.diff-close-btn').click()
-    await page.locator('.confirm-dialog button', { hasText: 'Close 4 terminals' }).click()
+    await page.locator('.confirm-dialog button', { hasText: 'Close 6 terminals' }).click()
     await expect(page.locator('.terminal-panel')).toHaveCount(0)
 })
 
 test('the tab limit setting raises the cap, and lowering it keeps open shells', async () => {
     const readUi = () => page.evaluate(() => JSON.parse(localStorage.getItem('ui') ?? '{}'))
 
-    // Settings → Terminal → Tabs: raise the per-repo cap to 6.
+    // Settings → Terminal → Tabs: raise the per-repo cap to 8.
+    await page.keyboard.press('Control+,')
+    await page.locator('.settings-nav-item', { hasText: 'Terminal' }).click()
+    await page.locator('.settings-segmented .segmented-btn', { hasText: /^8$/ }).click()
+    expect((await readUi()).terminalMaxTabs).toBe(8)
+    await page.locator('.tools-modal .commit-close-btn').click()
+
+    // Ctrl+T spawns up to the new cap, then goes silent like the default one does.
+    await page.locator('.graph-terminal-btn').click()
+    const panel = page.locator('.terminal-panel:visible')
+    for (let count = 2; count <= 8; count++) {
+        await page.keyboard.press('Control+t')
+        await expect(panel.locator('.terminal-tab')).toHaveCount(count)
+    }
+    await expect(panel.locator('.terminal-tab-add')).toBeDisabled()
+    await expect(panel.locator('.terminal-tab-add')).toHaveAttribute('title', 'Maximum 8 terminals per repo')
+    await page.keyboard.press('Control+t')
+    await expect(panel.locator('.terminal-tab')).toHaveCount(8)
+
+    // Lowering the limit back to 6 must not kill anything — the eight shells keep running, the panel
+    // just refuses to add a ninth until the count drops below the limit again.
     await page.keyboard.press('Control+,')
     await page.locator('.settings-nav-item', { hasText: 'Terminal' }).click()
     await page.locator('.settings-segmented .segmented-btn', { hasText: /^6$/ }).click()
     expect((await readUi()).terminalMaxTabs).toBe(6)
     await page.locator('.tools-modal .commit-close-btn').click()
-
-    // Ctrl+T spawns up to the new cap, then goes silent like the fixed one did.
-    await page.locator('.graph-terminal-btn').click()
-    const panel = page.locator('.terminal-panel:visible')
-    await page.keyboard.press('Control+t')
-    await expect(panel.locator('.terminal-tab')).toHaveCount(2)
-    await page.keyboard.press('Control+t')
-    await expect(panel.locator('.terminal-tab')).toHaveCount(3)
-    await page.keyboard.press('Control+t')
-    await expect(panel.locator('.terminal-tab')).toHaveCount(4)
-    await page.keyboard.press('Control+t')
-    await expect(panel.locator('.terminal-tab')).toHaveCount(5)
-    await page.keyboard.press('Control+t')
-    await expect(panel.locator('.terminal-tab')).toHaveCount(6)
-    await expect(panel.locator('.terminal-tab-add')).toBeDisabled()
-    await expect(panel.locator('.terminal-tab-add')).toHaveAttribute('title', 'Maximum 6 terminals per repo')
-    await page.keyboard.press('Control+t')
-    await expect(panel.locator('.terminal-tab')).toHaveCount(6)
-
-    // Lowering the limit back to 4 must not kill anything — the six shells keep running, the panel
-    // just refuses to add a seventh until the count drops below the limit again.
-    await page.keyboard.press('Control+,')
-    await page.locator('.settings-nav-item', { hasText: 'Terminal' }).click()
-    await page.locator('.settings-segmented .segmented-btn', { hasText: /^4$/ }).click()
-    expect((await readUi()).terminalMaxTabs).toBe(4)
-    await page.locator('.tools-modal .commit-close-btn').click()
-    await expect(panel.locator('.terminal-tab')).toHaveCount(6)
+    await expect(panel.locator('.terminal-tab')).toHaveCount(8)
     await expect(panel.locator('.terminal-tab-add')).toBeDisabled()
     await page.keyboard.press('Control+t')
-    await expect(panel.locator('.terminal-tab')).toHaveCount(6)
+    await expect(panel.locator('.terminal-tab')).toHaveCount(8)
 
     await panel.locator('.diff-close-btn').click()
-    await page.locator('.confirm-dialog button', { hasText: 'Close 6 terminals' }).click()
+    await page.locator('.confirm-dialog button', { hasText: 'Close 8 terminals' }).click()
     await expect(page.locator('.terminal-panel')).toHaveCount(0)
 })
 
