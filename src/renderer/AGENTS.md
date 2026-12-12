@@ -24,17 +24,22 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   20px right-edge fade instead of pushing or covering them (the track carries matching end padding
   so the last tab scrolls clear of the fade). The open-repo menu lists Open from local / Clone from URL
   (catppuccin `folder` / `folder-git`, shortcut hints on the right).
-  The right pill has no branch chip: it is one segmented control spanning the column and 40px tall
-  (centred in the 48px bar, taller than the 34px left pill), four full-height
-  `.sync-chip` segments (4px pill inset, 2px gaps) split by `.sync-sep` hairlines — a hairline fades out
-  beside a hovered or `.has-count` segment (Push green, Pull blue, Fetch orange, Stash purple —
-  icon + `.sync-label` + an inline `.sync-count` for ahead/behind). Push/Pull take `flex-grow: 3`, Fetch/Stash
-  2, so the two actions people reach for most are wider. At rest only the icon and count carry the action colour;
-  the label stays `--text-secondary`, turns `--text` on hover, and takes the action colour too while the segment
-  has a count (`.has-count`, 14% tint).
+  The right column has no branch chip: `.tab-sync-actions` (design 02 "round icon chips" with design 04's separate
+  round buttons, picked from a 10-variant mockup that showed each design with and without ahead/behind counts)
+  spans it with the Push / Pull pill `.sync-pill` and, 8px apart, round Fetch and Stash icon buttons. The pill is
+  38px tall (centred in the 48px bar, a touch taller than the 34px left pill) with two equal full-height (28px)
+  `.sync-chip` segments (4px pill inset, 2px gaps) split by a `.sync-sep` hairline that fades out only beside a
+  hovered segment — Push green, Pull blue. Each segment is a `.sync-ic` (a 22px circle with an 18% tint of the
+  action colour and a 13px icon, the context menus' `.ctx-ic` look) + `.sync-label` + an inline `.sync-count` for
+  ahead/behind. The label stays `--text-secondary` and turns `--text` on hover; while the segment has a count
+  (`.has-count`) the label takes the action colour too. Segments carry no background at rest or with a count —
+  only a 14% tint on hover. `.sync-icon-btn` (Fetch orange via `.action-fetch`, Stash purple via `.action-stash`)
+  is icon-only: a 34px circle (14% tint, 30% rim, 15px icon), a step below the pill so Push / Pull stay the main
+  actions; its name lives in `title` / `aria-label`. The win9x
+  themes bevel them like the sync chips, and the retro frames sit on the pill (`.sync-pill`).
   `title` keeps the shortcut and `aria-label` stays `Push` / `Pull` / `Fetch` / `Stashes` (e2e locators). Push/Pull/Fetch swap
-  their icon for a compact `ThinkSpinner` (fixed 15px slot and 15px glyph, inherits
-  the button color) while `syncStore.busy` is set. A tab whose repo owns live shells carries
+  their icon for a compact `ThinkSpinner` in the same slot (13px inside the circle for Push/Pull, 15px on the
+  Fetch button; inherits the button color) while `syncStore.busy` is set. A tab whose repo owns live shells carries
   `TerminalCountIcon` (per-repo count) next to its name, even while that repo's panel is hidden —
   the graph toolbar button repeats the active repo's count. Right-clicking a tab that owns shells adds
   `Kill all terminals` to its color menu, behind the panel ✕'s confirm and scoped to that repo.

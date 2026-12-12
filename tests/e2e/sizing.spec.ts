@@ -48,7 +48,7 @@ test('main-screen controls follow the tokens', async () => {
     expect(await height(page.locator('.commit-search'))).toBe(28)
     expect(await height(page.locator('.sidebar-bottom-actions .toolbar-icon-button').first())).toBe(28)
     expect(await height(page.locator('.tab-group-actions .tab-new'))).toBe(28)
-    expect(await height(page.locator('.tab-sync-actions .sync-chip').first())).toBe(30)
+    expect(await height(page.locator('.tab-sync-actions .sync-chip').first())).toBe(28)
 })
 
 test('diff header pills line up on the sm scale', async () => {
@@ -130,13 +130,15 @@ test('the three-column layout fits the minimum window width', async () => {
         const rightPane = document.querySelector('.right-pane')!
         const sync = document.querySelector('.tab-sync-actions')!
         const syncBox = sync.getBoundingClientRect()
+        const stashBox = sync.querySelector('.sync-icon-btn[aria-label="Stashes"]')!.getBoundingClientRect()
         const paneBox = rightPane.getBoundingClientRect()
         return {
             inner: window.innerWidth,
             appScroll: app.scrollWidth,
             syncRight: syncBox.right,
             syncOverflow: sync.scrollWidth - sync.clientWidth,
-            // Push, Pull, Fetch, Stashes — the segments share the pill, Push / Pull wider.
+            stashRight: stashBox.right,
+            // Push, Pull — two equal segments sharing the pill.
             chipWidths: [...sync.querySelectorAll('.sync-chip')].map(chip => Math.round(chip.getBoundingClientRect().width)),
             labelsClipped: [...sync.querySelectorAll<HTMLElement>('.sync-label')].some(
                 label => label.scrollWidth > label.clientWidth
@@ -145,12 +147,12 @@ test('the three-column layout fits the minimum window width', async () => {
         }
     })
     expect(metrics.appScroll).toBeLessThanOrEqual(metrics.inner)
-    // Stashes sits at the end of the sync pill — the 340px panel change used to clip it.
+    // The round Stash button sits at the end of the sync row — the 340px panel change used to clip it.
     expect(metrics.syncOverflow).toBeLessThanOrEqual(1)
-    const [pushWidth, pullWidth, fetchWidth, stashWidth] = metrics.chipWidths
-    expect(pushWidth).toBe(pullWidth)
-    expect(fetchWidth).toBe(stashWidth)
-    expect(pushWidth).toBeGreaterThan(fetchWidth)
+    expect(metrics.stashRight).toBeLessThanOrEqual(metrics.syncRight + 1)
+    const [pushWidth, pullWidth] = metrics.chipWidths
+    expect(metrics.chipWidths).toHaveLength(2)
+    expect(pullWidth).toBe(pushWidth)
     expect(metrics.labelsClipped).toBe(false)
     expect(metrics.syncRight).toBeLessThanOrEqual(metrics.inner + 1)
     expect(metrics.paneRight).toBeLessThanOrEqual(metrics.inner + 1)

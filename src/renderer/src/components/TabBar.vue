@@ -231,58 +231,65 @@
             @close="tabMenu = null"
             @select-color="setTabColor"
             @kill-terminals="path => emit('kill-terminals', path)" />
-        <!-- One segmented control: Push/Pull get the wider segments, ahead/behind ride inline beside the label. -->
+        <!-- Push/Pull pill (design 02: equal segments, each icon in a round tinted chip) + round Fetch and Stash icon buttons (design 04). -->
         <div class="tab-sync-actions">
-            <button
-                class="sync-chip primary-action"
-                :class="{ 'has-count': repo?.ahead }"
-                :disabled="!!syncBusy || !repo"
-                :title="`Push (${formatCombo(ui.getShortcut('push'))} / ${formatCombo(SYNC_SHORTCUT_ALIASES.push)})`"
-                aria-label="Push"
-                @click="actPush()">
-                <ThinkSpinner
-                    v-if="syncBusy === 'Push'"
-                    compact />
-                <i-lucide-arrow-up
-                    v-else
-                    width="15"
-                    height="15" />
-                <span class="sync-label">Push</span>
+            <div class="sync-pill">
+                <button
+                    class="sync-chip primary-action"
+                    :class="{ 'has-count': repo?.ahead }"
+                    :disabled="!!syncBusy || !repo"
+                    :title="`Push (${formatCombo(ui.getShortcut('push'))} / ${formatCombo(SYNC_SHORTCUT_ALIASES.push)})`"
+                    aria-label="Push"
+                    @click="actPush()">
+                    <span
+                        class="sync-ic"
+                        aria-hidden="true">
+                        <ThinkSpinner
+                            v-if="syncBusy === 'Push'"
+                            compact />
+                        <i-lucide-arrow-up
+                            v-else
+                            width="13"
+                            height="13" />
+                    </span>
+                    <span class="sync-label">Push</span>
+                    <span
+                        v-if="repo?.ahead"
+                        class="sync-count"
+                        >{{ repo.ahead }}</span
+                    >
+                </button>
                 <span
-                    v-if="repo?.ahead"
-                    class="sync-count"
-                    >{{ repo.ahead }}</span
-                >
-            </button>
-            <span
-                class="sync-sep"
-                aria-hidden="true" />
+                    class="sync-sep"
+                    aria-hidden="true" />
+                <button
+                    class="sync-chip action-pull"
+                    :class="{ 'has-count': repo?.behind }"
+                    :disabled="!!syncBusy || !repo"
+                    :title="`Pull (${formatCombo(ui.getShortcut('pull'))} / ${formatCombo(SYNC_SHORTCUT_ALIASES.pull)})`"
+                    aria-label="Pull"
+                    @click="actPull()">
+                    <span
+                        class="sync-ic"
+                        aria-hidden="true">
+                        <ThinkSpinner
+                            v-if="syncBusy === 'Pull'"
+                            compact />
+                        <i-lucide-arrow-down
+                            v-else
+                            width="13"
+                            height="13" />
+                    </span>
+                    <span class="sync-label">Pull</span>
+                    <span
+                        v-if="repo?.behind"
+                        class="sync-count"
+                        >{{ repo.behind }}</span
+                    >
+                </button>
+            </div>
             <button
-                class="sync-chip action-pull"
-                :class="{ 'has-count': repo?.behind }"
-                :disabled="!!syncBusy || !repo"
-                :title="`Pull (${formatCombo(ui.getShortcut('pull'))} / ${formatCombo(SYNC_SHORTCUT_ALIASES.pull)})`"
-                aria-label="Pull"
-                @click="actPull()">
-                <ThinkSpinner
-                    v-if="syncBusy === 'Pull'"
-                    compact />
-                <i-lucide-arrow-down
-                    v-else
-                    width="15"
-                    height="15" />
-                <span class="sync-label">Pull</span>
-                <span
-                    v-if="repo?.behind"
-                    class="sync-count"
-                    >{{ repo.behind }}</span
-                >
-            </button>
-            <span
-                class="sync-sep"
-                aria-hidden="true" />
-            <button
-                class="sync-chip action-fetch"
+                class="sync-icon-btn action-fetch"
                 :disabled="!!syncBusy || !repo"
                 :title="`Fetch (${formatCombo(ui.getShortcut('fetch'))} / ${formatCombo(SYNC_SHORTCUT_ALIASES.fetch)})`"
                 aria-label="Fetch"
@@ -294,13 +301,9 @@
                     v-else
                     width="15"
                     height="15" />
-                <span class="sync-label">Fetch</span>
             </button>
-            <span
-                class="sync-sep"
-                aria-hidden="true" />
             <button
-                class="sync-chip action-stash"
+                class="sync-icon-btn action-stash"
                 :disabled="!repo || !repo.files.length"
                 :title="repo?.files.length ? 'Stashes' : 'No changes to stash'"
                 aria-label="Stashes"
@@ -308,7 +311,6 @@
                 <i-lucide-archive
                     width="15"
                     height="15" />
-                <span class="sync-label">Stash</span>
             </button>
         </div>
     </div>

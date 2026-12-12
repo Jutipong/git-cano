@@ -56,7 +56,7 @@
         inset 0 1px 0 var(--glass-highlight),
         0 3px 14px var(--shadow);
 }
-:root[data-theme='dark'] :is(.tab-actions, .tab-sync-actions) {
+:root[data-theme='dark'] :is(.tab-actions, .sync-pill) {
     box-shadow: inset 0 1px 0 var(--glass-highlight);
 }
 /* active repo tab reads as a raised segmented-control thumb instead of an accent tint */
@@ -246,7 +246,7 @@
 }
 
 /* chunky stepped frame on panes */
-:root[data-theme='light-retro'] :is(.sidebar, .center-column, .right-pane, .tab-group, .tab-actions, .tab-sync-actions) {
+:root[data-theme='light-retro'] :is(.sidebar, .center-column, .right-pane, .tab-group, .tab-actions, .sync-pill) {
     outline: 2px solid var(--line);
     outline-offset: -2px;
 }
@@ -308,7 +308,7 @@
 }
 
 /* raised bevel panes — outset edge, no soft shadow */
-:root[data-theme='win9x-opencode'] :is(.sidebar, .center-column, .right-pane, .tab-group, .tab-actions, .tab-sync-actions) {
+:root[data-theme='win9x-opencode'] :is(.sidebar, .center-column, .right-pane, .tab-group, .tab-actions, .sync-pill) {
     border: 0;
     box-shadow:
         inset -1px -1px #0a0a0a,
@@ -335,7 +335,8 @@
         .diff-nav,
         .segmented,
         .clone-dest-field,
-        .sync-chip
+        .sync-chip,
+        .sync-icon-btn
     ) {
     border: 0;
     border-radius: 0;
@@ -351,6 +352,7 @@
         .btn:active:not(:disabled),
         .toolbar-action:active:not(:disabled),
         .sync-chip:active:not(:disabled),
+        .sync-icon-btn:active:not(:disabled),
         .toolbar-icon-button:active:not(:disabled),
         .icon-btn:active:not(:disabled),
         .clone-dest-field:active,
@@ -570,7 +572,8 @@
         .segmented-btn,
         .diff-nav,
         .segmented,
-        .sync-chip
+        .sync-chip,
+        .sync-icon-btn
     ) {
     background: var(--surface-1);
     color: #000000;
@@ -599,7 +602,8 @@
         .repo-tab:hover,
         .terminal-tab:hover,
         .segmented-btn:hover,
-        .sync-chip:hover:not(:disabled)
+        .sync-chip:hover:not(:disabled),
+        .sync-icon-btn:hover:not(:disabled)
     ) {
     background: var(--surface-hover);
     color: #000000;
@@ -740,7 +744,7 @@
 }
 
 /* raised bevel panes — outset edge, no soft shadow */
-:root[data-theme='win9x-dark'] :is(.sidebar, .center-column, .right-pane, .tab-group, .tab-actions, .tab-sync-actions) {
+:root[data-theme='win9x-dark'] :is(.sidebar, .center-column, .right-pane, .tab-group, .tab-actions, .sync-pill) {
     border: 0;
     box-shadow:
         inset -1px -1px #05060a,
@@ -767,7 +771,8 @@
         .diff-nav,
         .segmented,
         .clone-dest-field,
-        .sync-chip
+        .sync-chip,
+        .sync-icon-btn
     ) {
     border: 0;
     border-radius: 0;
@@ -783,6 +788,7 @@
         .btn:active:not(:disabled),
         .toolbar-action:active:not(:disabled),
         .sync-chip:active:not(:disabled),
+        .sync-icon-btn:active:not(:disabled),
         .toolbar-icon-button:active:not(:disabled),
         .icon-btn:active:not(:disabled),
         .clone-dest-field:active,
@@ -996,7 +1002,8 @@
         .segmented-btn,
         .diff-nav,
         .segmented,
-        .sync-chip
+        .sync-chip,
+        .sync-icon-btn
     ) {
     background: var(--surface-1);
     color: #e8eaf2;
@@ -1025,7 +1032,8 @@
         .repo-tab:hover,
         .terminal-tab:hover,
         .segmented-btn:hover,
-        .sync-chip:hover:not(:disabled)
+        .sync-chip:hover:not(:disabled),
+        .sync-icon-btn:hover:not(:disabled)
     ) {
     background: var(--surface-hover);
     color: #e8eaf2;
@@ -1479,15 +1487,24 @@ body {
     font-weight: 700;
 }
 
-/* Sync pill: one segmented control spanning the column — Push / Pull wider than Fetch / Stash */
+/* Sync row spanning the column: the Push / Pull pill (design 02) + round Fetch and Stash icon buttons (design 04) */
 .tab-sync-actions {
     grid-column: 5;
-    /* taller than the base bar's 34px pills, still centred in the 48px header */
-    height: 40px;
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    width: 100%;
+    min-width: 0;
+}
+
+/* the push / pull pill: two equal segments */
+.sync-pill {
+    flex: 1 1 0;
+    /* a touch taller than the base bar's 34px pills, centred in the 48px header */
+    height: 38px;
     display: flex;
     align-items: center;
     min-height: 34px;
-    width: 100%;
     min-width: 0;
     /* 4px inset + 2px gap give a hovered segment breathing room from the rim and the hairlines */
     gap: 2px;
@@ -1497,17 +1514,17 @@ body {
     border-radius: var(--radius-pill);
 }
 
-/* icon + count carry the action colour, the label stays neutral until there is work or a hover */
+/* the round icon chip + count carry the action colour, the label stays neutral until there is work or a hover */
 .sync-chip {
     position: relative;
     display: inline-flex;
-    flex: 2 1 0;
+    flex: 1 1 0;
     align-items: center;
     justify-content: center;
     gap: var(--space-2);
     min-width: 0;
     height: 100%;
-    padding: 0 var(--space-3);
+    padding: 0 var(--space-2) 0 var(--space-1);
     color: var(--sync-tone);
     background: transparent;
     border: none;
@@ -1520,11 +1537,6 @@ body {
         color var(--duration-fast) ease;
 }
 
-.sync-chip.primary-action,
-.sync-chip.action-pull {
-    flex-grow: 3;
-}
-
 .sync-chip.primary-action {
     --sync-tone: var(--green);
 }
@@ -1533,12 +1545,42 @@ body {
     --sync-tone: var(--blue);
 }
 
-.sync-chip.action-fetch {
+.action-fetch {
     --sync-tone: var(--orange);
 }
 
-.sync-chip.action-stash {
+.action-stash {
     --sync-tone: var(--purple);
+}
+
+/* Fetch / Stash: 34px round icon buttons, a step below the pill so Push / Pull stay the main actions,
+   tinted in their action colour with a matching rim */
+.sync-icon-btn {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    color: var(--sync-tone);
+    background: color-mix(in srgb, var(--sync-tone) 14%, transparent);
+    border: 1px solid color-mix(in srgb, var(--sync-tone) 30%, transparent);
+    border-radius: 50%;
+    cursor: pointer;
+    transition:
+        background var(--duration-fast) ease,
+        border-color var(--duration-fast) ease;
+}
+
+.sync-icon-btn:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--sync-tone) 22%, transparent);
+    border-color: color-mix(in srgb, var(--sync-tone) 45%, transparent);
+}
+
+.sync-icon-btn:disabled {
+    cursor: default;
+    opacity: 0.45;
 }
 
 .sync-label {
@@ -1549,12 +1591,20 @@ body {
     white-space: nowrap;
 }
 
-.sync-chip.has-count {
-    background: color-mix(in srgb, var(--sync-tone) 14%, transparent);
+/* same 22px tinted circle as the context menus' .ctx-ic */
+.sync-ic {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    background: color-mix(in srgb, var(--sync-tone) 18%, transparent);
+    border-radius: 50%;
 }
 
 .sync-chip:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--sync-tone) 22%, transparent);
+    background: color-mix(in srgb, var(--sync-tone) 14%, transparent);
 }
 
 .sync-chip:hover:not(:disabled, .has-count) .sync-label {
@@ -1573,9 +1623,9 @@ body {
     transition: opacity var(--duration-fast) ease;
 }
 
-/* a tinted segment already marks its own edges, so the hairlines beside it would only cut into it */
-.sync-chip:is(:hover:not(:disabled), .has-count) + .sync-sep,
-.sync-sep:has(+ .sync-chip:is(:hover:not(:disabled), .has-count)) {
+/* a hovered segment marks its own edges, so the hairlines beside it would only cut into its tint */
+.sync-chip:hover:not(:disabled) + .sync-sep,
+.sync-sep:has(+ .sync-chip:hover:not(:disabled)) {
     opacity: 0;
 }
 
@@ -1584,8 +1634,14 @@ body {
     opacity: 0.45;
 }
 
-/* busy spinner occupies the same slot as the 15px icon so the chip doesn't jitter */
-.sync-chip > .think-spinner.compact {
+/* busy spinner occupies the same slot as the icon it replaces so the button doesn't jitter */
+.sync-ic > .think-spinner.compact {
+    width: 13px;
+    justify-content: center;
+    font-size: 13px;
+}
+
+.sync-icon-btn > .think-spinner.compact {
     width: 15px;
     justify-content: center;
     font-size: 15px;
@@ -1594,6 +1650,7 @@ body {
 /* ahead / behind count, inline after the label */
 .sync-count {
     flex: 0 0 auto;
+    opacity: 0.85;
     font-variant-numeric: tabular-nums;
 }
 
