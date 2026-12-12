@@ -1,6 +1,6 @@
 <script setup lang="ts">
     import { errorMessage } from '@shared/errors'
-    import { computed, inject, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+    import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
     import IFluentEmojiFlatRobot from '~icons/fluent-emoji-flat/robot'
     import IIconParkOutlineChange from '~icons/icon-park-outline/change'
     import ILucideArrowUp from '~icons/lucide/arrow-up'
@@ -34,6 +34,7 @@
     import { beginPersistenceBurst, endPersistenceBurst } from '../utils/persistStorage'
     import { isConflicted } from '../utils/status'
     import { notifyUndoable } from '../utils/undo'
+    import { buildPrefix, windowFor } from '../utils/virtual'
     import CloseXIcon from './CloseXIcon.vue'
     import CollapseAllButton from './CollapseAllButton.vue'
     import FileContextMenu, { type FileMenuState } from './FileContextMenu.vue'
@@ -419,6 +420,7 @@
     const showToTop = ref(false)
     function onFileGroupsScroll() {
         showToTop.value = (fileGroups.value?.scrollTop ?? 0) > TO_TOP_AFTER_PX
+        syncFileScroll()
     }
     /** Same 160ms ease-out as the to-top buttons of the graph and the diff view. */
     function scrollToTop() {
@@ -475,6 +477,113 @@
     )
     const ignoredRows = computed(() => addIgnoredChildren(makeRows(ignoredFiles.value, 'ignored'), 'ignored'))
     const isIgnoredFolder = (path: string) => path.endsWith('/') && ignoredSet.value.has(path)
+
+    // --- Windowed rows ------------------------------------------------------------------------------------------------------------
+    // A branch switch can leave thousands of untracked files (a build folder the other branch ignored): rendering every row built
+    // ~170k elements and froze the window for seconds. Each group renders only the rows in view (plus overscan) between two spacers
+    // that keep its full height; all groups share the one `.file-groups` scroller.
+    type RowGroup = 'all' | 'staged' | 'unstaged' | 'ignored' | 'commit'
+    const ROW_OVERSCAN_PX = 400
+    const ROW_FALLBACK_VIEWPORT_PX = 800
+    const DEFAULT_ROW_PITCH = 27
+    /** Top spacer of each group — where its rows start inside the scroller. */
+    const groupStarts: Partial<Record<RowGroup, HTMLElement>> = {}
+    function setGroupStart(group: RowGroup, el: unknown) {
+        if (el instanceof HTMLElement) groupStarts[group] = el
+        else delete groupStarts[group]
+    }
+    /** Row pitch (height plus gap) per group and row kind, read from the rendered rows — themes size folder and file rows differently. */
+    const rowPitch = ref<Partial<Record<RowGroup, { dir: number; file: number }>>>({})
+    const fileScroll = ref({ top: 0, height: 0 })
+    const groupOffsets = ref<Partial<Record<RowGroup, number>>>({})
+
+    function measureGroupPitch(start: HTMLElement): { dir: number; file: number } | null {
+        let dir = 0
+        let file = 0
+        let previous: Element | null = null
+        // The rows sit between the two spacers; the bottom spacer carries no row class, so the walk stops there.
+        for (let el = start.nextElementSibling; el; el = el.nextElementSibling) {
+            if (!el.matches('.dir-row, .file-row, .commit-file-block')) break
+            if (previous) {
+                const pitch = el.getBoundingClientRect().top - previous.getBoundingClientRect().top
+                if (previous.classList.contains('dir-row')) dir ||= pitch
+                else file ||= pitch
+                if (dir && file) break
+            }
+            previous = el
+        }
+        if (!dir && !file) return null
+        return { dir: dir || file, file: file || dir }
+    }
+
+    function syncFileScroll() {
+        const scroller = fileGroups.value
+        if (!scroller) return
+        const scrollerTop = scroller.getBoundingClientRect().top
+        const offsets: Partial<Record<RowGroup, number>> = {}
+        const pitches = { ...rowPitch.value }
+        let pitchChanged = false
+        for (const [group, start] of Object.entries(groupStarts) as [RowGroup, HTMLElement][]) {
+            offsets[group] = start.getBoundingClientRect().top - scrollerTop + scroller.scrollTop
+            const measured = measureGroupPitch(start)
+            const known = pitches[group]
+            if (!measured || (known && Math.abs(known.dir - measured.dir) < 0.5 && Math.abs(known.file - measured.file) < 0.5)) continue
+            pitches[group] = measured
+            pitchChanged = true
+        }
+        if (pitchChanged) rowPitch.value = pitches
+        groupOffsets.value = offsets
+        fileScroll.value = { top: scroller.scrollTop, height: scroller.clientHeight }
+    }
+
+    function windowRows<T>(rows: AnyRow<T>[], group: RowGroup) {
+        const pitch = rowPitch.value[group] ?? { dir: DEFAULT_ROW_PITCH, file: DEFAULT_ROW_PITCH }
+        const prefix = buildPrefix(rows.map(row => (row.kind === 'dir' ? pitch.dir : pitch.file)))
+        const offset = groupOffsets.value[group] ?? 0
+        const { start, end, padTop, padBottom } = windowFor(
+            prefix,
+            fileScroll.value.top - offset,
+            fileScroll.value.height,
+            ROW_OVERSCAN_PX,
+            ROW_FALLBACK_VIEWPORT_PX
+        )
+        return { rows: rows.slice(start, end), padTop, padBottom }
+    }
+    const allView = computed(() => windowRows(allRows.value, 'all'))
+    const stagedView = computed(() => windowRows(stagedRows.value, 'staged'))
+    const unstagedView = computed(() => windowRows(unstagedRows.value, 'unstaged'))
+    const ignoredView = computed(() => windowRows(ignoredRows.value, 'ignored'))
+    const commitView = computed(() => windowRows(commitRows.value, 'commit'))
+
+    // Row sets change size without a scroll event (refresh, folder toggles, another commit): re-read offsets once they are rendered.
+    watch([allRows, stagedRows, unstagedRows, ignoredRows, commitRows], () => syncFileScroll(), { flush: 'post' })
+    let fileGroupsObserver: ResizeObserver | null = null
+    onMounted(() => {
+        if (!fileGroups.value) return
+        fileGroupsObserver = new ResizeObserver(syncFileScroll)
+        fileGroupsObserver.observe(fileGroups.value)
+    })
+    onBeforeUnmount(() => fileGroupsObserver?.disconnect())
+
+    /** Home/End must reach the very first/last row, not the first/last one that happens to be rendered. */
+    function onFileListKeydown(event: KeyboardEvent) {
+        const scroller = fileGroups.value
+        const target = event.target instanceof HTMLElement ? event.target : null
+        const jump = event.key === 'Home' || event.key === 'End'
+        if (!scroller || !jump || target?.closest('button, input, textarea, select, a')) {
+            handleListKeydown(event, '.dir-row, .file-row', { onArrowRight: expandFileDir, onArrowLeft: collapseFileDir })
+            return
+        }
+        event.preventDefault()
+        const toEnd = event.key === 'End'
+        scroller.scrollTop = toEnd ? scroller.scrollHeight : 0
+        syncFileScroll()
+        void nextTick(() => {
+            const rows = scroller.querySelectorAll<HTMLElement>('.dir-row, .file-row')
+            const row = toEnd ? rows[rows.length - 1] : rows[0]
+            row?.focus()
+        })
+    }
 
     /** Puts the entries of every opened ignored folder right below its row, one indent deeper. */
     function addIgnoredChildren<T extends FileEntry | CommitFile>(rows: AnyRow<T>[], group: string): AnyRow<T | FileEntry>[] {
@@ -977,13 +1086,7 @@
             @scroll.passive="onFileGroupsScroll"
             role="listbox"
             aria-label="Files"
-            @keydown="
-                event =>
-                    handleListKeydown(event, '.dir-row, .file-row', {
-                        onArrowRight: expandFileDir,
-                        onArrowLeft: collapseFileDir,
-                    })
-            ">
+            @keydown="onFileListKeydown">
             <div
                 v-if="loading"
                 class="diff-loading">
@@ -1003,8 +1106,12 @@
                         All files <span>{{ allFiles.length }}</span>
                     </h4>
                 </div>
+                <div
+                    :ref="el => setGroupStart('all', el)"
+                    aria-hidden="true"
+                    :style="{ height: `${allView.padTop}px` }" />
                 <template
-                    v-for="row in allRows"
+                    v-for="row in allView.rows"
                     :key="row.key">
                     <div
                         v-if="row.kind === 'dir'"
@@ -1144,6 +1251,9 @@
                     </div>
                 </template>
                 <div
+                    aria-hidden="true"
+                    :style="{ height: `${allView.padBottom}px` }" />
+                <div
                     v-if="allRows.length === 0"
                     class="group-empty">
                     No files
@@ -1213,8 +1323,12 @@
                             </button>
                         </div>
                     </div>
+                    <div
+                        :ref="el => setGroupStart('staged', el)"
+                        aria-hidden="true"
+                        :style="{ height: `${stagedView.padTop}px` }" />
                     <template
-                        v-for="row in stagedRows"
+                        v-for="row in stagedView.rows"
                         :key="row.key">
                         <div
                             v-if="row.kind === 'dir'"
@@ -1293,6 +1407,9 @@
                             </button>
                         </div>
                     </template>
+                    <div
+                        aria-hidden="true"
+                        :style="{ height: `${stagedView.padBottom}px` }" />
                 </template>
 
                 <div class="group-header">
@@ -1322,8 +1439,12 @@
                         </button>
                     </div>
                 </div>
+                <div
+                    :ref="el => setGroupStart('unstaged', el)"
+                    aria-hidden="true"
+                    :style="{ height: `${unstagedView.padTop}px` }" />
                 <template
-                    v-for="row in unstagedRows"
+                    v-for="row in unstagedView.rows"
                     :key="row.key">
                     <div
                         v-if="row.kind === 'dir'"
@@ -1420,6 +1541,9 @@
                     </div>
                 </template>
                 <div
+                    aria-hidden="true"
+                    :style="{ height: `${unstagedView.padBottom}px` }" />
+                <div
                     v-if="unstaged.length === 0 && untracked.length === 0"
                     class="group-empty">
                     {{ files.length === 0 ? 'Working tree clean' : 'No unstaged changes' }}
@@ -1437,8 +1561,12 @@
                             Ignored <span>{{ ignoredFiles.length }}</span>
                         </h4>
                     </div>
+                    <div
+                        :ref="el => setGroupStart('ignored', el)"
+                        aria-hidden="true"
+                        :style="{ height: `${ignoredView.padTop}px` }" />
                     <template
-                        v-for="row in ignoredRows"
+                        v-for="row in ignoredView.rows"
                         :key="row.key">
                         <div
                             v-if="row.kind === 'dir'"
@@ -1510,6 +1638,9 @@
                         </div>
                     </template>
                     <div
+                        aria-hidden="true"
+                        :style="{ height: `${ignoredView.padBottom}px` }" />
+                    <div
                         v-if="ignoredFiles.length === 0"
                         class="group-empty">
                         No ignored files
@@ -1543,8 +1674,12 @@
                         >
                     </span>
                 </div>
+                <div
+                    :ref="el => setGroupStart('commit', el)"
+                    aria-hidden="true"
+                    :style="{ height: `${commitView.padTop}px` }" />
                 <template
-                    v-for="row in commitRows"
+                    v-for="row in commitView.rows"
                     :key="row.key">
                     <div
                         v-if="row.kind === 'dir'"
@@ -1616,6 +1751,9 @@
                         </div>
                     </div>
                 </template>
+                <div
+                    aria-hidden="true"
+                    :style="{ height: `${commitView.padBottom}px` }" />
                 <div
                     v-if="commitFileList.length === 0"
                     class="group-empty">

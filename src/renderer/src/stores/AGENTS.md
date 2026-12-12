@@ -92,6 +92,11 @@ app-level UI rules live in `src/renderer/AGENTS.md`.
   every repo switch tore down and rebuilt (a full-document style recalc each time) — never go back to `v-for` over the whole list.
   Home/End go through `onTagListKeydown`, which scrolls to the end of the list first, so they still reach the first/last tag.
   See `docs/repo-switch-perf.md`.
+- The Changes panel's row groups (all files, staged, unstaged, ignored, commit) are windowed the same way (`FilePanel.vue`,
+  `windowRows()` over `buildPrefix`/`windowFor`): each group renders only the rows in view between its own two spacers, inside the one
+  `.file-groups` scroller. Row pitch is measured per group and per row kind (folder vs file) from the rendered rows. A branch switch
+  that un-ignores a build folder (14k untracked files) built ~174k elements and froze the window for 4+ s — never render a whole
+  group again. The conflicted group stays plain (it is always short). Home/End go through `onFileListKeydown`.
 - `GraphView` keeps a per-commit lowercase search haystack (`searchHaystack`) and `DiffView` keeps
   `searchableLines` per diff; do not go back to building/lowercasing those strings inside the filter
   on every keystroke.
