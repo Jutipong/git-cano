@@ -37,14 +37,22 @@ app-level UI rules live in `src/renderer/AGENTS.md`.
 
 - `repo.ts` loads local repository data (status, history, branches, and remote existence) before
   marking the repo as loaded. Local tags + remote tag status are opt-in (`refresh(..., withTags)`
-  via `refreshWithTags()`): tab switches always include them, as do tag mutations and fetch/pull —
-  everything else skips them so routine refreshes spawn no tag commands.
+  via `refreshWithTags()`): tab switches always reload local tags, and tag mutations, fetch/pull and
+  the TAGS refresh button reload both — everything else skips them so routine refreshes spawn no tag
+  commands.
 - Remote tag status is network-bound and must stay outside the awaited refresh batch.
   `loadRemoteTags()` runs it in the background, keeps a loading state for the TAGS section, and
   ignores results from an inactive repo.
 - `listRemoteTags()` uses a separate `plainGit()` instance so the background network request does
-  not block local Git commands. Do not add a cache or put this request back into the main refresh
-  `Promise.all()` without a deliberate product decision.
+  not block local Git commands. Do not put this request back into the main refresh `Promise.all()`
+  without a deliberate product decision.
+- A tab switch never goes to the network for remote tags (product decision): `remoteTagsByRepo`
+  (memory-only, keyed by repo path) keeps each repo's last `ls-remote` list, and the switch paints it.
+  Only `refreshWithTags()` callers (fetch/pull, tag actions, the TAGS refresh button) check the
+  remote again; a repo never checked this session is checked once on open. Tags pushed from another
+  machine therefore show up after the next fetch or refresh — that staleness is accepted. Never
+  paint `[]` for a repo that has a remembered list: the tag menu would offer Push for tags already on
+  the remote.
 - Workspace switches close only repositories that are not present in the destination workspace,
   open target repositories concurrently, and pass the already-computed active-repo status into
   `selectTab()` to avoid a duplicate `git status`.
