@@ -4646,6 +4646,36 @@ body {
     background: linear-gradient(transparent 2px, var(--teal) 2px, var(--teal) 4px, transparent 4px);
 }
 
+/* "Show ignored" box: its own scroller under the file list, resized by dragging its top hairline like the commit box. */
+.ignored-box {
+    position: relative;
+    display: flex;
+    flex: 0 1 auto;
+    flex-direction: column;
+    min-height: 90px;
+    border-top: 1px solid var(--line-soft);
+}
+
+.ignored-resize-handle {
+    position: absolute;
+    top: -4px;
+    right: 0;
+    left: 0;
+    z-index: 2;
+    height: 7px;
+    cursor: row-resize;
+}
+
+.ignored-resize-handle:hover {
+    background: linear-gradient(transparent 2px, var(--teal) 2px, var(--teal) 4px, transparent 4px);
+}
+
+.ignored-list {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+}
+
 /* commit mode has no MESSAGE header: the author/hash chips open the box at its padding */
 .cb-resize-handle:first-child + .readonly-meta-row {
     margin-top: 0;

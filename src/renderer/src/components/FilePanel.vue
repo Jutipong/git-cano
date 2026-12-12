@@ -109,6 +109,10 @@
     let collapseAllOnLoad = false
     let allFilesRequest = 0
     const showIgnored = ref(false)
+    /** Set when "Show ignored" turns on: the folders it adds start folded once the list arrives. */
+    let collapseIgnoredOnLoad = false
+    /** Only the toggle turns this on: a refresh after stage/commit reloads the list without flashing a spinner. */
+    const loadingIgnored = ref(false)
     const ignoredPaths = ref<string[]>([])
     /** Ignored folders the user opened, each with its one level of entries. */
     const openIgnoredFolders = reactive(new Map<string, string[]>())
@@ -371,6 +375,7 @@
         if (!repoPath || (!wantsAll && !wantsIgnored)) {
             allPaths.value = []
             ignoredPaths.value = []
+            loadingIgnored.value = false
             return
         }
         try {
@@ -394,11 +399,18 @@
                 collapsedAllDirs.clear()
                 for (const path of allDirPaths.value) collapsedAllDirs.add(dirKey('all', path))
             }
+            if (wantsIgnored && collapseIgnoredOnLoad) {
+                collapseIgnoredOnLoad = false
+                collapseIgnoredDirs()
+            }
         } catch (error) {
             if (request !== allFilesRequest) return
             allPaths.value = []
             ignoredPaths.value = []
             notify(errorMessage(error), 'error')
+        } finally {
+            // A newer request owns the indicator once it has started.
+            if (request === allFilesRequest) loadingIgnored.value = false
         }
     }
 
@@ -412,7 +424,20 @@
         { immediate: true }
     )
 
-    watch(showIgnored, () => void loadAllFiles())
+    /** Folds every folder the ignored entries add. In the all-files tree a folder that also holds normal files keeps its fold. */
+    function collapseIgnoredDirs() {
+        const normalDirs = new Set(allDirPaths.value)
+        for (const path of ignoredDirPaths.value) {
+            collapsedDirs.add(dirKey('ignored', path))
+            if (!normalDirs.has(path)) collapsedAllDirs.add(dirKey('all', path))
+        }
+    }
+
+    watch(showIgnored, show => {
+        collapseIgnoredOnLoad = show
+        loadingIgnored.value = show
+        void loadAllFiles()
+    })
 
     /** About five rows. Sooner than the graph's eight, because this list is short and may not scroll far. */
     const TO_TOP_AFTER_PX = 28 * 5
@@ -495,6 +520,8 @@
     /** Row pitch (height plus gap) per group and row kind, read from the rendered rows — themes size folder and file rows differently. */
     const rowPitch = ref<Partial<Record<RowGroup, { dir: number; file: number }>>>({})
     const fileScroll = ref({ top: 0, height: 0 })
+    const ignoredList = ref<HTMLElement | null>(null)
+    const ignoredScroll = ref({ top: 0, height: 0 })
     const groupOffsets = ref<Partial<Record<RowGroup, number>>>({})
 
     function measureGroupPitch(start: HTMLElement): { dir: number; file: number } | null {
@@ -534,16 +561,23 @@
         if (pitchChanged) rowPitch.value = pitches
         groupOffsets.value = offsets
         fileScroll.value = { top: scroller.scrollTop, height: scroller.clientHeight }
+        const ignoredScroller = ignoredList.value
+        if (ignoredScroller) ignoredScroll.value = { top: ignoredScroller.scrollTop, height: ignoredScroller.clientHeight }
     }
 
-    function windowRows<T>(rows: AnyRow<T>[], group: RowGroup) {
+    /** `scroll` and `offset` default to the shared `.file-groups` scroller; the Ignored box passes its own. */
+    function windowRows<T>(
+        rows: AnyRow<T>[],
+        group: RowGroup,
+        scroll = fileScroll.value,
+        offset = groupOffsets.value[group] ?? 0
+    ) {
         const pitch = rowPitch.value[group] ?? { dir: DEFAULT_ROW_PITCH, file: DEFAULT_ROW_PITCH }
         const prefix = buildPrefix(rows.map(row => (row.kind === 'dir' ? pitch.dir : pitch.file)))
-        const offset = groupOffsets.value[group] ?? 0
         const { start, end, padTop, padBottom } = windowFor(
             prefix,
-            fileScroll.value.top - offset,
-            fileScroll.value.height,
+            scroll.top - offset,
+            scroll.height,
             ROW_OVERSCAN_PX,
             ROW_FALLBACK_VIEWPORT_PX
         )
@@ -552,7 +586,8 @@
     const allView = computed(() => windowRows(allRows.value, 'all'))
     const stagedView = computed(() => windowRows(stagedRows.value, 'staged'))
     const unstagedView = computed(() => windowRows(unstagedRows.value, 'unstaged'))
-    const ignoredView = computed(() => windowRows(ignoredRows.value, 'ignored'))
+    // The Ignored box scrolls on its own and its rows start at the top of that scroller.
+    const ignoredView = computed(() => windowRows(ignoredRows.value, 'ignored', ignoredScroll.value, 0))
     const commitView = computed(() => windowRows(commitRows.value, 'commit'))
 
     // Row sets change size without a scroll event (refresh, folder toggles, another commit): re-read offsets once they are rendered.
@@ -564,10 +599,44 @@
         fileGroupsObserver.observe(fileGroups.value)
     })
     onBeforeUnmount(() => fileGroupsObserver?.disconnect())
+    // The Ignored box mounts only while "Show ignored" is on, so it joins the observer when it appears.
+    watch(ignoredList, (list, previous) => {
+        if (previous) fileGroupsObserver?.unobserve(previous)
+        if (list) fileGroupsObserver?.observe(list)
+    })
+
+    /** Same as the store default. */
+    const IGNORED_DEFAULT_HEIGHT = 160
+    const IGNORED_MIN_HEIGHT = 90
+    /** Room the file list above keeps when the Ignored box is dragged up. */
+    const FILE_LIST_MIN_HEIGHT = 80
+    function startResizeIgnored(event: MouseEvent) {
+        event.preventDefault()
+        beginPersistenceBurst()
+        const startY = event.clientY
+        const startH = ui.ignoredHeight
+        const maxH = Math.max(IGNORED_MIN_HEIGHT, startH + (fileGroups.value?.clientHeight ?? 0) - FILE_LIST_MIN_HEIGHT)
+        const onMove = (moveEvent: MouseEvent) => {
+            const next = startH + (startY - moveEvent.clientY)
+            ui.ignoredHeight = Math.min(maxH, Math.max(IGNORED_MIN_HEIGHT, next))
+        }
+        const onEnd = () => {
+            document.body.style.cursor = ''
+            document.body.style.userSelect = ''
+            window.removeEventListener('mousemove', onMove)
+            window.removeEventListener('mouseup', onEnd)
+            endPersistenceBurst()
+        }
+        document.body.style.cursor = 'row-resize'
+        document.body.style.userSelect = 'none'
+        window.addEventListener('mousemove', onMove)
+        window.addEventListener('mouseup', onEnd)
+    }
 
     /** Home/End must reach the very first/last row, not the first/last one that happens to be rendered. */
     function onFileListKeydown(event: KeyboardEvent) {
-        const scroller = fileGroups.value
+        // Both lists (the file groups and the Ignored box) share this handler, so the scroller is the one that got the key.
+        const scroller = event.currentTarget instanceof HTMLElement ? event.currentTarget : null
         const target = event.target instanceof HTMLElement ? event.target : null
         const jump = event.key === 'Home' || event.key === 'End'
         if (!scroller || !jump || target?.closest('button, input, textarea, select, a')) {
@@ -1042,8 +1111,11 @@
                             :title="showIgnored ? 'Hide ignored files' : 'Show ignored files'"
                             :aria-label="showIgnored ? 'Hide ignored files' : 'Show ignored files'"
                             @click="showIgnored = !showIgnored">
+                            <ThinkSpinner
+                                v-if="loadingIgnored"
+                                compact />
                             <i-lucide-eye
-                                v-if="showIgnored"
+                                v-else-if="showIgnored"
                                 width="15"
                                 height="15" />
                             <i-lucide-eye-off
@@ -1548,104 +1620,6 @@
                     class="group-empty">
                     {{ files.length === 0 ? 'Working tree clean' : 'No unstaged changes' }}
                 </div>
-
-                <template v-if="showIgnored">
-                    <div class="group-header">
-                        <h4
-                            :class="{ 'can-toggle': canToggleAll(ignoredDirPaths) }"
-                            @click="canToggleAll(ignoredDirPaths) && toggleAllDirs('ignored', ignoredDirPaths)">
-                            <CollapseAllButton
-                                v-if="canToggleAll(ignoredDirPaths)"
-                                :all-collapsed="allDirsCollapsed('ignored', ignoredDirPaths)"
-                                @toggle="toggleAllDirs('ignored', ignoredDirPaths)" />
-                            Ignored <span>{{ ignoredFiles.length }}</span>
-                        </h4>
-                    </div>
-                    <div
-                        :ref="el => setGroupStart('ignored', el)"
-                        aria-hidden="true"
-                        :style="{ height: `${ignoredView.padTop}px` }" />
-                    <template
-                        v-for="row in ignoredView.rows"
-                        :key="row.key">
-                        <div
-                            v-if="row.kind === 'dir'"
-                            class="dir-row"
-                            tabindex="-1"
-                            role="option"
-                            :aria-expanded="!isDirCollapsed('ignored', row.fullPath)"
-                            :style="{ paddingLeft: `${12 + row.depth * 14}px` }"
-                            @click="toggleDir('ignored', row.fullPath)"
-                            @contextmenu.prevent="openDirectoryMenu($event, row.fullPath)">
-                            <i-lucide-chevron-right
-                                v-if="isDirCollapsed('ignored', row.fullPath)"
-                                class="dir-chevron"
-                                width="13"
-                                height="13" />
-                            <i-lucide-chevron-down
-                                v-else
-                                class="dir-chevron"
-                                width="13"
-                                height="13" />
-                            <i-codicon-folder
-                                class="dir-icon"
-                                width="14"
-                                height="14" />
-                            <span class="dir-label">
-                                <span
-                                    class="file-path dir-name"
-                                    :title="row.fullPath"
-                                    >{{ row.name }}</span
-                                >
-                                <span class="dir-count">{{ row.count }}</span>
-                            </span>
-                        </div>
-                        <div
-                            v-else
-                            class="file-row file-dimmed"
-                            tabindex="-1"
-                            role="option"
-                            :aria-selected="selected?.path === row.fullPath"
-                            :aria-expanded="isIgnoredFolder(row.fullPath) ? openIgnoredFolders.has(row.fullPath) : undefined"
-                            :class="{ selected: selected?.path === row.fullPath }"
-                            :style="{ paddingLeft: `${12 + row.depth * 14}px` }"
-                            @click="selectOrToggleFolder(row.fullPath, row.file!)"
-                            @contextmenu.prevent="openFileMenu($event, row.fullPath, row.file!)">
-                            <template v-if="isIgnoredFolder(row.fullPath)">
-                                <i-lucide-chevron-down
-                                    v-if="openIgnoredFolders.has(row.fullPath)"
-                                    class="dir-chevron"
-                                    width="13"
-                                    height="13" />
-                                <i-lucide-chevron-right
-                                    v-else
-                                    class="dir-chevron"
-                                    width="13"
-                                    height="13" />
-                                <i-codicon-folder
-                                    class="dir-icon"
-                                    width="14"
-                                    height="14" />
-                            </template>
-                            <span
-                                v-else
-                                class="file-status-spacer" />
-                            <span
-                                class="file-path"
-                                :title="row.fullPath"
-                                >{{ row.name }}</span
-                            >
-                        </div>
-                    </template>
-                    <div
-                        aria-hidden="true"
-                        :style="{ height: `${ignoredView.padBottom}px` }" />
-                    <div
-                        v-if="ignoredFiles.length === 0"
-                        class="group-empty">
-                        No ignored files
-                    </div>
-                </template>
             </template>
 
             <template v-else>
@@ -1779,6 +1753,126 @@
                 @click="scrollToTop">
                 <ToTopIcon />
             </button>
+        </div>
+
+        <div
+            v-if="showIgnored && !loading && mode === 'workdir' && ui.fileFilterMode !== 'all'"
+            class="ignored-box"
+            :style="{ height: `${ui.ignoredHeight}px` }">
+            <div
+                class="ignored-resize-handle"
+                title="Drag to resize · double-click to reset"
+                @mousedown="startResizeIgnored"
+                @dblclick="ui.ignoredHeight = IGNORED_DEFAULT_HEIGHT" />
+            <div class="group-header">
+                <h4
+                    :class="{ 'can-toggle': canToggleAll(ignoredDirPaths) }"
+                    @click="canToggleAll(ignoredDirPaths) && toggleAllDirs('ignored', ignoredDirPaths)">
+                    <CollapseAllButton
+                        v-if="canToggleAll(ignoredDirPaths)"
+                        :all-collapsed="allDirsCollapsed('ignored', ignoredDirPaths)"
+                        @toggle="toggleAllDirs('ignored', ignoredDirPaths)" />
+                    Ignored <span v-if="!loadingIgnored">{{ ignoredFiles.length }}</span>
+                </h4>
+            </div>
+            <div
+                ref="ignoredList"
+                class="ignored-list"
+                tabindex="0"
+                role="listbox"
+                aria-label="Ignored files"
+                @scroll.passive="syncFileScroll"
+                @keydown="onFileListKeydown">
+                <div
+                    :ref="el => setGroupStart('ignored', el)"
+                    aria-hidden="true"
+                    :style="{ height: `${ignoredView.padTop}px` }" />
+                <template
+                    v-for="row in ignoredView.rows"
+                    :key="row.key">
+                    <div
+                        v-if="row.kind === 'dir'"
+                        class="dir-row"
+                        tabindex="-1"
+                        role="option"
+                        :aria-expanded="!isDirCollapsed('ignored', row.fullPath)"
+                        :style="{ paddingLeft: `${12 + row.depth * 14}px` }"
+                        @click="toggleDir('ignored', row.fullPath)"
+                        @contextmenu.prevent="openDirectoryMenu($event, row.fullPath)">
+                        <i-lucide-chevron-right
+                            v-if="isDirCollapsed('ignored', row.fullPath)"
+                            class="dir-chevron"
+                            width="13"
+                            height="13" />
+                        <i-lucide-chevron-down
+                            v-else
+                            class="dir-chevron"
+                            width="13"
+                            height="13" />
+                        <i-codicon-folder
+                            class="dir-icon"
+                            width="14"
+                            height="14" />
+                        <span class="dir-label">
+                            <span
+                                class="file-path dir-name"
+                                :title="row.fullPath"
+                                >{{ row.name }}</span
+                            >
+                            <span class="dir-count">{{ row.count }}</span>
+                        </span>
+                    </div>
+                    <div
+                        v-else
+                        class="file-row file-dimmed"
+                        tabindex="-1"
+                        role="option"
+                        :aria-selected="selected?.path === row.fullPath"
+                        :aria-expanded="isIgnoredFolder(row.fullPath) ? openIgnoredFolders.has(row.fullPath) : undefined"
+                        :class="{ selected: selected?.path === row.fullPath }"
+                        :style="{ paddingLeft: `${12 + row.depth * 14}px` }"
+                        @click="selectOrToggleFolder(row.fullPath, row.file!)"
+                        @contextmenu.prevent="openFileMenu($event, row.fullPath, row.file!)">
+                        <template v-if="isIgnoredFolder(row.fullPath)">
+                            <i-lucide-chevron-down
+                                v-if="openIgnoredFolders.has(row.fullPath)"
+                                class="dir-chevron"
+                                width="13"
+                                height="13" />
+                            <i-lucide-chevron-right
+                                v-else
+                                class="dir-chevron"
+                                width="13"
+                                height="13" />
+                            <i-codicon-folder
+                                class="dir-icon"
+                                width="14"
+                                height="14" />
+                        </template>
+                        <span
+                            v-else
+                            class="file-status-spacer" />
+                        <span
+                            class="file-path"
+                            :title="row.fullPath"
+                            >{{ row.name }}</span
+                        >
+                    </div>
+                </template>
+                <div
+                    aria-hidden="true"
+                    :style="{ height: `${ignoredView.padBottom}px` }" />
+                <div
+                    v-if="loadingIgnored"
+                    class="group-empty">
+                    <ThinkSpinner suffix="Loading ignored files…" />
+                </div>
+                <div
+                    v-else-if="ignoredFiles.length === 0"
+                    class="group-empty">
+                    No ignored files
+                </div>
+            </div>
         </div>
 
         <div class="commit-box">

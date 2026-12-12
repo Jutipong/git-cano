@@ -177,6 +177,8 @@ export const useUiStore = defineStore(
         const sidebarMini = ref(false)
         const rightPanelWidth = ref(360)
         const summaryHeight = ref(140)
+        /** Height (px) of the Changes panel's Ignored box. */
+        const ignoredHeight = ref(160)
         /** Height (%) of the OUTPUT pane in ConflictView. */
         const conflictOutputHeight = ref(38)
         const fileViewMode = ref<FileViewMode>(DEFAULT_FILE_VIEW_MODE)
@@ -497,6 +499,7 @@ export const useUiStore = defineStore(
             sidebarMini,
             rightPanelWidth,
             summaryHeight,
+            ignoredHeight,
             conflictOutputHeight,
             fileViewMode,
             fileFilterMode,
@@ -557,6 +560,7 @@ export const useUiStore = defineStore(
                 'sidebarMini',
                 'rightPanelWidth',
                 'summaryHeight',
+                'ignoredHeight',
                 'conflictOutputHeight',
                 'fileViewMode',
                 'fileFilterMode',
