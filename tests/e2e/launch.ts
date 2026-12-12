@@ -92,6 +92,8 @@ export interface LaunchOptions {
      * workspace's first repo is its active tab.
      */
     workspaces?: Record<string, string[]>
+    /** Main-process settings read before the window exists (`settings.json`), e.g. `{ hardwareAcceleration: true }`. */
+    appSettings?: Record<string, unknown>
 }
 
 /**
@@ -101,9 +103,10 @@ export interface LaunchOptions {
  */
 export async function launchApp(repoPaths: string[], options: LaunchOptions = {}): Promise<AppHandle> {
     if (process.env.GITCANO_E2E_TARGET === 'tauri') return launchTauri(repoPaths, options)
-    const { appDir = '.', debugLog = true, extraArgs = [], workspaces = {} } = options
+    const { appDir = '.', debugLog = true, extraArgs = [], workspaces = {}, appSettings } = options
     const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'git-cano-e2e-userdata-'))
     fs.writeFileSync(path.join(userData, 'recent.json'), JSON.stringify(repoPaths))
+    if (appSettings) fs.writeFileSync(path.join(userData, 'settings.json'), JSON.stringify(appSettings))
     const env: Record<string, string> = {
         ...(process.env as Record<string, string>),
     }

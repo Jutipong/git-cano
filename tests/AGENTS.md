@@ -138,6 +138,9 @@ Testing rules for the two layers. Overall architecture lives in the root `AGENTS
 - Current build: `GITCANO_BENCH=1 pnpm exec playwright test tests/e2e/memory-bench.spec.ts`
 - Another build (e.g. `git worktree add <dir> HEAD` then `pnpm install && pnpm build` in it): add
   `GITCANO_E2E_APP_DIR=<dir>` and `GITCANO_BENCH_LABEL=<name>`.
+- `terminal-memory-bench.spec.ts` (Windows, also behind `GITCANO_BENCH=1`) streams ~12 MB of `git log` through a cmd
+  shell and logs private bytes per Electron process type during and after the output; its options sit in the file
+  header and its results in `docs/terminal-memory.md`. `launchApp({ appSettings })` seeds `settings.json` (e.g. GPU render).
 - The pre-`baseEnv`-sweep build cannot survive `GIT_CANO_LOG_LEVEL` (its guard blocks the `git*` env), so
   `launch.ts` drops that env whenever `appDir` is set.
 

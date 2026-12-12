@@ -392,7 +392,8 @@ Panel/modal component patterns. Loaded automatically when working under
   (the browser's default action would move focus back to `<body>`) and focuses the pane under the pointer,
   else the active shell.
 - **Thai rendering is the whole point of this panel** — do not “optimise” it away:
-  xterm 6's DOM renderer (never `addon-canvas`/`addon-webgl`, which do no Thai shaping),
+  xterm 6's DOM renderer (never `addon-canvas`/`addon-webgl`, which do no Thai shaping; WebGL also
+  measured ~95 MB more RAM in total, see `docs/terminal-memory.md`),
   `Unicode11Addon` with `unicode.activeVersion = '11'` (needs `allowProposedApi: true` in xterm 6),
   `lineHeight: 1.0`, the platform font stack (`'Consolas', 'Leelawadee UI', monospace` on
   Windows, `'SF Mono', Menlo, 'Thonburi', monospace` on macOS — default from
