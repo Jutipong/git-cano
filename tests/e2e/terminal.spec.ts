@@ -1005,10 +1005,12 @@ test('the tab limit setting raises the cap, and lowering it keeps open shells', 
     // Ctrl+T spawns up to the new cap, then goes silent like the default one does.
     await page.locator('.graph-terminal-btn').click()
     const panel = page.locator('.terminal-panel:visible')
+    // oxlint-disable no-await-in-loop -- each press must land before the next tab count is checked
     for (let count = 2; count <= 8; count++) {
         await page.keyboard.press('Control+t')
         await expect(panel.locator('.terminal-tab')).toHaveCount(count)
     }
+    // oxlint-enable no-await-in-loop
     await expect(panel.locator('.terminal-tab-add')).toBeDisabled()
     await expect(panel.locator('.terminal-tab-add')).toHaveAttribute('title', 'Maximum 8 terminals per repo')
     await page.keyboard.press('Control+t')
