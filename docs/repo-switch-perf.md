@@ -59,6 +59,34 @@ benchmark เต็มชุดเดิม (2 รอบ):
 RAM ตอน idle ลดเพราะไม่มีแถว tag ~1,000 แถวค้างอยู่ใน DOM อีก
 ช่วง terminal ไม่ได้แตะในรอบนี้ ตัวเลขที่ต่างจากรอบก่อนจึงเป็นการแกว่งระหว่างรอบ
 
+## สลับ branch แล้วค้าง (Changes panel)
+
+อาการ: ใน repo นี้ สลับจาก branch tauri ไป main แล้วแอปค้างไปหลายวินาที
+
+- บน tauri `src-tauri/target` (build ของ Rust ราว 14,000 ไฟล์) และ `out-tauri/` ถูก ignore แต่ main ไม่ได้ ignore
+  สลับไป main แล้วจึงกลายเป็น untracked ทั้งหมด
+- simple-git สั่ง `git status -u` ซึ่ง list untracked file ทุกไฟล์แยกกัน ตัว git เองใช้แค่ 0.42 วินาที
+- แต่ Changes panel วาดทุกไฟล์เป็นแถว: repo ทดสอบที่มี 14,200 ไฟล์ + 1,031 โฟลเดอร์ ได้ DOM ราว 174,000 node
+  หน้าจอค้าง 4.1–4.5 วินาทีโดยไม่ขึ้นเฟรมเลย (JS ราว 0.9 วินาที ที่เหลือเป็น style / layout / paint)
+
+สิ่งที่แก้:
+
+1. **Changes panel วาดเฉพาะแถวที่เห็น** (`FilePanel.vue`) ทั้ง 5 กลุ่ม (all files, staged, unstaged, ignored, commit)
+   - ใช้ `buildPrefix` / `windowFor` เดิม เพราะแถวโฟลเดอร์กับแถวไฟล์อาจสูงไม่เท่ากันในบาง theme
+   - ระยะห่างแถววัดแยกตามกลุ่มและชนิดแถวจาก DOM จริง
+   - Home / End ไปถึงแถวแรก / แถวสุดท้ายจริง ส่วนกลุ่ม conflicted ไม่ทำ เพราะสั้นเสมอ
+2. **`.gitignore` ของ main** เพิ่ม `out-tauri/`, `src-tauri/target/`, `src-tauri/gen/` ให้ตรงกับ tauri
+
+ผล (repo ทดสอบ 14,200 untracked file):
+
+| | ก่อน | หลัง |
+|---|---|---|
+| ค้างนานสุด (ช่องว่างระหว่างเฟรม) | 4,100–4,517 ms | **17 ms** |
+| DOM ทั้งหน้า | ~174,000 node | ~720 node |
+
+ตรวจแล้วว่าเลื่อนได้ทั้งรายการโดยไม่มีช่องว่าง Home / End / ลูกศรทำงานถูกต้อง
+พับ / กางโฟลเดอร์ได้ โหมด flat และ theme win9x ใช้ได้ และ e2e ที่เกี่ยวข้องผ่าน 104/104
+
 ## ที่ยังเหลือ
 
 - LOCAL / REMOTE BRANCHES ยังวาดทุกแถว ถ้าเจอ repo ที่มี branch หลายร้อยตัวให้ใช้ `uniformWindow()` แบบเดียวกับ TAGS
