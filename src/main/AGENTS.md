@@ -407,7 +407,8 @@ flows (merge/cherry-pick/rebase continuations) are owned by abort — never jour
   `{ role: 'about', visible: false }` to hide the stock About dialog. On Windows/Linux
   the Close role stays as a `visible: false` item purely to keep the
   `Cmd/Ctrl+Shift+W` close-window accelerator registered — dropping it outright would
-  take the shortcut with it.
+  take the shortcut with it. The bar itself is hidden (`autoHideMenuBar: true` in
+  `createWindow()`, Alt reveals it) — hide it, never remove the menu, or the accelerators go too.
 - Release flow & checklist live in the root `AGENTS.md` → Releasing. Per version the
   Setup `.exe` comes from `pnpm dist:win` (NSIS) and the Mac arm64 dmg from
   `pnpm dist:mac`; the `latest.yml` next to the Setup `.exe` is required — it is the

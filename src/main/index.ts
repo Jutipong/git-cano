@@ -36,6 +36,9 @@ function createWindow(): void {
         minHeight: 600,
         title: 'Git Cano',
         backgroundColor: '#0f0f14',
+        // Hide the Windows/Linux menu bar but keep the menu attached: its accelerators (Ctrl+Shift+W, reload, DevTools, F11) stay
+        // registered, and Alt still reveals the bar for What's new / About.
+        autoHideMenuBar: true,
         ...(offscreen ? { x: -20000, y: -20000, show: false } : {}),
         webPreferences: {
             preload: path.join(__dirname, '../preload/index.mjs'),
