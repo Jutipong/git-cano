@@ -33,7 +33,7 @@
     import { useRepoStore } from './stores/repo'
     import { useSyncStore } from './stores/sync'
     import { useTerminalStore } from './stores/terminal'
-    import { DEFAULT_ZOOM, useUiStore, type SidebarSectionKey } from './stores/ui'
+    import { DEFAULT_TERMINAL_FONT_SIZE, DEFAULT_ZOOM, useUiStore, type SidebarSectionKey } from './stores/ui'
     import { useUiTransientStore, type NotifyOptions, type ToastKind } from './stores/uiTransient'
     import { useUpdaterStore } from './stores/updater'
     import { useWorkspaceStore } from './stores/workspace'
@@ -643,6 +643,24 @@
             ) {
                 keepKeyboardOnRepoSwitch = true
                 setTimeout(() => (keepKeyboardOnRepoSwitch = false), 0)
+            }
+            // Ctrl/Cmd + / − / 0 with the keyboard in the terminal panel resize / reset only the terminal text (the header's
+            // A+ / A−), not the app zoom. Kept above the busy gate like app zoom, and stopped here so the bubble zoom never sees it.
+            if ((event.metaKey || event.ctrlKey) && isTerminalPanelFocused()) {
+                const zoomKeys = mainKeysOf(event)
+                const grow = zoomKeys.includes('=') || zoomKeys.includes('+')
+                if (grow || zoomKeys.includes('-')) {
+                    event.preventDefault()
+                    event.stopPropagation()
+                    ui.stepTerminalFontSize(grow ? 1 : -1)
+                    return
+                }
+                if (zoomKeys.includes('0')) {
+                    event.preventDefault()
+                    event.stopPropagation()
+                    ui.terminalFontSize = DEFAULT_TERMINAL_FONT_SIZE
+                    return
+                }
             }
             if (uiTransient.busy) return
             if (event.metaKey || event.ctrlKey || event.altKey) {

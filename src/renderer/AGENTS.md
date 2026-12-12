@@ -405,7 +405,9 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   Settings `Ctrl+,`, Search `Ctrl+F` on Windows / `⌘F` on macOS (commit
   history; diff search when a diff is open), Shortcuts modal `?` (outside
   text inputs), commit via `⌘↵`/`Ctrl+↵` on the summary textarea, confirm
-  dialogs `Enter`/`Esc`, app zoom `⌘/Ctrl +` `−` `0` and Ctrl/⌘+wheel,
+  dialogs `Enter`/`Esc`, app zoom `⌘/Ctrl +` `−` `0` and Ctrl/⌘+wheel (while the keyboard is inside a
+  terminal panel, `⌘/Ctrl +` `−` step only the terminal text — `ui.stepTerminalFontSize`, the header's
+  A+ / A− — and `0` resets it to `DEFAULT_TERMINAL_FONT_SIZE`, in the capture twin, above the busy gate),
   `Esc` to close diff/deselect.
 - **App shortcuts run twice on purpose**: `App.vue` registers the bubble-phase `keydown` handler and
   a capture-phase twin (`onKeyDownCapture`) that runs `handleAppShortcut()` for the app-level combos
