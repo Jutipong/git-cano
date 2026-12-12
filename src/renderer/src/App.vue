@@ -359,7 +359,6 @@
         push: { icon: ILucideArrowUp, label: 'Push' },
         stash: { icon: ILucideArchive, label: 'Stash' },
     }
-    const TOAST_RING_CIRCUMFERENCE = 2 * Math.PI * 13
 
     function openNewRepo() {
         void repoStore.pickAndOpen()
@@ -1783,7 +1782,7 @@
                     v-for="t in uiTransient.toasts"
                     :key="t.id"
                     class="toast"
-                    :class="`toast-${t.type}`"
+                    :class="[`toast-${t.type}`, { paused: t.paused }]"
                     role="status"
                     @mouseenter="uiTransient.pauseToast(t.id)"
                     @mouseleave="uiTransient.resumeToast(t.id)">
@@ -1834,8 +1833,8 @@
                                 cx="14"
                                 cy="14"
                                 r="13"
-                                :stroke-dasharray="TOAST_RING_CIRCUMFERENCE"
-                                :stroke-dashoffset="TOAST_RING_CIRCUMFERENCE * (1 - t.progress)" />
+                                pathLength="100"
+                                :style="{ '--toast-life': `${t.durationMs}ms` }" />
                         </svg>
                         <i-lucide-x
                             class="toast-close-x"

@@ -6830,14 +6830,37 @@ body {
     transform: rotate(-90deg);
     transform-box: fill-box;
     transform-origin: center;
-    transition:
-        stroke-dashoffset 50ms linear,
-        opacity 0.15s ease;
+    /* pathLength="100" on the circle: the dash runs 0 → 100 as the toast's time runs out. --toast-life comes inline from the toast's
+       lifetime, and the animation plays once — the store's per-toast timer removes the toast when it ends. */
+    stroke-dasharray: 100;
+    animation: toast-ring-countdown var(--toast-life) linear forwards;
+    transition: opacity 0.15s ease;
+}
+
+/* The ring shows time left, not decoration: keep its real duration under the global reduced-motion override. */
+@media (prefers-reduced-motion: reduce) {
+    .toast .toast-ring-progress {
+        animation-duration: var(--toast-life) !important;
+    }
+}
+
+@keyframes toast-ring-countdown {
+    from {
+        stroke-dashoffset: 0;
+    }
+    to {
+        stroke-dashoffset: 100;
+    }
 }
 
 /* Hover pauses the countdown; the dimmed ring shows it. */
 .toast:hover .toast-ring-progress {
     opacity: 0.55;
+}
+
+/* Follows the store's paused flag (not :hover) so the ring and the expiry timer always stop and resume together. */
+.toast.paused .toast-ring-progress {
+    animation-play-state: paused;
 }
 
 @media (prefers-reduced-motion: reduce) {
