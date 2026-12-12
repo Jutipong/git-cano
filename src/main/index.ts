@@ -26,6 +26,9 @@ onTerminalData(payload => sendToRenderer('terminal:data', payload))
 onTerminalExit(payload => sendToRenderer('terminal:exit', payload))
 
 function createWindow(): void {
+    // e2e only (tests/e2e/launch.ts): open off screen without taking focus, so a test run stays out of the user's way. The window must
+    // still be shown — a hidden one reports document.hidden, and the app then skips watcher and auto refreshes.
+    const offscreen = process.env.GITCANO_E2E_OFFSCREEN === '1'
     win = new BrowserWindow({
         width: 1400,
         height: 900,
@@ -33,6 +36,7 @@ function createWindow(): void {
         minHeight: 600,
         title: 'Git Cano',
         backgroundColor: '#0f0f14',
+        ...(offscreen ? { x: -20000, y: -20000, show: false } : {}),
         webPreferences: {
             preload: path.join(__dirname, '../preload/index.mjs'),
             contextIsolation: true,
@@ -40,6 +44,7 @@ function createWindow(): void {
             sandbox: false,
         },
     })
+    if (offscreen) win.showInactive()
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     if (process.env.ELECTRON_RENDERER_URL) {
         void win.loadURL(process.env.ELECTRON_RENDERER_URL)
