@@ -766,7 +766,8 @@ Panel/modal component patterns. Loaded automatically when working under
 - **Button loading state** always swaps the icon for a compact `ThinkSpinner` (`v-if` on the busy
   flag / `v-else` the icon — `compact` inherits the button color), never spins the icon itself
   (there is no spin class). Precedents: `TabBar.vue` sync buttons, `FilePanel.vue` commit + refresh buttons,
-  `Sidebar.vue` tags refresh button.
+  `Sidebar.vue` tags refresh button. The spinner's label is plain still text: the old shimmer was an infinite CSS animation, and
+  the label shows on every repo switch (`Loading tags…`, `Loading remote tags…`), so it kept repainting the window — do not bring it back.
 - **Modal text inputs** take focus programmatically: `v-if` modals (`TagCreateModal.vue`,
   `StashCreateModal.vue`, `CloneRepoModal.vue`) use `useTemplateRef` + `nextTick(() => el?.focus())`
   in `onMounted` — native `autofocus` alone only focuses the first open, never the reopen.

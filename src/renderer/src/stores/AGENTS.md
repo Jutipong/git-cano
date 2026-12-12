@@ -87,6 +87,11 @@ app-level UI rules live in `src/renderer/AGENTS.md`.
   the search-filtered rows.
 - Watchers in a component must be created synchronously in setup — one created after an `await` (e.g. inside an async
   `onMounted`) has no component scope and is never stopped on unmount (this leaked one closure per closed terminal).
+- The sidebar TAGS list is windowed (`Sidebar.vue`, `uniformWindow()` in `utils/virtual.ts`): only the rows in view plus 8 rows of
+  overscan are rendered between two spacers, with the row pitch read from the rendered rows. git/git's ~1000 tags were ~6000 elements that
+  every repo switch tore down and rebuilt (a full-document style recalc each time) — never go back to `v-for` over the whole list.
+  Home/End go through `onTagListKeydown`, which scrolls to the end of the list first, so they still reach the first/last tag.
+  See `docs/repo-switch-perf.md`.
 - `GraphView` keeps a per-commit lowercase search haystack (`searchHaystack`) and `DiffView` keeps
   `searchableLines` per diff; do not go back to building/lowercasing those strings inside the filter
   on every keystroke.
