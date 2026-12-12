@@ -35,6 +35,36 @@ function sameLog(current: CommitNode[], next: CommitNode[]): boolean {
     return true
 }
 
+function sameBranchInfo(before: BranchInfo[], after: BranchInfo[]): boolean {
+    if (before.length !== after.length) return false
+    for (let i = 0; i < after.length; i++) {
+        const a = before[i]!
+        const b = after[i]!
+        if (
+            a.name !== b.name ||
+            a.current !== b.current ||
+            a.detached !== b.detached ||
+            a.commitHash !== b.commitHash ||
+            a.ahead !== b.ahead ||
+            a.behind !== b.behind
+        ) {
+            return false
+        }
+    }
+    return true
+}
+
+type BranchLists = { local: BranchInfo[]; remote: BranchInfo[] }
+
+/**
+ * Same local and remote branches in the same order — a refresh that found nothing new keeps the old list, so the sidebar and the palette do
+ * not re-diff every row.
+ */
+function sameBranches(current: BranchLists | null, next: BranchLists): boolean {
+    if (!current) return false
+    return sameBranchInfo(current.local, next.local) && sameBranchInfo(current.remote, next.remote)
+}
+
 export interface RepoTab {
     path: string
     name: string
@@ -327,7 +357,7 @@ export const useRepoStore = defineStore('repo', () => {
             if (soloBranch.value === solo) soloFiles.value = focused
             hasMore.value = log.length >= limit
             repoState.value = state
-            branchList.value = branches
+            if (!sameBranches(branchList.value, branches)) branchList.value = branches
             if (needTags && tags) tagList.value = tags
             hasRemote.value = remote
             loadedPath.value = status.path
