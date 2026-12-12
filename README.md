@@ -141,6 +141,7 @@ Right-click **Git Cano → Open** the first time you launch it.
 - Blame lens, blame report, per-file history with line counts, and a reflog viewer.
 - Rendered Markdown and JSON previews; PDFs open in your default app.
 - Tree or flat file lists, a changed-files / all-files toggle, and ignore rules from the file menu.
+- Show ignored files in their own foldable, resizable box; reveal any file in Explorer or Finder from its menu.
 
 ### Staging & commits
 
@@ -160,8 +161,8 @@ Right-click **Git Cano → Open** the first time you launch it.
 
 ### Terminal
 
-- Built-in panel with a configurable number of shell tabs per repo (4 by default).
-- Shells survive repo and workspace switches; tabs can be renamed and reordered.
+- Built-in panel with a configurable number of shell tabs per repo (6 by default) and split panes.
+- Shells survive repo and workspace switches; tabs take the running program's title and can be renamed and reordered.
 - Docked strip or full-height overlay, with an optional full-window width.
 - Ctrl/Cmd+click a printed URL to open it; inline Sixel/iTerm images and mouse support for TUIs.
 - Configurable shell, font, size, and background — independent of the interface.
@@ -177,6 +178,7 @@ Right-click **Git Cano → Open** the first time you launch it.
 - Six themes, an interface font picker, and a 12–16px UI font size.
 - Mini sidebar, configurable commit-graph columns, and date formats.
 - Rebindable shortcuts per platform; adjustable update checks, toast duration, and refresh interval.
+- CPU or GPU rendering on Windows (CPU by default).
 - A "What's new" changelog with a version list opens after each update.
 
 ## Keyboard shortcuts
@@ -193,6 +195,7 @@ Press <kbd>?</kbd> inside the app for the full cheat sheet.
 | Commit                        | `⌘↵`                 | `Ctrl+↵`             |
 | Fetch                         | `Ctrl+Shift+↓`       | `Ctrl+Shift+↓`       |
 | Pull / Push                   | `Ctrl+↓` / `Ctrl+↑`  | `Ctrl+↓` / `Ctrl+↑`  |
+| Fetch / pull / push (aliases) | `Ctrl+Shift+F/L/P`   | `Ctrl+Shift+F/L/P`   |
 | Open / clone repo             | `Ctrl+O` / `Ctrl+N`  | `Ctrl+O` / `Ctrl+N`  |
 | Close tab / terminal          | `Ctrl+W`             | `Ctrl+W`             |
 | Mini sidebar                  | `Ctrl+B`             | `Ctrl+B`             |
@@ -204,15 +207,16 @@ Press <kbd>?</kbd> inside the app for the full cheat sheet.
 
 **Terminal** — these apply while the terminal panel has focus, except the toggle.
 
-| Action                   | macOS                         | Windows                       |
-| ------------------------ | ----------------------------- | ----------------------------- |
-| Toggle / focus terminal  | `` Ctrl+` ``                  | `` Ctrl+` ``                  |
-| New tab                  | `Ctrl+T`                      | `Ctrl+T`                      |
-| Next / previous tab      | `Ctrl+Tab` / `Ctrl+Shift+Tab` | `Ctrl+Tab` / `Ctrl+Shift+Tab` |
-| Rename tab               | `Alt+R`                       | `Alt+R`                       |
-| Move focus between panes | `Alt+←→↑↓`                    | `Alt+←→↑↓`                    |
-| Full height              | `Alt+Enter`                   | `Alt+Enter`                   |
-| Close panel              | —                             | `Alt+F4`                      |
+| Action                   | macOS                         | Windows                        |
+| ------------------------ | ----------------------------- | ------------------------------ |
+| Toggle / focus terminal  | `` Ctrl+` ``                  | `` Ctrl+` ``                   |
+| New tab                  | `Ctrl+T`                      | `Ctrl+T`                       |
+| Next / previous tab      | `Ctrl+Tab` / `Ctrl+Shift+Tab` | `Ctrl+Tab` / `Ctrl+Shift+Tab`  |
+| Rename tab               | `Alt+R`                       | `Alt+R`                        |
+| Move focus between panes | `Alt+←→↑↓`                    | `Alt+←→↑↓`                     |
+| Full height              | `Alt+Enter`                   | `Alt+Enter`                    |
+| Terminal text size       | `⌘=` / `⌘-` / `⌘0`            | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` |
+| Close panel              | —                             | `Alt+F4`                       |
 
 Rebind them per platform in **Settings → Shortcuts**.
 
@@ -236,7 +240,7 @@ pnpm dev
 
 | Command          | Description                                   |
 | ---------------- | --------------------------------------------- |
-| `pnpm dev`       | Dev mode with hot reload                      |
+| `pnpm dev`       | Dev mode with hot reload (port 5273)          |
 | `pnpm build`     | Production build → `out/`                     |
 | `pnpm lint`      | oxlint, TypeScript check, and the style guard |
 | `pnpm typecheck` | TypeScript check for both projects            |
