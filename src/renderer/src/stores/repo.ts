@@ -153,6 +153,11 @@ export const useRepoStore = defineStore('repo', () => {
     let tagLoadingRequests = 0
     let remoteTagRequest = 0
     const loadingRemoteTags = ref(false)
+    /**
+     * Last remote tag list per repo path. A tab switch paints it instead of going to the network; only fetch/pull, tag actions and
+     * the TAGS refresh button (refreshWithTags) check the remote again. A repo not checked yet this session is checked once on open.
+     */
+    const remoteTagsByRepo = new Map<string, string[]>()
 
     async function loadTags(): Promise<{ name: string; hash: string }[]> {
         tagLoadingRequests++
@@ -172,6 +177,7 @@ export const useRepoStore = defineStore('repo', () => {
             const names = await window.api.remoteTags()
             if (request === remoteTagRequest && tabs.value[activeTab.value]?.path === targetPath) {
                 remoteTagNames.value = names
+                remoteTagsByRepo.set(targetPath, names)
             }
         } catch {
             if (request === remoteTagRequest && tabs.value[activeTab.value]?.path === targetPath) {
@@ -285,7 +291,7 @@ export const useRepoStore = defineStore('repo', () => {
             loadingRemoteTags.value = false
             // tags have no cached paint (unlike branches) — clear them so the sidebar never shows the previous repo's tags
             tagList.value = []
-            remoteTagNames.value = []
+            remoteTagNames.value = targetPath ? (remoteTagsByRepo.get(targetPath) ?? []) : []
             hasRemote.value = false
         }
         try {
@@ -328,8 +334,8 @@ export const useRepoStore = defineStore('repo', () => {
             lastRefreshAt = Date.now()
             const index = tabs.value.findIndex(tab => tab.path === status.path)
             if (index >= 0) tabs.value[index].status = markRaw(status)
-            // Remote tag lookup is network-bound; do not hold repository switching on it.
-            if (needTags) void loadRemoteTags(status.path)
+            // Remote tag lookup is network-bound; do not hold repository switching on it. A switch reuses the repo's last list.
+            if (withTags || (switching && !remoteTagsByRepo.has(status.path))) void loadRemoteTags(status.path)
             return branches
         } catch (error) {
             // clear the loading overlay even on failure — the error dialog surfaces the problem
@@ -440,7 +446,7 @@ export const useRepoStore = defineStore('repo', () => {
         if (loadedPath.value !== tab.path) {
             loadingTags.value = true
             tagList.value = []
-            remoteTagNames.value = []
+            remoteTagNames.value = remoteTagsByRepo.get(tab.path) ?? []
             hasRemote.value = false
             const [cachedLog, cachedBranches] = await Promise.all([
                 window.api.logCached(logLimit.value).catch(() => null),
