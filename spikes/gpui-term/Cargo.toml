@@ -1,0 +1,20 @@
+# Spike: how much CPU / RAM a native terminal (GPUI + alacritty_terminal) uses under heavy output, compared with xterm in a webview.
+# Not part of the app: neither pnpm nor src-tauri builds it. Results: docs/terminal-gpui-spike.md
+[package]
+name = "gpui-term"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Standalone: keeps cargo from treating this as part of any parent workspace.
+[workspace]
+
+[dependencies]
+gpui = "0.3.0"
+gpui_platform = "0.3.0"
+alacritty_terminal = "0.26.0"
+portable-pty = "0.9.0"
+futures = "0.3"
+
+[profile.release]
+debug = false
