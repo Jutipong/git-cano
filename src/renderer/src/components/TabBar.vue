@@ -1,8 +1,9 @@
 <script setup lang="ts">
-    import { nextTick, computed, ref } from 'vue'
+    import { nextTick, computed, onBeforeUnmount, ref, watch } from 'vue'
     import ILucideArchive from '~icons/lucide/archive'
     import ILucideArrowDown from '~icons/lucide/arrow-down'
-    import ILucideArrowDownToLine from '~icons/lucide/arrow-down-to-line'
+    import ILucideLayers from '~icons/lucide/layers'
+    import ILucideCloudDownload from '~icons/lucide/cloud-download'
     import ILucideArrowUp from '~icons/lucide/arrow-up'
 
     import { useRepoStore } from '../stores/repo'
@@ -15,6 +16,7 @@
     import OpenInButton from './OpenInButton.vue'
     import OpenRepoButton from './OpenRepoButton.vue'
     import RepoTabContextMenu, { type RepoTabMenuState } from './RepoTabContextMenu.vue'
+    import RepoTabsMenu, { type RepoTabsMenuState } from './RepoTabsMenu.vue'
     import TerminalCountIcon from './TerminalCountIcon.vue'
     import ThinkSpinner from './ThinkSpinner.vue'
     import WorkspaceButton from './WorkspaceButton.vue'
@@ -82,6 +84,51 @@
         () => `${props.activeIndex}\n${props.tabs.map(tab => tab.path).join('\n')}`,
         () => ui.repoTabColors[activePath.value] ?? 'var(--teal)'
     )
+
+    // Overflow: while the tabs outgrow the strip, ⌄ lists every open repo.
+    const hasOverflow = ref(false)
+
+    function measureOverflow() {
+        const strip = tabScroll.value
+        // 1px of slack: sub-pixel layout (zoom, 125% scaling) can report a strip that fits as one pixel short.
+        hasOverflow.value = !!strip && strip.scrollWidth > strip.clientWidth + 1
+    }
+
+    // A tab picked from the list, the palette or Ctrl+W's neighbour may sit off screen: bring it into view.
+    function revealActiveTab() {
+        tabScroll.value?.querySelector('.repo-tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+        measureOverflow()
+    }
+
+    const overflowObserver = new ResizeObserver(() => measureOverflow())
+
+    // The bar is `v-if="tabs.length"`, so the strip comes and goes with the first / last tab: follow the element.
+    watch(
+        tabScroll,
+        strip => {
+            overflowObserver.disconnect()
+            if (!strip) return
+            overflowObserver.observe(strip)
+            // The track grows and shrinks with every added, closed or renamed tab.
+            const track = strip.querySelector('.tab-track')
+            if (track) overflowObserver.observe(track)
+            revealActiveTab()
+        },
+        { flush: 'post' }
+    )
+    onBeforeUnmount(() => overflowObserver.disconnect())
+    watch(() => `${props.activeIndex}\n${props.tabs.map(tab => tab.path).join('\n')}`, revealActiveTab, { flush: 'post' })
+
+    const tabsMenu = ref<RepoTabsMenuState | null>(null)
+
+    function toggleTabsMenu(event: MouseEvent) {
+        if (tabsMenu.value) {
+            tabsMenu.value = null
+            return
+        }
+        const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
+        tabsMenu.value = { right: window.innerWidth - rect.right, top: rect.bottom + 4 }
+    }
 
     function actFetch() {
         void syncStore.fetch(repoStore.refreshWithTags)
@@ -218,6 +265,24 @@
                     </div>
                 </TransitionGroup>
             </div>
+            <!-- Design 4: "go to" (the repo list) sits with the tabs, before the hairline that opens the actions. -->
+            <button
+                v-if="hasOverflow || tabsMenu"
+                class="tab-overflow-btn"
+                :title="`All ${tabs.length} open repositories`"
+                aria-label="All open repositories"
+                aria-haspopup="listbox"
+                :aria-expanded="!!tabsMenu"
+                @click="toggleTabsMenu">
+                <i-lucide-layers
+                    width="14"
+                    height="14" />
+                <span
+                    class="tab-overflow-badge"
+                    aria-hidden="true"
+                    >{{ tabs.length }}</span
+                >
+            </button>
             <!-- Outside .tab-scroll so a long tab strip scrolls underneath instead of pushing these off. -->
             <div class="tab-group-actions">
                 <OpenRepoButton
@@ -231,58 +296,71 @@
             @close="tabMenu = null"
             @select-color="setTabColor"
             @kill-terminals="path => emit('kill-terminals', path)" />
-        <!-- One segmented control: Push/Pull get the wider segments, ahead/behind ride inline beside the label. -->
+        <RepoTabsMenu
+            :menu="tabsMenu"
+            :tabs="tabs"
+            :active-index="activeIndex"
+            @select="index => emit('select', index)"
+            @close="tabsMenu = null" />
+        <!-- Push/Pull pill (design 02: equal segments, each icon in a round tinted chip) + round Fetch and Stash icon buttons (design 04). -->
         <div class="tab-sync-actions">
-            <button
-                class="sync-chip primary-action"
-                :class="{ 'has-count': repo?.ahead }"
-                :disabled="!!syncBusy || !repo"
-                :title="`Push (${formatCombo(ui.getShortcut('push'))} / ${formatCombo(SYNC_SHORTCUT_ALIASES.push)})`"
-                aria-label="Push"
-                @click="actPush()">
-                <ThinkSpinner
-                    v-if="syncBusy === 'Push'"
-                    compact />
-                <i-lucide-arrow-up
-                    v-else
-                    width="15"
-                    height="15" />
-                <span class="sync-label">Push</span>
+            <div class="sync-pill">
+                <button
+                    class="sync-chip primary-action"
+                    :class="{ 'has-count': repo?.ahead }"
+                    :disabled="!!syncBusy || !repo"
+                    :title="`Push (${formatCombo(ui.getShortcut('push'))} / ${formatCombo(SYNC_SHORTCUT_ALIASES.push)})`"
+                    aria-label="Push"
+                    @click="actPush()">
+                    <span
+                        class="sync-ic"
+                        aria-hidden="true">
+                        <ThinkSpinner
+                            v-if="syncBusy === 'Push'"
+                            compact />
+                        <i-lucide-arrow-up
+                            v-else
+                            width="13"
+                            height="13" />
+                    </span>
+                    <span class="sync-label">Push</span>
+                    <span
+                        v-if="repo?.ahead"
+                        class="sync-count"
+                        >{{ repo.ahead }}</span
+                    >
+                </button>
                 <span
-                    v-if="repo?.ahead"
-                    class="sync-count"
-                    >{{ repo.ahead }}</span
-                >
-            </button>
-            <span
-                class="sync-sep"
-                aria-hidden="true" />
+                    class="sync-sep"
+                    aria-hidden="true" />
+                <button
+                    class="sync-chip action-pull"
+                    :class="{ 'has-count': repo?.behind }"
+                    :disabled="!!syncBusy || !repo"
+                    :title="`Pull (${formatCombo(ui.getShortcut('pull'))} / ${formatCombo(SYNC_SHORTCUT_ALIASES.pull)})`"
+                    aria-label="Pull"
+                    @click="actPull()">
+                    <span
+                        class="sync-ic"
+                        aria-hidden="true">
+                        <ThinkSpinner
+                            v-if="syncBusy === 'Pull'"
+                            compact />
+                        <i-lucide-arrow-down
+                            v-else
+                            width="13"
+                            height="13" />
+                    </span>
+                    <span class="sync-label">Pull</span>
+                    <span
+                        v-if="repo?.behind"
+                        class="sync-count"
+                        >{{ repo.behind }}</span
+                    >
+                </button>
+            </div>
             <button
-                class="sync-chip action-pull"
-                :class="{ 'has-count': repo?.behind }"
-                :disabled="!!syncBusy || !repo"
-                :title="`Pull (${formatCombo(ui.getShortcut('pull'))} / ${formatCombo(SYNC_SHORTCUT_ALIASES.pull)})`"
-                aria-label="Pull"
-                @click="actPull()">
-                <ThinkSpinner
-                    v-if="syncBusy === 'Pull'"
-                    compact />
-                <i-lucide-arrow-down
-                    v-else
-                    width="15"
-                    height="15" />
-                <span class="sync-label">Pull</span>
-                <span
-                    v-if="repo?.behind"
-                    class="sync-count"
-                    >{{ repo.behind }}</span
-                >
-            </button>
-            <span
-                class="sync-sep"
-                aria-hidden="true" />
-            <button
-                class="sync-chip action-fetch"
+                class="sync-icon-btn action-fetch"
                 :disabled="!!syncBusy || !repo"
                 :title="`Fetch (${formatCombo(ui.getShortcut('fetch'))} / ${formatCombo(SYNC_SHORTCUT_ALIASES.fetch)})`"
                 aria-label="Fetch"
@@ -290,17 +368,13 @@
                 <ThinkSpinner
                     v-if="syncBusy === 'Fetch'"
                     compact />
-                <i-lucide-arrow-down-to-line
+                <i-lucide-cloud-download
                     v-else
                     width="15"
                     height="15" />
-                <span class="sync-label">Fetch</span>
             </button>
-            <span
-                class="sync-sep"
-                aria-hidden="true" />
             <button
-                class="sync-chip action-stash"
+                class="sync-icon-btn action-stash"
                 :disabled="!repo || !repo.files.length"
                 :title="repo?.files.length ? 'Stashes' : 'No changes to stash'"
                 aria-label="Stashes"
@@ -308,7 +382,6 @@
                 <i-lucide-archive
                     width="15"
                     height="15" />
-                <span class="sync-label">Stash</span>
             </button>
         </div>
     </div>

@@ -56,7 +56,7 @@
         inset 0 1px 0 var(--glass-highlight),
         0 3px 14px var(--shadow);
 }
-:root[data-theme='dark'] :is(.tab-actions, .tab-sync-actions) {
+:root[data-theme='dark'] :is(.tab-actions, .sync-pill) {
     box-shadow: inset 0 1px 0 var(--glass-highlight);
 }
 /* active repo tab reads as a raised segmented-control thumb instead of an accent tint */
@@ -106,10 +106,10 @@
 }
 /* muted word-level diff marks on bright paper */
 :root[data-theme='light'] .diff-line.add mark:not(.search-hit) {
-    background: color-mix(in srgb, var(--green) var(--diff-mark-strength), transparent);
+    background: color-mix(in srgb, var(--diff-add, var(--green)) var(--diff-mark-strength), transparent);
 }
 :root[data-theme='light'] .diff-line.del mark:not(.search-hit) {
-    background: color-mix(in srgb, var(--red) var(--diff-mark-strength), transparent);
+    background: color-mix(in srgb, var(--diff-del, var(--red)) var(--diff-mark-strength), transparent);
 }
 /* softer search hits on bright paper */
 :root[data-theme='light'] .search-hit {
@@ -134,7 +134,7 @@
 }
 
 :root[data-theme='light-retro'] mark {
-    background: #a19d92;
+    background: var(--surface-selected);
 }
 
 /* grayscale syntax tokens — dim paper had no color, so weight carries meaning */
@@ -235,12 +235,18 @@
 }
 
 /* hard offset shadows on floating surfaces — the sprite-like depth cue that sets pixel apart from terminal's flat look */
-:root[data-theme='light-retro'] :is(.diff-overlay, .modal-overlay > div, .confirm-dialog, .error-dialog) {
+:root[data-theme='light-retro'] :is(.diff-overlay, .modal-overlay > div, .confirm-dialog, .error-dialog, .palette) {
     box-shadow: 6px 6px 0 #111111;
 }
 
+/* popups print the same way, one size smaller: ink frame + hard offset instead of a soft blur */
+:root[data-theme='light-retro'] :is(.ctx-menu, .ctx-sub, .workspace-pop, .commit-msg-popover, .toast) {
+    border: 2px solid var(--line);
+    box-shadow: 4px 4px 0 #111111;
+}
+
 /* chunky stepped frame on panes */
-:root[data-theme='light-retro'] :is(.sidebar, .center-column, .right-pane, .tab-group, .tab-actions, .tab-sync-actions) {
+:root[data-theme='light-retro'] :is(.sidebar, .center-column, .right-pane, .tab-group, .tab-actions, .sync-pill) {
     outline: 2px solid var(--line);
     outline-offset: -2px;
 }
@@ -302,7 +308,7 @@
 }
 
 /* raised bevel panes — outset edge, no soft shadow */
-:root[data-theme='win9x-opencode'] :is(.sidebar, .center-column, .right-pane, .tab-group, .tab-actions, .tab-sync-actions) {
+:root[data-theme='win9x-opencode'] :is(.sidebar, .center-column, .right-pane, .tab-group, .tab-actions, .sync-pill) {
     border: 0;
     box-shadow:
         inset -1px -1px #0a0a0a,
@@ -329,7 +335,8 @@
         .diff-nav,
         .segmented,
         .clone-dest-field,
-        .sync-chip
+        .sync-chip,
+        .sync-icon-btn
     ) {
     border: 0;
     border-radius: 0;
@@ -345,6 +352,7 @@
         .btn:active:not(:disabled),
         .toolbar-action:active:not(:disabled),
         .sync-chip:active:not(:disabled),
+        .sync-icon-btn:active:not(:disabled),
         .toolbar-icon-button:active:not(:disabled),
         .icon-btn:active:not(:disabled),
         .clone-dest-field:active,
@@ -416,8 +424,8 @@
         .toast,
         .workspace-pop,
         .repo-tab-menu,
-        .context-menu,
-        .file-context-menu,
+        .ctx-menu,
+        .ctx-sub,
         .palette
     ) {
     border: 0;
@@ -501,10 +509,10 @@
 
 /* muted word-level diff marks on white */
 :root[data-theme='win9x-opencode'] .diff-line.add mark:not(.search-hit) {
-    background: color-mix(in srgb, var(--green) var(--diff-mark-strength), transparent);
+    background: color-mix(in srgb, var(--diff-add, var(--green)) var(--diff-mark-strength), transparent);
 }
 :root[data-theme='win9x-opencode'] .diff-line.del mark:not(.search-hit) {
-    background: color-mix(in srgb, var(--red) var(--diff-mark-strength), transparent);
+    background: color-mix(in srgb, var(--diff-del, var(--red)) var(--diff-mark-strength), transparent);
 }
 
 /* softer search hits on white */
@@ -564,7 +572,8 @@
         .segmented-btn,
         .diff-nav,
         .segmented,
-        .sync-chip
+        .sync-chip,
+        .sync-icon-btn
     ) {
     background: var(--surface-1);
     color: #000000;
@@ -593,7 +602,8 @@
         .repo-tab:hover,
         .terminal-tab:hover,
         .segmented-btn:hover,
-        .sync-chip:hover:not(:disabled)
+        .sync-chip:hover:not(:disabled),
+        .sync-icon-btn:hover:not(:disabled)
     ) {
     background: var(--surface-hover);
     color: #000000;
@@ -626,9 +636,10 @@
 /* popup menu rows are flat — hover/active is solid navy, white text */
 :root[data-theme='win9x-opencode']
     :is(
-        .context-menu-item:hover,
-        .file-context-menu-item:hover,
-        .file-context-menu-wrap:hover > .file-context-menu-item,
+        .ctx-item:hover,
+        .ctx-item:focus-visible,
+        .ctx-wrap:hover > .ctx-item,
+        .ctx-wrap.keyboard-open > .ctx-item,
         .palette-item:hover,
         .palette-item.active,
         .workspace-item:hover,
@@ -643,9 +654,10 @@
 
 :root[data-theme='win9x-opencode']
     :is(
-        .context-menu-item:hover,
-        .file-context-menu-item:hover,
-        .file-context-menu-wrap:hover > .file-context-menu-item,
+        .ctx-item:hover,
+        .ctx-item:focus-visible,
+        .ctx-wrap:hover > .ctx-item,
+        .ctx-wrap.keyboard-open > .ctx-item,
         .palette-item:hover,
         .palette-item.active,
         .workspace-item:hover,
@@ -732,7 +744,7 @@
 }
 
 /* raised bevel panes — outset edge, no soft shadow */
-:root[data-theme='win9x-dark'] :is(.sidebar, .center-column, .right-pane, .tab-group, .tab-actions, .tab-sync-actions) {
+:root[data-theme='win9x-dark'] :is(.sidebar, .center-column, .right-pane, .tab-group, .tab-actions, .sync-pill) {
     border: 0;
     box-shadow:
         inset -1px -1px #05060a,
@@ -759,7 +771,8 @@
         .diff-nav,
         .segmented,
         .clone-dest-field,
-        .sync-chip
+        .sync-chip,
+        .sync-icon-btn
     ) {
     border: 0;
     border-radius: 0;
@@ -775,6 +788,7 @@
         .btn:active:not(:disabled),
         .toolbar-action:active:not(:disabled),
         .sync-chip:active:not(:disabled),
+        .sync-icon-btn:active:not(:disabled),
         .toolbar-icon-button:active:not(:disabled),
         .icon-btn:active:not(:disabled),
         .clone-dest-field:active,
@@ -846,8 +860,8 @@
         .toast,
         .workspace-pop,
         .repo-tab-menu,
-        .context-menu,
-        .file-context-menu,
+        .ctx-menu,
+        .ctx-sub,
         .palette
     ) {
     border: 0;
@@ -931,10 +945,10 @@
 
 /* word-level diff marks — same strength as dark themes */
 :root[data-theme='win9x-dark'] .diff-line.add mark:not(.search-hit) {
-    background: color-mix(in srgb, var(--green) var(--diff-mark-strength), transparent);
+    background: color-mix(in srgb, var(--diff-add, var(--green)) var(--diff-mark-strength), transparent);
 }
 :root[data-theme='win9x-dark'] .diff-line.del mark:not(.search-hit) {
-    background: color-mix(in srgb, var(--red) var(--diff-mark-strength), transparent);
+    background: color-mix(in srgb, var(--diff-del, var(--red)) var(--diff-mark-strength), transparent);
 }
 
 :root[data-theme='win9x-dark'] .search-hit {
@@ -988,7 +1002,8 @@
         .segmented-btn,
         .diff-nav,
         .segmented,
-        .sync-chip
+        .sync-chip,
+        .sync-icon-btn
     ) {
     background: var(--surface-1);
     color: #e8eaf2;
@@ -1017,7 +1032,8 @@
         .repo-tab:hover,
         .terminal-tab:hover,
         .segmented-btn:hover,
-        .sync-chip:hover:not(:disabled)
+        .sync-chip:hover:not(:disabled),
+        .sync-icon-btn:hover:not(:disabled)
     ) {
     background: var(--surface-hover);
     color: #e8eaf2;
@@ -1050,9 +1066,10 @@
 /* popup menu rows are flat — hover/active is solid navy, white text */
 :root[data-theme='win9x-dark']
     :is(
-        .context-menu-item:hover,
-        .file-context-menu-item:hover,
-        .file-context-menu-wrap:hover > .file-context-menu-item,
+        .ctx-item:hover,
+        .ctx-item:focus-visible,
+        .ctx-wrap:hover > .ctx-item,
+        .ctx-wrap.keyboard-open > .ctx-item,
         .palette-item:hover,
         .palette-item.active,
         .workspace-item:hover,
@@ -1067,9 +1084,10 @@
 
 :root[data-theme='win9x-dark']
     :is(
-        .context-menu-item:hover,
-        .file-context-menu-item:hover,
-        .file-context-menu-wrap:hover > .file-context-menu-item,
+        .ctx-item:hover,
+        .ctx-item:focus-visible,
+        .ctx-wrap:hover > .ctx-item,
+        .ctx-wrap.keyboard-open > .ctx-item,
         .palette-item:hover,
         .palette-item.active,
         .workspace-item:hover,
@@ -1383,6 +1401,113 @@ body {
     padding-right: 20px;
 }
 
+/* Overflow (design A, picked from a mockup; button design 4 "go to vs do"): a neutral round layers button
+   right after the strip, before the actions' hairline, opens the searchable list of every open repo. Its
+   corner badge (the terminal count badge's shape, neutral text) is the open-tab total. Shown only while
+   the tabs outgrow the strip. */
+.tab-overflow-btn {
+    position: relative;
+    flex: 0 0 var(--control-h-md);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--control-h-md);
+    height: var(--control-h-md);
+    /* The wider left gap keeps the button clear of the strip's faded edge. */
+    margin: 0 var(--space-1) 0 var(--space-5);
+    padding: 0;
+    color: var(--text-secondary);
+    background: var(--surface-2);
+    border: 0;
+    border-radius: 50%;
+    cursor: pointer;
+}
+
+.tab-overflow-btn:is(:hover, [aria-expanded='true']) {
+    color: var(--text);
+    background: var(--surface-hover);
+}
+
+/* .tab-group clips its overflow, so the badge rides closer to the circle than the terminal badge does. */
+.tab-overflow-badge {
+    position: absolute;
+    top: -3px;
+    right: -4px;
+    display: grid;
+    place-items: center;
+    min-width: 14px;
+    height: 14px;
+    padding: 0 3px;
+    color: var(--text-secondary);
+    background: var(--surface-0);
+    border: 1px solid var(--line-soft);
+    border-radius: var(--radius-pill);
+    font-family: var(--font-mono);
+    font-size: var(--font-xs);
+    font-weight: 600;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+}
+
+.repo-tabs-menu.ctx-menu {
+    z-index: var(--z-fixed-menu);
+    width: 320px;
+}
+
+.repo-tabs-menu-search {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    height: var(--control-h-lg);
+    margin-bottom: var(--space-1);
+    padding: 0 var(--space-5);
+    color: var(--text-muted);
+    background: var(--surface-1);
+    border-radius: var(--radius-pill);
+}
+
+.repo-tabs-menu-search input {
+    flex: 1;
+    min-width: 0;
+    color: var(--text);
+    background: transparent;
+    border: 0;
+    font: inherit;
+    font-size: var(--font-base);
+}
+
+/* Chromeless input inside a styled field: the field is the cue, not a ring. */
+.repo-tabs-menu-search input:focus-visible {
+    outline: none;
+}
+
+.repo-tabs-menu-list {
+    max-height: 360px;
+    overflow-y: auto;
+}
+
+.repo-tabs-menu-item.highlighted {
+    color: var(--text);
+    background: color-mix(in srgb, var(--text-muted) 12%, transparent);
+}
+
+.repo-tabs-menu-folder {
+    flex: 0 1 auto;
+    max-width: 120px;
+    overflow: hidden;
+    color: var(--text-muted);
+    font-size: var(--font-sm);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.repo-tabs-menu-current {
+    flex: none;
+    color: var(--green);
+    font-size: var(--font-sm);
+}
+
 /* Open in + Open repo, pinned to the right end of the tab strip behind a hairline */
 .tab-group-actions {
     flex: 0 0 auto;
@@ -1469,15 +1594,24 @@ body {
     font-weight: 700;
 }
 
-/* Sync pill: one segmented control spanning the column — Push / Pull wider than Fetch / Stash */
+/* Sync row spanning the column: the Push / Pull pill (design 02) + round Fetch and Stash icon buttons (design 04) */
 .tab-sync-actions {
     grid-column: 5;
-    /* taller than the base bar's 34px pills, still centred in the 48px header */
-    height: 40px;
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    width: 100%;
+    min-width: 0;
+}
+
+/* the push / pull pill: two equal segments */
+.sync-pill {
+    flex: 1 1 0;
+    /* a touch taller than the base bar's 34px pills, centred in the 48px header */
+    height: 38px;
     display: flex;
     align-items: center;
     min-height: 34px;
-    width: 100%;
     min-width: 0;
     /* 4px inset + 2px gap give a hovered segment breathing room from the rim and the hairlines */
     gap: 2px;
@@ -1487,17 +1621,17 @@ body {
     border-radius: var(--radius-pill);
 }
 
-/* icon + count carry the action colour, the label stays neutral until there is work or a hover */
+/* the round icon chip + count carry the action colour, the label stays neutral until there is work or a hover */
 .sync-chip {
     position: relative;
     display: inline-flex;
-    flex: 2 1 0;
+    flex: 1 1 0;
     align-items: center;
     justify-content: center;
     gap: var(--space-2);
     min-width: 0;
     height: 100%;
-    padding: 0 var(--space-3);
+    padding: 0 var(--space-2) 0 var(--space-1);
     color: var(--sync-tone);
     background: transparent;
     border: none;
@@ -1510,11 +1644,6 @@ body {
         color var(--duration-fast) ease;
 }
 
-.sync-chip.primary-action,
-.sync-chip.action-pull {
-    flex-grow: 3;
-}
-
 .sync-chip.primary-action {
     --sync-tone: var(--green);
 }
@@ -1523,12 +1652,42 @@ body {
     --sync-tone: var(--blue);
 }
 
-.sync-chip.action-fetch {
+.action-fetch {
     --sync-tone: var(--orange);
 }
 
-.sync-chip.action-stash {
+.action-stash {
     --sync-tone: var(--purple);
+}
+
+/* Fetch / Stash: 32px round icon buttons, a step below the pill so Push / Pull stay the main actions,
+   tinted in their action colour with a matching rim */
+.sync-icon-btn {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: var(--control-h-lg);
+    height: var(--control-h-lg);
+    padding: 0;
+    color: var(--sync-tone);
+    background: color-mix(in srgb, var(--sync-tone) 14%, transparent);
+    border: 1px solid color-mix(in srgb, var(--sync-tone) 30%, transparent);
+    border-radius: 50%;
+    cursor: pointer;
+    transition:
+        background var(--duration-fast) ease,
+        border-color var(--duration-fast) ease;
+}
+
+.sync-icon-btn:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--sync-tone) 22%, transparent);
+    border-color: color-mix(in srgb, var(--sync-tone) 45%, transparent);
+}
+
+.sync-icon-btn:disabled {
+    cursor: default;
+    opacity: 0.45;
 }
 
 .sync-label {
@@ -1539,12 +1698,20 @@ body {
     white-space: nowrap;
 }
 
-.sync-chip.has-count {
-    background: color-mix(in srgb, var(--sync-tone) 14%, transparent);
+/* same 22px tinted circle as the context menus' .ctx-ic */
+.sync-ic {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    background: color-mix(in srgb, var(--sync-tone) 18%, transparent);
+    border-radius: 50%;
 }
 
 .sync-chip:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--sync-tone) 22%, transparent);
+    background: color-mix(in srgb, var(--sync-tone) 14%, transparent);
 }
 
 .sync-chip:hover:not(:disabled, .has-count) .sync-label {
@@ -1563,9 +1730,9 @@ body {
     transition: opacity var(--duration-fast) ease;
 }
 
-/* a tinted segment already marks its own edges, so the hairlines beside it would only cut into it */
-.sync-chip:is(:hover:not(:disabled), .has-count) + .sync-sep,
-.sync-sep:has(+ .sync-chip:is(:hover:not(:disabled), .has-count)) {
+/* a hovered segment marks its own edges, so the hairlines beside it would only cut into its tint */
+.sync-chip:hover:not(:disabled) + .sync-sep,
+.sync-sep:has(+ .sync-chip:hover:not(:disabled)) {
     opacity: 0;
 }
 
@@ -1574,8 +1741,14 @@ body {
     opacity: 0.45;
 }
 
-/* busy spinner occupies the same slot as the 15px icon so the chip doesn't jitter */
-.sync-chip > .think-spinner.compact {
+/* busy spinner occupies the same slot as the icon it replaces so the button doesn't jitter */
+.sync-ic > .think-spinner.compact {
+    width: 13px;
+    justify-content: center;
+    font-size: 13px;
+}
+
+.sync-icon-btn > .think-spinner.compact {
     width: 15px;
     justify-content: center;
     font-size: 15px;
@@ -1584,6 +1757,7 @@ body {
 /* ahead / behind count, inline after the label */
 .sync-count {
     flex: 0 0 auto;
+    opacity: 0.85;
     font-variant-numeric: tabular-nums;
 }
 
@@ -2541,7 +2715,7 @@ body {
 }
 
 .diff-line.add mark:not(.search-hit) {
-    background: color-mix(in srgb, var(--green) var(--diff-mark-strength), transparent);
+    background: color-mix(in srgb, var(--diff-add, var(--green)) var(--diff-mark-strength), transparent);
     border-radius: 3px;
     color: var(--text);
     padding: 0 1px;
@@ -2550,7 +2724,7 @@ body {
 }
 
 .diff-line.del mark:not(.search-hit) {
-    background: color-mix(in srgb, var(--red) var(--diff-mark-strength), transparent);
+    background: color-mix(in srgb, var(--diff-del, var(--red)) var(--diff-mark-strength), transparent);
     border-radius: 3px;
     color: var(--text);
     padding: 0 1px;
@@ -2838,11 +3012,11 @@ body {
 }
 
 .compare-ribbon.add {
-    fill: color-mix(in srgb, var(--green) var(--diff-row-tint), transparent);
+    fill: color-mix(in srgb, var(--diff-add, var(--green)) var(--diff-row-tint), transparent);
 }
 
 .compare-ribbon.del {
-    fill: color-mix(in srgb, var(--red) var(--diff-row-tint), transparent);
+    fill: color-mix(in srgb, var(--diff-del, var(--red)) var(--diff-row-tint), transparent);
 }
 
 .compare-ribbon.change.hovered {
@@ -2858,11 +3032,11 @@ body {
 }
 
 .compare-stop-del {
-    stop-color: color-mix(in srgb, var(--red) var(--diff-row-tint), transparent);
+    stop-color: color-mix(in srgb, var(--diff-del, var(--red)) var(--diff-row-tint), transparent);
 }
 
 .compare-stop-add {
-    stop-color: color-mix(in srgb, var(--green) var(--diff-row-tint), transparent);
+    stop-color: color-mix(in srgb, var(--diff-add, var(--green)) var(--diff-row-tint), transparent);
 }
 
 .compare-stop-del.hovered {
@@ -2877,7 +3051,7 @@ body {
     --compare-hover-tint: 34%;
 }
 
-/* Paper themes have near-black reds and greens: a stronger band would sink the code under 4.5:1. */
+/* Paper themes: a stronger band would sink the dark syntax colours under 4.5:1. */
 :root:is([data-theme='light'], [data-theme='light-retro']) .compare-stage {
     --compare-hover-tint: 24%;
 }
@@ -2888,7 +3062,7 @@ body {
 
 /* Behind the rows (the sticky stage is the stacking context), spanning the frame's side padding too. */
 .compare-wash {
-    --wash-color: var(--red);
+    --wash-color: var(--diff-del, var(--red));
     position: absolute;
     right: 0;
     left: 0;
@@ -2897,7 +3071,7 @@ body {
 }
 
 .compare-wash.tone-add {
-    --wash-color: var(--green);
+    --wash-color: var(--diff-add, var(--green));
 }
 
 .compare-wash.hovered {
@@ -2928,12 +3102,12 @@ body {
 }
 
 .diff-body.compare .diff-line.add .ln {
-    background: color-mix(in srgb, var(--green) var(--diff-row-tint), var(--diff-bg));
+    background: color-mix(in srgb, var(--diff-add, var(--green)) var(--diff-row-tint), var(--diff-bg));
     border-right-color: transparent;
 }
 
 .diff-body.compare .diff-line.del .ln {
-    background: color-mix(in srgb, var(--red) var(--diff-row-tint), var(--diff-bg));
+    background: color-mix(in srgb, var(--diff-del, var(--red)) var(--diff-row-tint), var(--diff-bg));
     border-right-color: transparent;
 }
 
@@ -6726,6 +6900,11 @@ body {
     font-weight: 700;
 }
 
+/* The font's line box rides the glyphs high in the chip; trim it so flex centering uses the ink */
+.toast-kind-label {
+    text-box: trim-both cap alphabetic;
+}
+
 .toast-message {
     min-width: 0;
     padding: 0 10px;
@@ -6832,14 +7011,37 @@ body {
     transform: rotate(-90deg);
     transform-box: fill-box;
     transform-origin: center;
-    transition:
-        stroke-dashoffset 50ms linear,
-        opacity 0.15s ease;
+    /* pathLength="100" on the circle: the dash runs 0 → 100 as the toast's time runs out. --toast-life comes inline from the toast's
+       lifetime, and the animation plays once — the store's per-toast timer removes the toast when it ends. */
+    stroke-dasharray: 100;
+    animation: toast-ring-countdown var(--toast-life) linear forwards;
+    transition: opacity 0.15s ease;
+}
+
+/* The ring shows time left, not decoration: keep its real duration under the global reduced-motion override. */
+@media (prefers-reduced-motion: reduce) {
+    .toast .toast-ring-progress {
+        animation-duration: var(--toast-life) !important;
+    }
+}
+
+@keyframes toast-ring-countdown {
+    from {
+        stroke-dashoffset: 0;
+    }
+    to {
+        stroke-dashoffset: 100;
+    }
 }
 
 /* Hover pauses the countdown; the dimmed ring shows it. */
 .toast:hover .toast-ring-progress {
     opacity: 0.55;
+}
+
+/* Follows the store's paused flag (not :hover) so the ring and the expiry timer always stop and resume together. */
+.toast.paused .toast-ring-progress {
+    animation-play-state: paused;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -12451,11 +12653,11 @@ body {
 }
 
 .history-diff-line.hd-add {
-    background: color-mix(in srgb, var(--green) var(--diff-row-tint, 15%), var(--diff-bg));
+    background: color-mix(in srgb, var(--diff-add, var(--green)) var(--diff-row-tint, 15%), var(--diff-bg));
 }
 
 .history-diff-line.hd-del {
-    background: color-mix(in srgb, var(--red) var(--diff-row-tint, 15%), var(--diff-bg));
+    background: color-mix(in srgb, var(--diff-del, var(--red)) var(--diff-row-tint, 15%), var(--diff-bg));
 }
 
 .history-diff-line.hd-hunk pre {

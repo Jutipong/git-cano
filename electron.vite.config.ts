@@ -24,6 +24,11 @@ export default defineConfig({
     },
     renderer: {
         root: 'src/renderer',
+        server: {
+            // Vite's default 5173 falls inside the TCP range Windows NAT (Hyper-V / WSL / Docker) reserves at boot,
+            // so the dev server failed with `listen EACCES`.
+            port: 5273,
+        },
         resolve: {
             alias: {
                 '@shared': resolve(__dirname, 'src/shared'),
