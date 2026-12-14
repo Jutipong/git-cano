@@ -11,6 +11,7 @@
     import { useTerminalStore } from '../stores/terminal'
     import { useUiStore } from '../stores/ui'
     import { formatCombo, SYNC_SHORTCUT_ALIASES } from '../utils/shortcuts'
+    import { useTabDragReorder } from '../utils/tabDrag'
     import { useTabSlider } from '../utils/tabSlider'
     import CloseXIcon from './CloseXIcon.vue'
     import OpenInButton from './OpenInButton.vue'
@@ -44,7 +45,6 @@
         (e: 'kill-terminals', path: string): void
     }>()
 
-    const draggingPath = ref<string | null>(null)
     const activePath = computed(() => props.tabs[props.activeIndex]?.path ?? '')
 
     function focusTab(index: number) {
@@ -117,7 +117,30 @@
         { flush: 'post' }
     )
     onBeforeUnmount(() => overflowObserver.disconnect())
-    watch(() => `${props.activeIndex}\n${props.tabs.map(tab => tab.path).join('\n')}`, revealActiveTab, { flush: 'post' })
+
+    const {
+        draggingKey: draggingPath,
+        onDragStart,
+        onStripDragOver,
+        onStripDragLeave,
+        onStripDrop,
+        endDrag,
+    } = useTabDragReorder({
+        strip: tabScroll,
+        tabSelector: '.repo-tab',
+        keys: () => props.tabs.map(tab => tab.path),
+        reorder: (from, to) => emit('reorder', from, to),
+    })
+
+    watch(
+        () => `${props.activeIndex}\n${props.tabs.map(tab => tab.path).join('\n')}`,
+        () => {
+            // A drag reorders on every swap; pulling the active tab back into view would fight the edge auto-scroll.
+            if (draggingPath.value) measureOverflow()
+            else revealActiveTab()
+        },
+        { flush: 'post' }
+    )
 
     const tabsMenu = ref<RepoTabsMenuState | null>(null)
 
@@ -140,37 +163,6 @@
 
     function actPush() {
         void syncStore.push(props.refresh)
-    }
-
-    function onDragStart(tab: Tab, e: DragEvent) {
-        draggingPath.value = tab.path
-        if (e.dataTransfer) {
-            e.dataTransfer.effectAllowed = 'move'
-            e.dataTransfer.setData('text/plain', tab.path)
-        }
-    }
-
-    function onDragOver(index: number, e: DragEvent) {
-        e.preventDefault()
-        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
-        const fromPath = draggingPath.value
-        if (!fromPath) return
-        const from = props.tabs.findIndex(t => t.path === fromPath)
-        if (from < 0) return
-        const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
-        const side = e.clientX < rect.left + rect.width / 2 ? 'before' : 'after'
-        const insertion = side === 'before' ? index : index + 1
-        const to = insertion - (from < insertion ? 1 : 0)
-        if (to !== from && to >= 0 && to < props.tabs.length) emit('reorder', from, to)
-    }
-
-    function onDrop(e: DragEvent) {
-        e.preventDefault()
-        draggingPath.value = null
-    }
-
-    function onDragEnd() {
-        draggingPath.value = null
     }
 
     const tabMenu = ref<RepoTabMenuState | null>(null)
@@ -213,7 +205,10 @@
         <div class="tab-group">
             <div
                 ref="tabScroll"
-                class="tab-scroll">
+                class="tab-scroll"
+                @dragover="onStripDragOver"
+                @dragleave="onStripDragLeave"
+                @drop="onStripDrop">
                 <span
                     v-show="sliderVisible"
                     class="tab-slider"
@@ -236,10 +231,8 @@
                         :aria-selected="index === activeIndex"
                         :tabindex="index === activeIndex ? 0 : -1"
                         draggable="true"
-                        @dragstart="onDragStart(tab, $event)"
-                        @dragover="onDragOver(index, $event)"
-                        @drop="onDrop($event)"
-                        @dragend="onDragEnd"
+                        @dragstart="onDragStart(tab.path, $event)"
+                        @dragend="endDrag"
                         @contextmenu.prevent.stop="openTabMenu(tab, $event)"
                         @click="emit('select', index)"
                         @keydown="onTabKeydown($event, index)">

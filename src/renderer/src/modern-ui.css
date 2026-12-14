@@ -7657,6 +7657,16 @@ body {
         border-color 0.15s ease;
 }
 
+/* Same reorder slide and drag look as `.repo-tab`; `.tab-move` alone loses to the transition above. */
+.terminal-tab.tab-move {
+    transition: transform 0.2s ease;
+}
+
+.terminal-tab.dragging {
+    opacity: 0.7;
+    cursor: grabbing;
+}
+
 /* Hover/active mirror `.repo-tab` (and its dark / win9x overrides) so both tab strips read as one family. */
 .terminal-tab:hover {
     color: var(--text);
