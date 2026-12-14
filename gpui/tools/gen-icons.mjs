@@ -1,0 +1,119 @@
+// Extracts the icons the Vue renderer uses (`~icons/<set>/<name>` imports and `<i-<set>-<name>` tags) from
+// node_modules/@iconify-json into gpui/crates/cano-app/assets/icons/, and generates src/icons.rs with the
+// embedded list for the GPUI asset source. Run: node gpui/tools/gen-icons.mjs
+//
+// GPUI's svg() element loads through an AssetSource by path ("icons/<set>/<name>.svg"), so the generated
+// module embeds each file with include_str! and the asset source serves them by that path.
+
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const rendererSrc = join(root, 'src/renderer/src');
+const iconifyRoot = join(root, 'node_modules/@iconify-json');
+const outDir = join(root, 'gpui/crates/cano-app/assets/icons');
+const outRs = join(root, 'gpui/crates/cano-app/src/icons.rs');
+
+function walk(dir) {
+    const out = [];
+    for (const entry of readdirSync(dir)) {
+        const p = join(dir, entry);
+        if (statSync(p).isDirectory()) out.push(...walk(p));
+        else if (/\.(vue|ts)$/.test(entry)) out.push(p);
+    }
+    return out;
+}
+
+const collections = readdirSync(iconifyRoot).filter(n => existsSync(join(iconifyRoot, n, 'icons.json')));
+// Longest first so `<i-streamline-flex-color-…>` splits into the right collection.
+const byLength = [...collections].sort((a, b) => b.length - a.length);
+
+const used = new Map(); // "set/name" -> {set, name}
+function add(set, name) {
+    if (!collections.includes(set) || !name) return;
+    used.set(`${set}/${name}`, { set, name });
+}
+for (const file of walk(rendererSrc)) {
+    const text = readFileSync(file, 'utf8');
+    for (const m of text.matchAll(/~icons\/([\w-]+)\/([\w-]+)/g)) add(m[1], m[2]);
+    for (const m of text.matchAll(/<i-([a-z0-9-]+?)-([\w-]+?)(?:\s|\/?>)/g)) {
+        const full = m[1];
+        const set = byLength.find(c => full === c || full.startsWith(c + '-'));
+        if (set) add(set, full.slice(set.length + 1));
+    }
+}
+// GPUI-side "set/name" string literals (icon("…") calls and icon names passed as arguments, e.g.
+// header buttons) that have no renderer counterpart yet (e.g. toolbar placeholders).
+const appSrc = join(root, 'gpui/crates/cano-app/src');
+function walkRs(dir) {
+    const out = [];
+    for (const entry of readdirSync(dir)) {
+        const p = join(dir, entry);
+        if (statSync(p).isDirectory()) out.push(...walkRs(p));
+        else if (/\.rs$/.test(entry)) out.push(p);
+    }
+    return out;
+}
+for (const file of walkRs(appSrc)) {
+    const text = readFileSync(file, 'utf8');
+    for (const m of text.matchAll(/"([\w-]+)\/([\w-]+)"/g)) add(m[1], m[2]);
+}
+
+function resolveIcon(set, name) {
+    const data = JSON.parse(readFileSync(join(iconifyRoot, set, 'icons.json'), 'utf8'));
+    // unplugin-icons resolves the renderer’s `trash2`/`folder-git2` spellings to Iconify’s `trash-2`/`folder-git-2`.
+    const dashed = name.replace(/(\d)$/, '-$1');
+    if (!data.icons?.[name] && !data.aliases?.[name] && (data.icons?.[dashed] || data.aliases?.[dashed])) name = dashed;
+    let icon = data.icons?.[name];
+    let guard = 0;
+    while (!icon && data.aliases?.[name] && guard++ < 8) {
+        const alias = data.aliases[name];
+        const parent = data.icons?.[alias.parent] ?? data.aliases?.[alias.parent];
+        if (!parent) break;
+        icon = { ...parent, ...alias, body: alias.body ?? parent.body };
+        name = alias.parent;
+    }
+    if (!icon) return null;
+    const width = icon.width ?? data.width ?? 24;
+    const height = icon.height ?? data.height ?? 24;
+    const attrs = Object.entries(icon.attrs ?? {})
+        .map(([k, v]) => ` ${k}="${v}"`)
+        .join('');
+    // File extensions / devicon variant suffixes are part of the icon name in Iconify, keep the body as-is.
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}"${attrs}>${icon.body}</svg>\n`;
+}
+
+mkdirSync(outDir, { recursive: true });
+const missing = [];
+const entries = [];
+for (const { set, name } of [...used.values()].sort((a, b) => `${a.set}/${a.name}`.localeCompare(`${b.set}/${b.name}`))) {
+    const svg = resolveIcon(set, name);
+    const key = `${set}/${name}`;
+    if (!svg) {
+        missing.push(key);
+        continue;
+    }
+    const rel = `${set}/${name}.svg`;
+    mkdirSync(join(outDir, set), { recursive: true });
+    writeFileSync(join(outDir, rel), svg);
+    entries.push({ key, rel });
+}
+// The app logo (empty state / sidebar brand), a plain asset rather than an iconify icon.
+const logoSrc = join(root, 'src/renderer/src/assets/cano.png');
+if (existsSync(logoSrc)) {
+    writeFileSync(join(outDir, 'cano.png'), readFileSync(logoSrc));
+    entries.push({ key: 'cano.png', rel: 'cano.png' });
+}
+if (missing.length) console.warn(`missing icons (skipped): ${missing.join(', ')}`);
+
+const lines = [];
+lines.push('// @generated by gpui/tools/gen-icons.mjs - do not edit. Regenerate after adding an icon usage.');
+lines.push('');
+lines.push('/// `(asset path, bytes)` pairs; the asset source serves them under `icons/<asset path>`.');
+lines.push('pub static ICONS: &[(&str, &[u8])] = &[');
+for (const e of entries) lines.push(`    ("${e.rel}", include_bytes!("../assets/icons/${e.rel}")),`);
+lines.push('];');
+lines.push('');
+writeFileSync(outRs, lines.join('\n'));
+console.log(`wrote ${entries.length} icons (${used.size} used) to gpui/crates/cano-app/assets/icons`);

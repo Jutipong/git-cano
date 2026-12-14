@@ -15,7 +15,7 @@
 1. **CPU ของ terminal ตอน output หนัก** ใกล้กับ spike: ~20% (Electron 161–164%, Tauri 152–155%)
 2. **RAM ทั้งแอปตอนเปิด repo ใหญ่** ต่ำกว่า Electron อย่างชัดเจน ตัวเลขเป้าให้เจ้าของโปรเจกต์ตัดสินที่ gate ของ Phase 3 (ดูข้อ 9)
 3. **ฟีเจอร์ครบเท่าแอป Electron ปัจจุบัน** (`main`, release 1.9.17) ตามรายการในข้อ 7
-4. **หน้าตาใกล้เคียงของเดิม** ใช้ design token ชุดเดิมและ 6 ธีมเดิม ส่วนที่ทำให้เหมือนเป๊ะไม่ได้ให้บันทึกไว้ (ข้อ 6.6)
+4. **หน้าตาใกล้เคียงของเดิม** ใช้ design token ชุดเดิม (ธีม `dark` เพียงธีมเดียว ตามการตัดสินใจ 13/12/2026 ดูข้อ 5.5) ส่วนที่ทำให้เหมือนเป๊ะไม่ได้ให้บันทึกไว้ (ข้อ 6.6)
 5. รองรับ Windows (x64) และ macOS (arm64) เหมือนเดิม
 
 สิ่งที่ไม่ใช่เป้าหมาย:
@@ -83,7 +83,7 @@ gpui/                                   cargo workspace ใหม่
 │       ├── src/main.rs                 สร้าง Application, เปิดหน้าต่าง, โหลด settings
 │       ├── src/runtime.rs              สะพาน tokio ↔ GPUI
 │       ├── src/state/                  entity แทน Pinia store
-│       ├── src/theme/                  design token + 6 ธีม
+│       ├── src/theme/                  design token + ธีม dark
 │       ├── src/ui/                     component ระดับล่าง (button, input, list, menu, modal, toast)
 │       ├── src/views/                  หน้าจอ (tab bar, sidebar, graph, changes, diff, terminal, settings …)
 │       └── assets/                     icon SVG, font (ถ้าต้อง bundle)
@@ -167,13 +167,15 @@ watcher / terminal output → channel → entity.update() → cx.notify()
 
 ### 5.5 Theme และ design token
 
-- ที่มา: `src/renderer/src/styles.css` (token พื้นฐาน) และ `modern-ui.css` (component + override ของแต่ละธีม)
-- 6 ธีม: `dark`, `light`, `dark-modern`, `light-retro`, `win9x-opencode`, `win9x-dark` (`stores/ui.ts` → `Theme`)
+- **ตัดสินใจ 13/12/2026: ทำเฉพาะธีม `dark` ธีมอื่น (`light`, `dark-modern`, `light-retro`, `win9x-opencode`, `win9x-dark`) ไม่ port** —
+  ค่า `theme` ที่ import มาจาก Electron profile ถ้าไม่ใช่ `dark` ให้ normalize เป็น `dark` และ Settings ไม่มีตัวเลือกธีม
+  (การตัดนี้อยู่นอก parity ของข้อ 7 โดยตั้งใจ และบันทึกไว้ใน `docs/gpui-progress.md`)
+- ที่มา: block `:root`/`dark` ใน `src/renderer/src/styles.css` (token พื้นฐาน) และ rule พื้นฐาน `.tok-*` ในไฟล์เดียวกัน
+  (component override ของ `modern-ui.css` เฉพาะธีมอื่นไม่ถูกใช้)
 - ทำ `struct Theme { canvas, surface_0.., text, text_secondary, line_soft, teal, green, … }` ให้ชื่อตรงกับตัวแปร CSS
   (`--canvas` → `canvas`) เพื่อให้เทียบได้ทีละตัว
-- ทำ script ใน `gpui/tools/` ที่อ่านค่าตัวแปร CSS ของแต่ละธีมแล้วสร้างไฟล์ Rust ให้ ห้ามพิมพ์ค่าสีเองทีละตัว
+- ทำ script ใน `gpui/tools/` ที่อ่านค่าตัวแปร CSS ของธีม dark แล้วสร้างไฟล์ Rust ให้ ห้ามพิมพ์ค่าสีเองทีละตัว
 - ระยะห่าง ขนาดตัวอักษร และมุมโค้ง ให้ทำเป็นค่าคงที่ชุดเดียวกัน (ทำหน้าที่แทน `check:styles` ที่คุม raw color / font size นอกสเกล)
-- ธีม Win9x มีขอบนูน (bevel) ให้ทำด้วย border สองชั้น
 
 ### 5.6 Icon
 
@@ -299,7 +301,7 @@ empty state (design 7A อยู่ใน `App.vue`), `KittScanner.vue`, `ThinkS
 | remote, push/pull/fetch | `remote.spec.ts` |
 | preview | `preview.spec.ts` |
 | palette, keyboard | `palette.spec.ts`, `keyboard.spec.ts` |
-| settings, theme, sizing | `settings.spec.ts`, `theme.spec.ts`, `sizing.spec.ts`, `redesign.spec.ts`, `sidebar-mini.spec.ts` |
+| settings, sizing | `settings.spec.ts`, `sizing.spec.ts`, `redesign.spec.ts`, `sidebar-mini.spec.ts` (`theme.spec.ts` ไม่ใช้แล้ว: ตัดการสลับธีมออกตามข้อ 5.5) |
 | terminal | `terminal.spec.ts` |
 | a11y | `a11y.spec.ts` |
 
@@ -319,8 +321,8 @@ in-app update (ดูข้อ 10)
 4. สะพาน runtime (ข้อ 5.2) + หน้าต่างเปล่าที่เรียก `git --version` ผ่าน core แล้วแสดงผล → verify: รันแล้วเห็นผล ไม่มี panic
 
 ### Phase 1 — โครงแอป
-1. Theme token ทั้ง 6 ธีมจาก script (ข้อ 5.5) → verify: หน้าทดสอบที่แสดงทุก token ของทุกธีม เทียบสีกับ CSS ด้วย script แล้วตรงกันทุกตัว
-2. Persistence + import จาก Electron (ข้อ 5.3) → verify: เปิดด้วย profile ทดสอบที่ copy มาจาก Electron แล้ว theme/workspace/recent ตรงกับเดิม
+1. Theme token ธีม dark จาก script (ข้อ 5.5) → verify: เทียบสีกับ CSS ด้วย script (`gen-theme.mjs --check`) แล้วตรงกันทุกตัว
+2. Persistence + import จาก Electron (ข้อ 5.3) → verify: เปิดด้วย profile ทดสอบที่ copy มาจาก Electron แล้ว workspace/recent ตรงกับเดิม และ theme ที่ไม่ใช่ dark ถูก normalize เป็น dark
 3. Tab bar, workspace, เปิด repo (ใช้ native dialog), empty state, toast/error dialog, ระบบคีย์ลัด → verify: เปิด/ปิด/สลับ repo ได้
    และ toast ทุกชนิดแสดงได้
 4. Text input component (ข้อ 5.7) → verify: พิมพ์ไทยผ่าน IME, copy/paste, undo ได้บน Windows
@@ -358,6 +360,15 @@ Settings ทั้ง 6 แท็บ, command palette (design B), clone, rebase 
 1. in-app update และ packaging (ข้อ 10) → verify: ติดตั้งบนเครื่องที่ไม่มี Rust ได้ และ update จากเวอร์ชันก่อนหน้าได้
 2. log (`logger.rs`: 7 วัน, 5 MB) → verify: ไฟล์ log อยู่ที่ตำแหน่งเดิม
 
+**decisions (เจ้าของอนุมัติ 14/12/2026):** installer = NSIS เขียนเอง (per-user,
+`gpui/packaging/git-cano.nsi`); ชื่อ/identity เดิม (Git Cano, `com.jutipong.git-cano`);
+signing = minisign (Ed25519, keypair ใหม่ เก็บนอก repo ที่ `%TEMP%\opencode\gpui-signing`);
+release แรก = prerelease บน GitHub (ไม่ mark latest) และเพราะ `releasesForApp` กรอง
+prerelease ทิ้งสำหรับ build ที่ไม่ใช่ prerelease สาย preview จึงใช้เวอร์ชัน `-beta.N`
+(3.0.0-beta.1 → 3.0.1-beta.1 …) จนกว่าจะมี release เต็มตัวแรก; dependency เพิ่มที่อนุมัติ:
+`minisign-verify` + `embed-resource`; macOS = pipeline `.app`/`.dmg` (`gpui/scripts/build-mac.sh`)
+เผื่อไว้แต่ยังไม่ได้ smoke test บนเครื่องจริง
+
 ### Phase 9 — วัดผลรวม
 วัดแบบ `tauri-benchmark-windows.md` + `terminal-gpui-spike.md` ครบทุกช่วง (startup, idle, graph, commit click, switch tab, terminal)
 → verify: ตารางเทียบ Electron / Tauri / GPUI ใน `gpui-progress.md`
@@ -379,9 +390,17 @@ Settings ทั้ง 6 แท็บ, command palette (design B), clone, rebase 
   **ให้ถามเจ้าของโปรเจกต์ว่าจะใช้ major เท่าไหร่** (เสนอ `3.x`)
 - release ของแอปนี้ห้ามถูก mark เป็น **latest** บน GitHub เพราะ Electron ที่ติดตั้งอยู่ (≤ 1.9.15) ยังเช็ก `/releases/latest` อยู่
   (ดู root `AGENTS.md` → Releasing ข้อ 7)
-- Windows: installer (เสนอ NSIS หรือ MSI ให้ถามก่อน), icon จาก `build/icons/cano.ico`
+- Windows: installer **NSIS เขียนเอง** (`gpui/packaging/git-cano.nsi`, per-user ลง
+  `%LOCALAPPDATA%\Programs\Git Cano`), icon จาก `build/icons/cano.ico` (ฝังใน exe ด้วย
+  `embed-resource` + ใช้เป็นไอคอน installer/shortcut)
 - macOS: `.app` + `.dmg` (arm64), icon `cano.icns`, ยังไม่ sign เหมือนเดิม
-- in-app update: ใช้ logic ของ `src-tauri/src/updater.rs` + `scripts/tauri-release.mjs` เป็นต้นแบบ (feed + signature)
+  (`gpui/scripts/build-mac.sh`)
+- in-app update: ใช้ logic ของ `src-tauri/src/updater.rs` เป็นต้นแบบ (feed + signature)
+  แต่ feed ของสาย GPUI คือ **release list + asset ลายเซ็น minisign แบบ detached**
+  (`git-cano-<ver>-setup.exe` + `.exe.sig`, verify ด้วย public key ที่ฝังตอน build
+  ผ่าน env `CANO_UPDATER_PUBKEY`) ไม่ใช่ `latest.json` ของ Tauri — สคริปต์:
+  `gpui/scripts/build-win.ps1` (build → NSIS → sign) และ
+  `gpui/scripts/publish-release.ps1` (สร้าง prerelease + อัปโหลด asset)
 
 ## 11. ความเสี่ยงและคำถามที่ต้องถามเจ้าของโปรเจกต์
 

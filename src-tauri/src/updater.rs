@@ -214,7 +214,11 @@ mod tests {
     #[test]
     fn feed_points_at_the_found_release_not_latest() {
         assert_eq!(
-            feed_for_tag("https://github.com/Jutipong/git-cano/releases/latest/download/latest.json", "v2.0.0-preview.2").unwrap(),
+            feed_for_tag(
+                "https://github.com/Jutipong/git-cano/releases/latest/download/latest.json",
+                "v2.0.0-preview.2"
+            )
+            .unwrap(),
             "https://github.com/Jutipong/git-cano/releases/download/v2.0.0-preview.2/latest.json"
         );
         assert!(feed_for_tag("https://example.com/latest.json", "v2.0.0").is_err());

@@ -5,6 +5,7 @@ use tauri::AppHandle;
 use super::{Args, IpcResult, ok};
 use crate::auth::auth_git_env;
 use crate::git::remotes;
+use crate::settings;
 use crate::state::AppState;
 
 const CHANNELS: &[&str] = &[
@@ -23,11 +24,11 @@ const CHANNELS: &[&str] = &[
     "tag:remoteDelete",
 ];
 
-pub async fn handle(app: &AppHandle, state: &AppState, channel: &str, args: &Args) -> Option<IpcResult> {
+pub async fn handle(_app: &AppHandle, state: &AppState, channel: &str, args: &Args) -> Option<IpcResult> {
     if !CHANNELS.contains(&channel) {
         return None;
     }
-    let auth = auth_git_env(app);
+    let auth = auth_git_env(&settings::data_dir());
     // Not repo-gated: the URL test runs before any repository is involved.
     if channel == "remote:testUrl" {
         return Some(ok(remotes::test_remote_url(&args.str(0), &auth).await));

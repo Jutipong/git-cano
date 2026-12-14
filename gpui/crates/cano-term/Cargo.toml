@@ -1,0 +1,15 @@
+[package]
+name = "cano-term"
+version = "3.0.0"
+description = "Terminal model + GPUI element for git-cano (alacritty_terminal over cano-core PTYs)"
+license = "MIT"
+edition = "2024"
+rust-version = "1.92"
+publish = false
+
+[dependencies]
+cano-core = { path = "../cano-core" }
+gpui = "=0.3.0"
+alacritty_terminal = "0.26.0"
+futures = "0.3"
+log = "0.4"

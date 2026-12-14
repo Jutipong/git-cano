@@ -1,0 +1,34 @@
+[package]
+name = "cano-app"
+version = "3.0.2-beta.1"
+description = "git-cano — a lightweight Git GUI (GPUI shell)"
+license = "MIT"
+edition = "2024"
+rust-version = "1.92"
+publish = false
+
+[[bin]]
+name = "git-cano"
+path = "src/main.rs"
+
+[dependencies]
+cano-core = { path = "../cano-core" }
+cano-term = { path = "../cano-term" }
+gpui = "=0.3.0"
+gpui_platform = "=0.3.0"
+chrono = { version = "0.4", features = ["clock"] }
+futures = "0.3"
+log = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["process", "sync", "time", "macros", "rt-multi-thread"] }
+ureq = { version = "3", features = ["json"] }
+minisign-verify = "0.3"
+
+[build-dependencies]
+embed-resource = "3"
+
+[dev-dependencies]
+gpui = { version = "=0.3.0", features = ["test-support"] }
+minisign = "0.11"
+rusty-leveldb = "4.0.2"

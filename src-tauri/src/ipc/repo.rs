@@ -98,13 +98,14 @@ async fn pick_folder(app: &AppHandle, title: Option<&str>, start: Option<String>
 /// `repo:clone` — asks for a destination when none was given (null result on cancel), validates the folder, clones with the
 /// configured credentials and opens the result.
 async fn clone(app: &AppHandle, state: &AppState, args: &Args) -> IpcResult {
+    let data_dir = settings::data_dir();
     let url = args.str(0).trim().to_string();
     if url.is_empty() {
         return Err("Repository URL is required".into());
     }
     let parent = match args.dir(1).map(|p| p.trim().to_string()).filter(|p| !p.is_empty()) {
         Some(p) => PathBuf::from(p),
-        None => match pick_folder(app, Some("Choose destination folder"), settings::start_dir(app)).await {
+        None => match pick_folder(app, Some("Choose destination folder"), settings::start_dir(&data_dir)).await {
             Some(p) => p,
             None => return ok(()),
         },
@@ -118,9 +119,9 @@ async fn clone(app: &AppHandle, state: &AppState, args: &Args) -> IpcResult {
         return Err(error);
     }
     let dest = parent.join(&folder);
-    crate::git::remotes::clone(&url, &dest, &crate::auth::auth_git_env(app)).await?;
+    crate::git::remotes::clone(&url, &dest, &crate::auth::auth_git_env(&data_dir)).await?;
     let parent_str = parent.to_string_lossy().into_owned();
-    settings::write(app, |s| s.last_clone_root = Some(parent_str));
+    settings::write(&data_dir, |s| s.last_clone_root = Some(parent_str));
     open_repo(app, state, &dest.to_string_lossy())
         .await
         .map_err(String::from)
@@ -128,6 +129,7 @@ async fn clone(app: &AppHandle, state: &AppState, args: &Args) -> IpcResult {
 }
 
 pub async fn handle(app: &AppHandle, state: &AppState, channel: &str, args: &Args) -> Option<IpcResult> {
+    let data_dir = settings::data_dir();
     Some(match channel {
         "repo:openPath" => match args.req::<String>(0) {
             Ok(dir) => open_repo(app, state, &dir).await.map_err(String::from).and_then(ok),
@@ -137,12 +139,12 @@ pub async fn handle(app: &AppHandle, state: &AppState, channel: &str, args: &Arg
             .await
             .and_then(ok),
         "repo:pickAndOpen" => {
-            let Some(dir) = pick_folder(app, None, settings::open_start_dir(app)).await else {
+            let Some(dir) = pick_folder(app, None, settings::open_start_dir(&data_dir)).await else {
                 return Some(ok(()));
             };
             let dir_str = dir.to_string_lossy().into_owned();
             let parent = dir.parent().map(|p| p.to_string_lossy().into_owned());
-            settings::write(app, |s| s.last_open_root = parent);
+            settings::write(&data_dir, |s| s.last_open_root = parent);
             match open_repo(app, state, &dir_str).await {
                 Ok(status) => ok(json!({ "kind": "opened", "status": status })),
                 // Only a truly unversioned folder becomes an init offer — other failures surface as errors.
@@ -151,7 +153,7 @@ pub async fn handle(app: &AppHandle, state: &AppState, channel: &str, args: &Arg
             }
         }
         "repo:pickDir" => {
-            let picked = pick_folder(app, Some("Choose destination folder for clone"), settings::start_dir(app)).await;
+            let picked = pick_folder(app, Some("Choose destination folder for clone"), settings::start_dir(&data_dir)).await;
             ok(picked.map(|p| p.to_string_lossy().into_owned()))
         }
         "repo:clone" => clone(app, state, args).await,

@@ -1,28 +1,21 @@
 //! git-cano Tauri shell. Mirrors the Electron main process (`src/main`): the renderer talks to it only through
 //! `window.api`, which the Tauri adapter (`src/renderer/src/api/tauri.ts`) maps onto the `ipc` command and Tauri events.
 
-mod ai;
-mod auth;
 #[cfg(feature = "e2e")]
 mod bridge;
-mod clone_name;
 mod fonts;
-mod git;
 mod ipc;
-mod logger;
 #[cfg(target_os = "macos")]
 mod menu;
-mod migrate;
-mod open_in;
-mod settings;
-mod state;
-mod terminal;
 mod updater;
-mod watcher;
+
+// Backend lives in `cano-core` (`gpui/crates/cano-core`), shared with the GPUI app (Phase 0, docs/gpui.md §5.1).
+// Re-exported at the crate root so every `crate::git::…` / `crate::settings::…` path in `ipc/*` keeps working.
+pub use cano_core::{ai, auth, clone_name, git, logger, migrate, open_in, settings, state, terminal, watcher};
 
 pub use git::merge::{REBASE_EDITOR_FLAG, run_rebase_editor};
 
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 /// The main window is built here rather than auto-created from `tauri.conf.json` (`create: false`) so tests and benchmarks can seed
 /// it: `GIT_CANO_E2E_SEED` (repo paths separated by the OS path-list separator) opens those repos as the `Main` workspace — the same
@@ -35,7 +28,7 @@ fn create_main_window_handle(app: &tauri::AppHandle) -> tauri::Result<()> {
     let config = app.config().app.windows.first().cloned().expect("main window config");
     let mut builder = tauri::WebviewWindowBuilder::from_config(app, &config)?;
     // Read once: a link window must share the main window's WebView2 environment, even if the setting changes mid-session.
-    let browser_args = webview2_browser_args(settings::read(app).hardware_acceleration == Some(true));
+    let browser_args = webview2_browser_args(settings::read(&settings::data_dir()).hardware_acceleration == Some(true));
     #[cfg(windows)]
     {
         builder = builder.additional_browser_args(&browser_args);
@@ -126,10 +119,15 @@ fn is_url_title(title: &str, page: &tauri::Url) -> bool {
 
 /// The inner size (physical pixels) that gives an outer frame of `width`×`height` logical pixels.
 fn inner_size_for_outer(window: &tauri::WebviewWindow, width: f64, height: f64) -> Option<tauri::PhysicalSize<u32>> {
-    let (Ok(outer), Ok(inner), Ok(scale)) = (window.outer_size(), window.inner_size(), window.scale_factor()) else { return None };
+    let (Ok(outer), Ok(inner), Ok(scale)) = (window.outer_size(), window.inner_size(), window.scale_factor()) else {
+        return None;
+    };
     let frame_width = f64::from(outer.width.saturating_sub(inner.width));
     let frame_height = f64::from(outer.height.saturating_sub(inner.height));
-    Some(tauri::PhysicalSize::new((width * scale - frame_width).round() as u32, (height * scale - frame_height).round() as u32))
+    Some(tauri::PhysicalSize::new(
+        (width * scale - frame_width).round() as u32,
+        (height * scale - frame_height).round() as u32,
+    ))
 }
 
 /// WebView2 flags for the main window. Passing any flags replaces wry's defaults, so they are repeated here.
@@ -165,20 +163,37 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(state::AppState::default())
         .setup(|app| {
-            logger::init(app.handle());
+            logger::init(&settings::data_dir(), &app.package_info().version.to_string());
             // First run after switching from the Electron build: bring its config files and localStorage over (copy only, once).
             if let Some(from) = migrate::source_dir() {
-                let imported = migrate::import(&from, &settings::data_dir(app.handle()));
+                let imported = migrate::import(&from, &settings::data_dir());
                 if !imported.is_empty() {
                     log::info!(target: "app", "imported from the Electron build: {}", imported.join(", "));
                 }
-                app.manage(migrate::LocalStorageSeed(migrate::local_storage_script(&from, &settings::data_dir(app.handle()))));
+                app.manage(migrate::LocalStorageSeed(migrate::local_storage_script(
+                    &from,
+                    &settings::data_dir(),
+                )));
             }
-            let stored = settings::read(app.handle());
+            let stored = settings::read(&settings::data_dir());
             let state = app.state::<state::AppState>();
             state.set_status_accelerators(stored.status_accelerators == Some(true));
             state.set_worktree_watcher(stored.worktree_watcher != Some(false));
-            app.manage(watcher::RepoWatcher::new(app.handle().clone()));
+            let watcher_handle = app.handle().clone();
+            app.manage(watcher::RepoWatcher::new(
+                {
+                    let app_handle = watcher_handle.clone();
+                    std::sync::Arc::new(move |event: watcher::WatchEvent| {
+                        let _ = app_handle.emit("repo:changed", serde_json::json!([event.dir, event.source.as_str()]));
+                    })
+                },
+                {
+                    let app_handle = watcher_handle.clone();
+                    std::sync::Arc::new(move |dir: &str| {
+                        app_handle.state::<state::AppState>().ref_caches.forget_remote(dir);
+                    })
+                },
+            ));
             app.manage(terminal::Terminals::default());
             app.manage(ipc::terminal::TerminalChannel::default());
             app.manage(updater::PendingUpdate::default());

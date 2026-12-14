@@ -434,6 +434,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "cano-core"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "notify",
+ "portable-pty",
+ "rusty-leveldb",
+ "serde",
+ "serde_json",
+ "tokio",
+ "ureq",
+]
+
+[[package]]
 name = "cargo-platform"
 version = "0.3.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1539,6 +1553,7 @@ name = "git-cano"
 version = "0.1.0"
 dependencies = [
  "arboard",
+ "cano-core",
  "futures-util",
  "log",
  "notify",

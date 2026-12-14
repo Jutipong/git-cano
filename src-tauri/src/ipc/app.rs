@@ -9,19 +9,20 @@ use crate::state::AppState;
 use crate::watcher::RepoWatcher;
 
 pub async fn handle(app: &AppHandle, state: &AppState, channel: &str, args: &Args) -> Option<IpcResult> {
+    let data_dir = settings::data_dir();
     Some(match channel {
         "app:getVersion" => ok(app.package_info().version.to_string()),
-        "recent:list" => ok(settings::recent_list(app)),
+        "recent:list" => ok(settings::recent_list(&data_dir)),
         "recent:add" => (|| {
             let path: String = args.req(0)?;
-            settings::recent_add(app, &path)?;
+            settings::recent_add(&data_dir, &path)?;
             ok(true)
         })(),
         "app:getStatusAccelerators" => ok(state.status_accelerators()),
         "app:setStatusAccelerators" => {
             state.set_status_accelerators(args.opt::<bool>(0).ok().flatten() == Some(true));
             let enabled = state.status_accelerators();
-            settings::write(app, |s| s.status_accelerators = Some(enabled));
+            settings::write(&data_dir, |s| s.status_accelerators = Some(enabled));
             ok(enabled)
         }
         "app:getWorktreeWatcher" => ok(state.worktree_watcher()),
@@ -29,13 +30,13 @@ pub async fn handle(app: &AppHandle, state: &AppState, channel: &str, args: &Arg
             let enabled = args.opt::<bool>(0).ok().flatten() == Some(true);
             state.set_worktree_watcher(enabled);
             app.state::<RepoWatcher>().set_worktree_enabled(enabled);
-            settings::write(app, |s| s.worktree_watcher = Some(enabled));
+            settings::write(&data_dir, |s| s.worktree_watcher = Some(enabled));
             ok(state.worktree_watcher())
         }
-        "app:getHardwareAcceleration" => ok(settings::read(app).hardware_acceleration == Some(true)),
+        "app:getHardwareAcceleration" => ok(settings::read(&data_dir).hardware_acceleration == Some(true)),
         "app:setHardwareAcceleration" => {
             let enabled = args.opt::<bool>(0).ok().flatten() == Some(true);
-            settings::write(app, |s| s.hardware_acceleration = Some(enabled));
+            settings::write(&data_dir, |s| s.hardware_acceleration = Some(enabled));
             ok(enabled)
         }
         "app:openExternal" => {
@@ -88,7 +89,7 @@ pub async fn handle(app: &AppHandle, state: &AppState, channel: &str, args: &Arg
             };
             opened.map_err(|e| e.to_string()).and_then(|_| ok(()))
         }
-        "app:getLastCloneRoot" => ok(settings::read(app).last_clone_root.unwrap_or_default()),
+        "app:getLastCloneRoot" => ok(settings::read(&data_dir).last_clone_root.unwrap_or_default()),
         // Not ported yet — answer like a machine without the feature so the UI stays usable.
         "update:canAuto" => ok(crate::updater::can_auto(app)),
         "update:download" => crate::updater::download(app, &app.state::<crate::updater::PendingUpdate>(), &args.str(0))
