@@ -441,7 +441,7 @@ Deviations จาก Vue ที่ตัดสินใจระหว่าง�
 - ไม่มี font-installed detection (preset chips ไม่มี dot วัดจริง — dot แสดงตาม active), custom font ใช้
   ปุ่ม Apply แทน Enter/blur commit
 - model picker เป็น list แสดงตลอดแทน dropdown on-focus
-- shortcut rebind เป็นแบบ append binding (keystroke เก่ายัง bind อยู่ — มีผลสะอาดตอน restart)
+- ~~shortcut rebind เป็นแบบ append binding~~ — แก้แล้ว (ดู `docs/gpui-parity.md`)
 - palette list render ตรง ๆ ไม่ virtualize
 - cross-workspace repo pick ลงที่ active tab ของ session ที่ restore (pending_activate_path)
 

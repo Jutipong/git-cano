@@ -25,7 +25,6 @@ pub enum MenuTone {
     Pink,
     Red,
     Teal,
-    Yellow,
 }
 
 impl MenuTone {
@@ -39,7 +38,6 @@ impl MenuTone {
             MenuTone::Pink => theme.pink,
             MenuTone::Red => theme.red,
             MenuTone::Teal => theme.teal,
-            MenuTone::Yellow => theme.yellow,
         }
     }
 }
@@ -127,10 +125,6 @@ pub enum MenuEntry {
 }
 
 impl MenuEntry {
-    pub fn item(item: MenuItem) -> MenuEntry {
-        MenuEntry::Item(item)
-    }
-
     fn height(&self, scale: f32) -> f32 {
         match self {
             MenuEntry::Label(_) => 22.0 * scale,
@@ -495,6 +489,8 @@ fn menu_card(snap: &std::rc::Rc<MenuSnap>, cx: &mut Context<ContextMenu>) -> Sta
     let state = &snap.state;
     let mut card = div()
         .id("ctx-menu")
+        // Clicks on the card stay in the menu; the full-window root still lets outside clicks through.
+        .occlude()
         .ml(px(state.x))
         .mt(px(state.y))
         .w(px(state.width))
@@ -544,6 +540,8 @@ fn menu_card(snap: &std::rc::Rc<MenuSnap>, cx: &mut Context<ContextMenu>) -> Sta
                                 .whitespace_nowrap()
                                 .font_weight(gpui::FontWeight::SEMIBOLD)
                                 .text_color(theme.text)
+                                // Hashes and similar ids read in the mono face (Vue MenuHeader `mono`).
+                                .when(header.mono, |title| title.font(theme.mono_font()))
                                 .child(header.title.clone()),
                         )
                         .child(
@@ -726,6 +724,7 @@ fn submenu_panel(snap: &std::rc::Rc<MenuSnap>, item: &MenuItem, cx: &mut Context
     let mut panel = div()
         .absolute()
         .top(px(-4.0))
+        .occlude()
         .w(px(236.0))
         .flex()
         .flex_col()

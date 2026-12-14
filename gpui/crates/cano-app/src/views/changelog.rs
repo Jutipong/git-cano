@@ -6,7 +6,7 @@
 
 use gpui::prelude::*;
 use gpui::{
-    ClickEvent, Context, Div, Entity, FocusHandle, IntoElement, Render, SharedString, Window, div, px,
+    Context, Div, Entity, FocusHandle, IntoElement, Render, SharedString, Window, div, px,
 };
 
 use crate::runtime;
@@ -14,7 +14,7 @@ use crate::state::ui::UiSettings;
 use crate::state::updater::{
     GhRelease, UpdateStatus, UpdaterStore, compare_versions, fetch_releases, releases_for_app,
 };
-use crate::theme::{self, Theme};
+use crate::theme::{self};
 use crate::ui::icon::icon;
 
 fn strip_inline_markdown(line: &str) -> String {
@@ -574,6 +574,7 @@ impl Render for ChangelogModal {
         div()
             .id("changelog-overlay")
             .absolute()
+            .occlude()
             .left_0()
             .top_0()
             .right_0()

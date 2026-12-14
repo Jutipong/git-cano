@@ -3,6 +3,7 @@
 //! The center columns (graph/changes/terminal) land in Phases 2/3/6.
 
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -25,6 +26,9 @@ use super::diff::DiffView;
 use super::graph::GraphView;
 use super::history::FileHistoryModal;
 use super::ops::{self, OpDeps};
+use super::panel_layout::{
+    RIGHT_PANEL_MAX_WIDTH, RIGHT_PANEL_MIN_WIDTH, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH, compute_panel_widths,
+};
 use super::preview::FilePreview;
 use super::sidebar::SidebarView;
 use crate::runtime;
@@ -37,7 +41,7 @@ use crate::state::workspace::Workspaces;
 use crate::state::feedback::SettingsTabKind;
 use crate::theme::{self, Theme};
 use crate::ui::icon::{LOGO_PATH, icon};
-use crate::ui::menu::ContextMenu;
+use crate::ui::menu::{ContextMenu, MenuEntry, MenuHeader, MenuItem, MenuState, MenuTone};
 use crate::ui::text_input::TextInput;
 
 pub struct RootDeps {
@@ -98,6 +102,8 @@ pub struct RootView {
     core: Arc<CoreState>,
     data_dir: PathBuf,
     workspace_menu_open: bool,
+    /// Sidebar / Changes splitter drag in progress (App.vue `beginResize`).
+    panel_resize: Option<PanelResize>,
     open_menu_open: bool,
     prompt_input: Entity<TextInput>,
     clone_open: bool,
@@ -242,6 +248,7 @@ impl RootView {
             core: deps.core,
             data_dir: deps.data_dir,
             workspace_menu_open: false,
+            panel_resize: None,
             open_menu_open: false,
             prompt_input,
             clone_open: false,
@@ -799,6 +806,7 @@ impl RootView {
                     s.status_accelerators = Some(false);
                 });
                 self.core.set_worktree_watcher(true);
+                self.repos.read(cx).set_worktree_watcher(true);
                 self.core.set_status_accelerators(false);
             }
             SettingsTabKind::Appearance => {
@@ -828,12 +836,13 @@ impl RootView {
                     ui.shortcut_overrides.clear();
                     ui.save();
                 });
+                crate::views::actions::rebind_all_keys(cx, &Default::default());
             }
         }
         cx.notify();
     }
 
-    fn ops(&self, cx: &Context<Self>) -> OpDeps {
+    fn ops(&self, _cx: &Context<Self>) -> OpDeps {
         OpDeps {
             feedback: self.feedback.clone(),
             repos: self.repos.clone(),
@@ -1224,6 +1233,23 @@ impl RootView {
             ConfirmAction::ResetSettingsTab(tab) => {
                 self.reset_settings_tab(cx, tab);
             }
+            ConfirmAction::DeleteWorkspace(name) => {
+                // Deleting the active workspace first switches to another one, as the Vue button does.
+                let fallback = {
+                    let workspaces = self.workspaces.read(cx);
+                    if workspaces.active == name {
+                        workspaces.names.iter().find(|candidate| **candidate != name).cloned()
+                    } else {
+                        None
+                    }
+                };
+                if let Some(fallback) = fallback {
+                    self.switch_workspace(fallback, cx);
+                }
+                if self.workspaces.update(cx, |workspaces, _| workspaces.remove(&name)) {
+                    self.toast(cx, format!("Workspace {name} deleted"), Some(ToastKind::Success));
+                }
+            }
         }
         cx.notify();
     }
@@ -1525,6 +1551,26 @@ fn on_accent(_theme: &Theme) -> Hsla {
     theme::hsla(crate::theme::tokens::scale::ON_ACCENT)
 }
 
+/// The tab colour palette (`REPO_TAB_COLOR_OPTIONS` in the Vue ui store), stored as #rrggbb.
+const REPO_TAB_COLOR_OPTIONS: [(&str, &str); 16] = [
+    ("Green", "#32d74b"),
+    ("Pink", "#ff2d92"),
+    ("Blue", "#0a84ff"),
+    ("Orange", "#ff9f0a"),
+    ("Purple", "#bf5af2"),
+    ("Teal", "#00c7be"),
+    ("Yellow", "#ffd60a"),
+    ("Red", "#ff3b30"),
+    ("Lime", "#a3e635"),
+    ("Rose", "#ff8fab"),
+    ("Sky", "#5ac8fa"),
+    ("Coral", "#ff7a45"),
+    ("Indigo", "#5e5ce6"),
+    ("Lavender", "#c3a6ff"),
+    ("Brown", "#ac8e68"),
+    ("Gray", "#8e8e93"),
+];
+
 fn tab_color(theme: &Theme, hex: &str) -> Hsla {
     // Repo tab colours are stored as #rrggbb (REPO_TAB_COLOR_OPTIONS); anything else falls back to teal.
     let bytes = hex.strip_prefix('#').unwrap_or("");
@@ -1609,6 +1655,7 @@ fn circle_button(
 fn modal_overlay(theme: &Theme, content: impl IntoElement) -> Div {
     div()
         .absolute()
+        .occlude()
         .left_0()
         .top_0()
         .right_0()
@@ -1707,6 +1754,7 @@ impl RootView {
             let is_active = Some(idx) == active_idx;
             let close_path = tab.path.clone();
             let tab_color_hex = ui.repo_tab_colors.get(&tab.path).cloned();
+            let (menu_path, menu_name) = (tab.path.clone(), tab.name.clone());
             let mut tab_div = div()
                 .id(SharedString::from(format!("repo-tab-{idx}")))
                 .h(px(34.0))
@@ -1741,6 +1789,14 @@ impl RootView {
                     view.ensure_graph_log(cx);
                     cx.notify();
                 }));
+            tab_div = tab_div.on_mouse_down(
+                gpui::MouseButton::Right,
+                cx.listener(move |view, ev: &gpui::MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    let (x, y) = (ev.position.x.as_f32(), ev.position.y.as_f32());
+                    view.open_tab_menu(window, cx, menu_path.clone(), menu_name.clone(), x, y);
+                }),
+            );
             if let Some(hex) = &tab_color_hex {
                 let c = tab_color(theme, hex);
                 tab_div = tab_div.child(div().size(px(8.0)).rounded_full().bg(c));
@@ -1936,6 +1992,75 @@ impl RootView {
             ))
     }
 
+    /// Repo tab right-click menu (RepoTabContextMenu.vue): tab colour swatches, clear, kill the repo's terminals.
+    fn open_tab_menu(&mut self, window: &mut Window, cx: &mut Context<Self>, path: String, name: String, x: f32, y: f32) {
+        let current = self.ui.read(cx).repo_tab_colors.get(&path).map(|hex| hex.to_lowercase());
+        let terminal_count = self.terminals.read(cx).tab_count(&path);
+        let ui = self.ui.clone();
+        let pick_path = path.clone();
+        let mut entries = vec![MenuEntry::Swatches {
+            options: REPO_TAB_COLOR_OPTIONS.iter().map(|(label, hex)| (label.to_string(), hex.to_string())).collect(),
+            current: current.clone(),
+            action: Rc::new(move |hex, _window, cx| {
+                ui.update(cx, |ui, cx| {
+                    ui.repo_tab_colors.insert(pick_path.clone(), hex);
+                    ui.save();
+                    cx.notify();
+                });
+            }),
+        }];
+        entries.push(MenuEntry::Sep);
+        let ui = self.ui.clone();
+        let clear_path = path.clone();
+        entries.push(MenuEntry::Item(
+            MenuItem::new(
+                "Clear color",
+                "lucide/x",
+                MenuTone::Neutral,
+                Rc::new(move |_window, cx| {
+                    ui.update(cx, |ui, cx| {
+                        ui.repo_tab_colors.remove(&clear_path);
+                        ui.save();
+                        cx.notify();
+                    });
+                }),
+            )
+            .disabled(current.is_none()),
+        ));
+        if terminal_count > 0 {
+            let feedback = self.feedback.clone();
+            let kill_path = path.clone();
+            let kill_name = name.clone();
+            entries.push(MenuEntry::Item(
+                MenuItem::new(
+                    "Kill all terminals",
+                    "lucide/terminal",
+                    MenuTone::Red,
+                    Rc::new(move |_window, cx| {
+                        feedback.update(cx, |feedback, cx| {
+                            feedback.ask_confirm(
+                                format!("Kill every terminal of {kill_name}?"),
+                                "Kill",
+                                ConfirmAction::KillRepoTerminals(kill_path.clone()),
+                            );
+                            cx.notify();
+                        });
+                    }),
+                )
+                .hint(terminal_count.to_string())
+                .danger(true),
+            ));
+        }
+        let header = MenuHeader {
+            title: name,
+            subtitle: "Tab color".into(),
+            icon: "lucide/palette",
+            tone: MenuTone::Teal,
+            mono: false,
+        };
+        self.menu.update(cx, |menu, cx| menu.open(window, cx, MenuState::new(x, y, Some(header), entries)));
+    }
+
     fn workspace_menu(
         &self,
         cx: &mut Context<Self>,
@@ -1945,13 +2070,85 @@ impl RootView {
         let workspaces = self.workspaces.read(cx);
         let names = workspaces.names.clone();
         let active = workspaces.active.clone();
+        let can_delete = names.len() > 1;
+        let entity = cx.entity();
         let mut column = div().flex().flex_col().gap(px(2.0));
-        for name in &names {
+        for (index, name) in names.iter().enumerate() {
             let is_active = *name == active;
             let target = name.clone();
+            let rename_target = name.clone();
+            let delete_target = name.clone();
+            let drop_entity = entity.clone();
+            let drop_hover = theme.surface_hover;
+            let row_action = |id: String, icon_name: &'static str, color: Hsla| {
+                div()
+                    .id(SharedString::from(id))
+                    .size(px(22.0))
+                    .rounded_full()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .cursor_pointer()
+                    .hover(move |style| style.bg(theme::tint(color, 0.15)))
+                    .child(icon(icon_name, 12.0, color))
+            };
+            let mut actions = div()
+                .flex()
+                .items_center()
+                .gap(px(2.0))
+                .invisible()
+                .group_hover(WORKSPACE_ROW_GROUP, |style| style.visible())
+                .child(
+                    row_action(format!("ws-rename-{name}"), "lucide/pencil", theme.text_secondary).on_click(cx.listener(
+                        move |view, _ev: &ClickEvent, window, cx| {
+                            cx.stop_propagation();
+                            view.workspace_menu_open = false;
+                            view.ask_prompt(
+                                PromptRequest {
+                                    label: "Rename workspace".into(),
+                                    initial: rename_target.clone(),
+                                    placeholder: "Workspace name".into(),
+                                    confirm_label: "Rename".into(),
+                                    action: PromptAction::RenameWorkspace(rename_target.clone()),
+                                },
+                                window,
+                                cx,
+                            );
+                        },
+                    )),
+                );
+            // The last workspace cannot go (the store refuses it too).
+            if can_delete {
+                actions = actions.child(row_action(format!("ws-delete-{name}"), "lucide/trash-2", theme.red).on_click(
+                    cx.listener(move |view, _ev: &ClickEvent, _w, cx| {
+                        cx.stop_propagation();
+                        view.workspace_menu_open = false;
+                        view.feedback.update(cx, |feedback, _| {
+                            feedback.ask_confirm(
+                                format!("Delete workspace \"{delete_target}\"? Its tab list is removed; repositories on disk stay."),
+                                "Delete",
+                                ConfirmAction::DeleteWorkspace(delete_target.clone()),
+                            )
+                        });
+                        cx.notify();
+                    }),
+                ));
+            }
             column = column.child(
                 div()
                     .id(SharedString::from(format!("ws-{name}")))
+                    .group(WORKSPACE_ROW_GROUP)
+                    // Drag a row onto another to reorder (WorkspaceButton.vue drag handlers).
+                    .on_drag(DraggedWorkspace { index, name: name.clone() }, |drag, _offset, _window, cx| {
+                        cx.new(|_| drag.clone())
+                    })
+                    .drag_over::<DraggedWorkspace>(move |style, _, _, _| style.bg(drop_hover))
+                    .on_drop(move |drag: &DraggedWorkspace, _window, cx| {
+                        drop_entity.update(cx, |view, cx| {
+                            view.workspaces.update(cx, |workspaces, _| workspaces.reorder(drag.index, index));
+                            cx.notify();
+                        });
+                    })
                     .h(px(30.0))
                     .px(px(10.0))
                     .rounded_full()
@@ -1978,7 +2175,8 @@ impl RootView {
                     } else {
                         icon("lucide/plus", 1.0, theme.surface_0)
                     }))
-                    .child(div().text_size(px(13.0 * scale)).child(name.clone())),
+                    .child(div().flex_1().min_w_0().text_size(px(13.0 * scale)).child(name.clone()))
+                    .child(actions),
             );
         }
         column = column.child(
@@ -2017,6 +2215,7 @@ impl RootView {
 
         div()
             .absolute()
+            .occlude()
             .left(px(8.0))
             .top(px(52.0))
             .w(px(260.0))
@@ -2078,6 +2277,7 @@ impl RootView {
         };
         div()
             .absolute()
+            .occlude()
             .right(px(8.0))
             .top(px(52.0))
             .w(px(260.0))
@@ -2262,10 +2462,74 @@ impl RootView {
     /// explicit pixel width derived from the window bounds and the two known panel widths.
     fn shell_columns(&self, cx: &mut Context<Self>, theme: &Theme, _scale: f32, window_width: f32) -> impl IntoElement {
         let ui = self.ui.read(cx);
-        let sidebar_w = if ui.sidebar_mini { 64.0 } else { ui.sidebar_width };
-        let right_w = ui.right_panel_width;
+        let widths = compute_panel_widths(window_width, ui.sidebar_width, ui.right_panel_width);
+        let sidebar_w = if ui.sidebar_mini { 64.0 } else { widths.sidebar };
+        let right_w = widths.right;
         let graph_w = (window_width - sidebar_w - right_w).max(200.0);
+        let show_sidebar_splitter = !ui.sidebar_mini;
+        // A drag starts from the width on screen (it may be squeezed below the stored one in a narrow window).
+        let splitter = |cx: &mut Context<Self>, side: PanelSide, x: f32, start_width: f32| {
+            div()
+                .id(match side {
+                    PanelSide::Sidebar => "splitter-sidebar",
+                    PanelSide::Right => "splitter-right",
+                })
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .left(px(x - 2.0))
+                .w(px(5.0))
+                .cursor_col_resize()
+                .hover(move |style| style.bg(theme::with_alpha(theme.teal, 0.75)))
+                .on_mouse_down(
+                    gpui::MouseButton::Left,
+                    cx.listener(move |view, ev: &gpui::MouseDownEvent, _w, cx| {
+                        // One settings write for the whole drag instead of one per mouse move.
+                        view.ui.update(cx, |ui, _| ui.begin_burst());
+                        view.panel_resize = Some(PanelResize { side, start_x: ev.position.x.as_f32(), start_width });
+                        cx.notify();
+                    }),
+                )
+        };
+        let sidebar_splitter = show_sidebar_splitter.then(|| splitter(cx, PanelSide::Sidebar, sidebar_w, sidebar_w));
+        let right_splitter = splitter(cx, PanelSide::Right, sidebar_w + graph_w, right_w);
+        // While dragging, a window-wide layer keeps receiving moves and the release even off the 5px handle.
+        let drag_layer = self.panel_resize.is_some().then(|| {
+            div()
+                .id("splitter-drag-layer")
+                .absolute()
+                .inset_0()
+                .occlude()
+                .cursor_col_resize()
+                .on_mouse_move(cx.listener(|view, ev: &gpui::MouseMoveEvent, _w, cx| {
+                    let Some(resize) = view.panel_resize else { return };
+                    let delta = ev.position.x.as_f32() - resize.start_x;
+                    view.ui.update(cx, |ui, _| {
+                        match resize.side {
+                            PanelSide::Sidebar => {
+                                ui.sidebar_width = (resize.start_width + delta).round().clamp(SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH);
+                            }
+                            PanelSide::Right => {
+                                ui.right_panel_width =
+                                    (resize.start_width - delta).round().clamp(RIGHT_PANEL_MIN_WIDTH, RIGHT_PANEL_MAX_WIDTH);
+                            }
+                        }
+                        // Inside the burst this only marks dirty; `end_burst` writes once on release.
+                        ui.save();
+                    });
+                    cx.notify();
+                }))
+                .on_mouse_up(
+                    gpui::MouseButton::Left,
+                    cx.listener(|view, _ev: &gpui::MouseUpEvent, _w, cx| {
+                        view.panel_resize = None;
+                        view.ui.update(cx, |ui, _| ui.end_burst());
+                        cx.notify();
+                    }),
+                )
+        });
         div()
+            .relative()
             .flex_1()
             .min_h_0()
             .w_full()
@@ -2297,6 +2561,9 @@ impl RootView {
                     .border_color(theme.line_soft)
                     .child(self.changes.clone()),
             )
+            .children(sidebar_splitter)
+            .child(right_splitter)
+            .children(drag_layer)
     }
 
     fn toasts_overlay(
@@ -2652,39 +2919,6 @@ impl RootView {
         Some(modal_overlay(theme, card))
     }
 
-    fn placeholder_modal(
-        &self,
-        cx: &mut Context<Self>,
-        theme: &Theme,
-        title: &str,
-        body: &str,
-        on_close: fn(&mut RootView, &mut Context<Self>),
-    ) -> Div {
-        let card = modal_card(theme, title, 460.0)
-            .child(
-                div()
-                    .text_size(px(13.0))
-                    .text_color(theme.text_secondary)
-                    .child(body.to_string()),
-            )
-            .child(
-                div().flex().justify_end().child(
-                    button(
-                        theme,
-                        &format!("close-{}", title.to_ascii_lowercase()),
-                        "Close",
-                        BtnKind::Primary,
-                    )
-                    .on_click(cx.listener(
-                        move |view, _ev: &ClickEvent, _w, cx| {
-                            on_close(view, cx);
-                        },
-                    )),
-                ),
-            );
-        modal_overlay(theme, card)
-    }
-
     fn shortcuts_modal(&self, cx: &mut Context<Self>, theme: &Theme, scale: f32) -> Div {
         let ui = self.ui.read(cx).clone();
         let platform = ShortcutPlatform::current();
@@ -2706,7 +2940,7 @@ impl RootView {
         let mut columns = div().flex().gap_5().flex_1().min_h_0();
         // Layout: Sync + Terminal (with scope note) left, Repository + Views + General right.
         let left_groups = ["sync", "terminal"];
-        let render_group = |cx: &mut Context<Self>, gid: &str, glabel: &str, any_custom: &mut bool| -> Div {
+        let render_group = |_cx: &mut Context<Self>, gid: &str, glabel: &str, any_custom: &mut bool| -> Div {
             let defs: Vec<_> = shortcuts::SHORTCUTS.iter().filter(|d| d.group == gid).collect();
             let accent = group_color(gid);
             let mut group_div = div()
@@ -2967,6 +3201,8 @@ impl Render for RootView {
                     view.history.update(cx, |v, cx| v.close(cx));
                 } else if view.conflict.read(cx).is_open() {
                     view.conflict.update(cx, |v, cx| v.close(cx));
+                } else if view.sidebar.update(cx, |v, cx| v.close_peek(cx)) {
+                    // The mini sidebar's peek panel (App.vue onSidebarHostEscape).
                 } else {
                     view.diff.update(cx, |v, cx| {
                         v.handle_escape(cx);
@@ -3050,12 +3286,12 @@ impl Render for RootView {
             {
                 let expanded = terminals.panel_expanded(&repo);
                 let height = terminals.height;
-                drop(terminals);
-                let right_panel_w = ui_snap.right_panel_width;
+                let right_panel_w = compute_panel_widths(window_width, ui_snap.sidebar_width, ui_snap.right_panel_width).right;
                 let full = ui_snap.terminal_full_width;
                 let mut wrap = div()
                     .id("terminal-overlay")
                     .absolute()
+                    .occlude()
                     .child(self.terminals.clone());
                 wrap = if expanded {
                     if full {
@@ -3169,4 +3405,43 @@ impl Render for RootView {
 
         root
     }
+}
+
+/// Hover group of a workspace menu row; its hover reveals the rename/delete buttons.
+const WORKSPACE_ROW_GROUP: &str = "ws-row";
+
+/// Drag payload of a workspace menu row, also drawn as the drag preview pill.
+#[derive(Clone)]
+struct DraggedWorkspace {
+    index: usize,
+    name: String,
+}
+
+impl Render for DraggedWorkspace {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = theme::active(cx);
+        div()
+            .px(px(10.0))
+            .py(px(4.0))
+            .rounded_full()
+            .bg(theme.surface_2)
+            .border_1()
+            .border_color(theme.line)
+            .text_size(px(13.0))
+            .text_color(theme.text)
+            .child(self.name.clone())
+    }
+}
+
+#[derive(Clone, Copy)]
+enum PanelSide {
+    Sidebar,
+    Right,
+}
+
+#[derive(Clone, Copy)]
+struct PanelResize {
+    side: PanelSide,
+    start_x: f32,
+    start_width: f32,
 }

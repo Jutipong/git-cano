@@ -11,7 +11,7 @@ use crate::graph::format::format_date_pattern;
 use crate::graph::palettes::LANE_PALETTES;
 use crate::state::repo::RepoStore;
 use crate::state::ui::UiSettings;
-use crate::theme::{self, Theme};
+use crate::theme::{self};
 use crate::ui::text_input::TextInput;
 use crate::views::settings::{settings_group, switch};
 
@@ -485,6 +485,7 @@ impl Render for GraphSettingsModal {
         div()
             .id("graph-settings-overlay")
             .absolute()
+            .occlude()
             .left_0()
             .top_0()
             .right_0()

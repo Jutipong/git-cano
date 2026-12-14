@@ -16,7 +16,7 @@ mod views;
 use std::sync::Arc;
 
 use gpui::prelude::*;
-use gpui::{App, Bounds, WindowBounds, WindowOptions, px, size};
+use gpui::{App, Bounds, TitlebarOptions, WindowBounds, WindowOptions, px, size};
 use gpui_platform::application;
 
 use state::feedback::Feedback;
@@ -56,9 +56,9 @@ fn main() {
         .run(move |cx: &mut App| {
             let data_dir = data_dir.clone();
             let settings = state::UiSettings::load(data_dir.clone());
+            theme::resolve_font_stacks(cx);
             cx.set_global(theme::ThemeGlobal(theme::Theme::new(settings.theme_name())));
-            ui::text_input::bind_keys(cx);
-            views::actions::bind_app_keys(cx, &settings.shortcut_overrides);
+            views::actions::rebind_all_keys(cx, &settings.shortcut_overrides);
 
             // Backend core state (repo registry, caches, undo journal) + the store entities.
             let saved = cano_core::settings::read(&data_dir);
@@ -186,7 +186,6 @@ fn main() {
                 views::preview::FilePreview::new(
                     cx,
                     views::preview::PreviewDeps {
-                        repos: repos.clone(),
                         ui: ui_entity.clone(),
                         feedback: feedback_entity.clone(),
                     },
@@ -196,7 +195,6 @@ fn main() {
                 views::blame::BlameModal::new(
                     cx,
                     views::blame::BlameDeps {
-                        repos: repos.clone(),
                         ui: ui_entity.clone(),
                         feedback: feedback_entity.clone(),
                         graph: graph_entity.clone(),
@@ -207,7 +205,6 @@ fn main() {
                 views::history::FileHistoryModal::new(
                     cx,
                     views::history::HistoryDeps {
-                        repos: repos.clone(),
                         ui: ui_entity.clone(),
                         feedback: feedback_entity.clone(),
                     },
@@ -280,7 +277,6 @@ fn main() {
                         repos: repos.clone(),
                         ui: ui_entity.clone(),
                         feedback: feedback_entity.clone(),
-                        core: core.clone(),
                         data_dir: data_dir.clone(),
                         graph: graph_entity.clone(),
                         changes: changes_entity.clone(),
@@ -305,6 +301,9 @@ fn main() {
             cx.open_window(
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
+                    // Same title and minimum size as the Electron window (`src/main/index.ts`).
+                    titlebar: Some(TitlebarOptions { title: Some("Git Cano".into()), ..Default::default() }),
+                    window_min_size: Some(size(px(1000.0), px(600.0))),
                     ..Default::default()
                 },
                 move |_, cx| {

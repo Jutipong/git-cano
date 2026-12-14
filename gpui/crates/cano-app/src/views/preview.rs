@@ -5,13 +5,12 @@
 
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, ClickEvent, Context, Div, Entity, Hsla, IntoElement, Render, SharedString, Stateful, StyledText,
+    AnyElement, ClickEvent, Context, Div, Entity, Hsla, InteractiveText, IntoElement, Render, SharedString, Stateful, StyledText,
     TextRun, Window, div, px,
 };
 
 use crate::runtime;
 use crate::state::feedback::Feedback;
-use crate::state::repo::RepoStore;
 use crate::state::ui::UiSettings;
 use crate::theme::{self, Theme};
 use crate::ui::icon::icon;
@@ -25,7 +24,6 @@ pub struct PreviewRequest {
 }
 
 pub struct PreviewDeps {
-    pub repos: Entity<RepoStore>,
     pub ui: Entity<UiSettings>,
     pub feedback: Entity<Feedback>,
 }
@@ -37,7 +35,6 @@ struct LoadedContent {
 }
 
 pub struct FilePreview {
-    repos: Entity<RepoStore>,
     ui: Entity<UiSettings>,
     feedback: Entity<Feedback>,
     request: Option<PreviewRequest>,
@@ -50,7 +47,6 @@ pub struct FilePreview {
 impl FilePreview {
     pub fn new(_cx: &mut Context<Self>, deps: PreviewDeps) -> FilePreview {
         FilePreview {
-            repos: deps.repos,
             ui: deps.ui,
             feedback: deps.feedback,
             request: None,
@@ -137,8 +133,9 @@ impl FilePreview {
 fn os_open(path: &std::path::Path) -> Result<(), String> {
     #[cfg(windows)]
     {
-        std::process::Command::new("cmd")
-            .args(["/c", "start", "", &path.to_string_lossy()])
+        // explorer.exe takes the path as one argument; `cmd /c start` would run anything after a `&` in a file name.
+        std::process::Command::new("explorer.exe")
+            .arg(path)
             .spawn()
             .map_err(|e| e.to_string())?;
         Ok(())
@@ -161,8 +158,9 @@ fn os_open(path: &std::path::Path) -> Result<(), String> {
 fn os_open_url(url: &str) -> Result<(), String> {
     #[cfg(windows)]
     {
-        std::process::Command::new("cmd")
-            .args(["/c", "start", "", url])
+        // explorer.exe takes the URL as one argument; `cmd /c start` would run anything after a `&` in it.
+        std::process::Command::new("explorer.exe")
+            .arg(url)
             .spawn()
             .map_err(|e| e.to_string())?;
         Ok(())
@@ -195,7 +193,7 @@ impl Render for FilePreview {
         let Some(req) = self.request.clone() else {
             return div().into_any_element();
         };
-        let right_offset = ui_snap.right_panel_width + 12.0;
+        let right_offset = crate::views::panel_layout::right_panel_width(window, &ui_snap) + 12.0;
         let fullscreen = self.fullscreen;
 
         let (folder, name) = match req.file.rsplit_once('/') {
@@ -324,7 +322,7 @@ impl Render for FilePreview {
             }))
             .child(header)
             .child(body);
-        let mut wrap = div().id("preview-overlay").absolute().child(card);
+        let mut wrap = div().id("preview-overlay").absolute().occlude().child(card);
         wrap = if fullscreen {
             wrap.left(px(8.0)).right(px(8.0)).top(px(8.0)).bottom(px(8.0))
         } else {
@@ -419,7 +417,8 @@ fn json_body(window: &mut Window, theme: &Theme, scale: f32, text: &str) -> AnyE
                 .into_any_element()
         })
         .collect();
-    div().flex().flex_col().children(rows).into_any_element()
+    // `.json-preview` sits on the diff background in the Vue modal.
+    div().flex().flex_col().p(px(10.0)).rounded(px(8.0)).bg(theme.diff_bg).children(rows).into_any_element()
 }
 
 /// Simple JSON line tokenizer: keys (string before `:`) teal, strings green, numbers orange,
@@ -537,7 +536,7 @@ fn flush_paragraph_fn(
             div()
                 .text_size(px(13.0 * scale))
                 .text_color(theme.text_secondary)
-                .child(inline_runs(window, theme, scale, &joined, req))
+                .child(inline_runs(window, theme, scale, &joined, req, false))
                 .into_any_element(),
         );
     }
@@ -579,7 +578,7 @@ fn markdown_body(
                     .px(px(10.0))
                     .py(px(8.0))
                     .rounded(px(8.0))
-                    .bg(theme.surface_2)
+                    .bg(theme.diff_bg)
                     .flex()
                     .flex_col()
                     .children(
@@ -634,7 +633,7 @@ fn markdown_body(
                     .text_size(px(size * scale))
                     .font_weight(gpui::FontWeight::SEMIBOLD)
                     .text_color(theme.text)
-                    .child(inline_runs(window, theme, scale, content, req))
+                    .child(inline_runs(window, theme, scale, content, req, true))
                     .into_any_element(),
             );
             i += 1;
@@ -663,7 +662,7 @@ fn markdown_body(
                     .border_color(theme.teal)
                     .text_size(px(13.0 * scale))
                     .text_color(theme.text_muted)
-                    .child(inline_runs(window, theme, scale, rest, req))
+                    .child(inline_runs(window, theme, scale, rest, req, false))
                     .into_any_element(),
             );
             i += 1;
@@ -700,7 +699,7 @@ fn markdown_body(
                             .min_w_0()
                             .text_size(px(13.0 * scale))
                             .text_color(theme.text_secondary)
-                            .child(inline_runs(window, theme, scale, content, req)),
+                            .child(inline_runs(window, theme, scale, content, req, false)),
                     )
                     .into_any_element(),
             );
@@ -757,7 +756,7 @@ fn table_row(
                 .text_size(px(12.0 * scale))
                 .font_weight(if header { gpui::FontWeight::SEMIBOLD } else { gpui::FontWeight::NORMAL })
                 .text_color(if header { theme.text } else { theme.text_secondary })
-                .child(inline_runs(window, theme, scale, cell, req)),
+                .child(inline_runs(window, theme, scale, cell, req, false)),
         );
     }
     row.into_any_element()
@@ -788,12 +787,20 @@ fn list_item(line: &str) -> Option<(usize, Option<usize>, &str)> {
 
 /// Inline markdown runs: `code`, **bold**, [text](url) links (click opens the system browser).
 /// Images render as a muted placeholder (decoded images land with the image follow-up).
-fn inline_runs(window: &mut Window, theme: &Theme, scale: f32, text: &str, _req: &PreviewRequest) -> StyledText {
+fn inline_runs(window: &mut Window, theme: &Theme, scale: f32, text: &str, _req: &PreviewRequest, heading: bool) -> InteractiveText {
     let style = window.text_style();
-    let base_font = style.font();
+    // Runs carry their own font, so a parent div's font_weight never reaches them: headings ask for bold here.
+    let mut base_font = style.font();
+    if heading {
+        base_font.weight = gpui::FontWeight::BOLD;
+    }
+    // The runs describe `display` (markers stripped), so the text handed to GPUI must be `display`, not the raw markdown.
+    let mut display = String::with_capacity(text.len());
     let mut runs: Vec<TextRun> = Vec::new();
-    let push = |runs: &mut Vec<TextRun>, text: &str, font: gpui::Font, color: Hsla, bg: Option<Hsla>| {
+    let mut links: Vec<(std::ops::Range<usize>, String)> = Vec::new();
+    let push = |display: &mut String, runs: &mut Vec<TextRun>, text: &str, font: gpui::Font, color: Hsla, bg: Option<Hsla>| {
         if !text.is_empty() {
+            display.push_str(text);
             runs.push(TextRun {
                 len: text.len(),
                 font,
@@ -809,20 +816,21 @@ fn inline_runs(window: &mut Window, theme: &Theme, scale: f32, text: &str, _req:
         let next_code = rest.find('`');
         let next_bold = rest.find("**");
         let next_link = rest.find('[');
-        let candidates = [next_code, next_bold, next_link]
+        let next_image = rest.find("![");
+        let candidates = [next_code, next_bold, next_link, next_image]
             .into_iter()
             .flatten()
             .min()
             .unwrap_or(rest.len());
         if candidates > 0 {
-            push(&mut runs, &rest[..candidates], base_font.clone(), style.color, None);
+            push(&mut display, &mut runs, &rest[..candidates], base_font.clone(), style.color, None);
             rest = &rest[candidates..];
         }
         if rest.is_empty() {
             break;
         }
         if let Some(end) = rest.strip_prefix('`').and_then(|r| r.find('`')) {
-            push(&mut runs, &rest[1..1 + end], theme.mono_font(), theme.text, Some(theme.surface_2));
+            push(&mut display, &mut runs, &rest[1..1 + end], theme.mono_font(), theme.text, Some(theme.surface_2));
             rest = &rest[end + 2..];
             continue;
         }
@@ -830,41 +838,57 @@ fn inline_runs(window: &mut Window, theme: &Theme, scale: f32, text: &str, _req:
             if let Some(end) = after.find("**") {
                 let mut bold_font = base_font.clone();
                 bold_font.weight = gpui::FontWeight::BOLD;
-                push(&mut runs, &after[..end], bold_font, style.color, None);
+                push(&mut display, &mut runs, &after[..end], bold_font, style.color, None);
                 rest = &after[end + 2..];
                 continue;
             }
         }
-        if rest.starts_with('[') {
-            if let Some(close) = rest.find(']') {
-                if rest[close..].starts_with("](") {
-                    if let Some(end_paren) = rest[close + 2..].find(')') {
-                        let label = &rest[1..close];
-                        let url = &rest[close + 2..close + 2 + end_paren];
-                        if rest.starts_with("![") {
-                            push(&mut runs, &format!("[image: {label}]"), base_font.clone(), theme.text_muted, None);
-                        } else {
-                            push(&mut runs, label, base_font.clone(), theme.teal, None);
-                        }
-                        let _ = url;
-                        rest = &rest[close + 2 + end_paren + 1..];
-                        continue;
-                    }
-                }
+        let is_image = rest.starts_with("![");
+        let bracketed = if is_image { &rest[1..] } else { rest };
+        if let Some((label, url, consumed)) = markdown_link(bracketed) {
+            if is_image {
+                push(&mut display, &mut runs, &format!("[image: {label}]"), base_font.clone(), theme.text_muted, None);
+            } else {
+                let start = display.len();
+                push(&mut display, &mut runs, label, base_font.clone(), theme.teal, None);
+                links.push((start..display.len(), url.to_string()));
             }
+            rest = &bracketed[consumed..];
+            continue;
         }
         // plain char fallback
         let first = rest.chars().next().unwrap();
         let len = first.len_utf8();
-        push(&mut runs, &rest[..len], base_font.clone(), style.color, None);
+        push(&mut display, &mut runs, &rest[..len], base_font.clone(), style.color, None);
         rest = &rest[len..];
     }
     let _ = scale;
-    if runs.is_empty() {
-        StyledText::new(SharedString::from(text.to_string()))
-    } else {
-        StyledText::new(SharedString::from(text.to_string())).with_runs(runs)
-    }
+    let id = SharedString::from(format!("md-inline-{text}"));
+    let styled = StyledText::new(SharedString::from(display)).with_runs(runs);
+    let (ranges, urls): (Vec<_>, Vec<_>) = links.into_iter().unzip();
+    InteractiveText::new(id, styled).on_click(ranges, move |index, _window, _cx| {
+        // Like the Vue preview: http(s) links open in the OS browser; relative and mailto links stay inert.
+        let url = urls[index].trim();
+        if is_external_url(url) {
+            if let Err(err) = os_open_url(url) {
+                log::warn!(target: "app", "open link failed: {err}");
+            }
+        }
+    })
+}
+
+/// `[label](url)` at the start of `text` → (label, url, bytes consumed).
+fn markdown_link(text: &str) -> Option<(&str, &str, usize)> {
+    let after_open = text.strip_prefix('[')?;
+    let close = after_open.find(']')?;
+    let after_label = after_open[close..].strip_prefix("](")?;
+    let end = after_label.find(')')?;
+    Some((&after_open[..close], &after_label[..end], 1 + close + 2 + end + 1))
+}
+
+fn is_external_url(url: &str) -> bool {
+    let lower = url.trim().to_ascii_lowercase();
+    lower.starts_with("http://") || lower.starts_with("https://")
 }
 
 #[cfg(test)]
@@ -885,6 +909,15 @@ mod tests {
         assert!(is_table_separator("|---|---|"));
         assert!(is_table_separator("| :--- | ---: |"));
         assert!(!is_table_separator("| a | b |"));
+    }
+
+    #[test]
+    fn markdown_links_parse_and_only_http_opens() {
+        assert_eq!(markdown_link("[docs](https://x.dev) tail"), Some(("docs", "https://x.dev", 21)));
+        assert_eq!(markdown_link("[a] b [c](d)"), None);
+        assert!(is_external_url("HTTPS://example.com"));
+        assert!(!is_external_url("mailto:a@b.c"));
+        assert!(!is_external_url("./README.md"));
     }
 
     #[test]

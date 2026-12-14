@@ -183,6 +183,8 @@ pub enum ConfirmAction {
     },
     /// Settings tab reset (Phase 7 footer button, behind confirm).
     ResetSettingsTab(SettingsTabKind),
+    /// Delete a workspace and its tab list (WorkspaceButton.vue `deleteWorkspace`); repos on disk are untouched.
+    DeleteWorkspace(String),
 }
 
 /// Settings tabs in nav order (`SETTINGS_TABS` in the Vue store) — shared by

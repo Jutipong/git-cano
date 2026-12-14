@@ -126,6 +126,8 @@ impl GraphView {
         y: f32,
     ) {
         let Some(repo) = self.active_path(cx) else { return };
+        // Right-click selects the row too, as the Vue `openMenuAt` does.
+        self.select_commit(commit.hash.clone(), cx);
         let entity = cx.entity();
         let hash = commit.hash.clone();
         let short = commit.short_hash.clone();
@@ -614,11 +616,13 @@ impl GraphView {
             let result = rx.await;
             let _ = this.update(cx, |view, cx| {
                 let still_selected = view.repos.read(cx).graph.selected_hash.as_deref() == Some(hash.as_str());
-                view.repos.update(cx, |repos, _| {
+                view.repos.update(cx, |repos, cx| {
                     repos.graph.details_loading_for = None;
                     if let Ok(Ok(details)) = &result {
                         repos.cache_details(hash.clone(), details.clone());
                     }
+                    // The Changes panel observes the store: without this its commit message box never sees the details land.
+                    cx.notify();
                 });
                 if let Ok(Err(e)) = &result {
                     if still_selected {
@@ -1188,7 +1192,7 @@ fn graph_row(
     }
     subject_row = subject_row.child(
         div()
-            .flex_1()
+            .flex_initial()
             .min_w_0()
             .overflow_hidden()
             .whitespace_nowrap()
@@ -1224,6 +1228,7 @@ fn graph_row(
     let mut row = div()
         .id(SharedString::from(format!("graph-row-{idx}")))
         .relative()
+        .w_full()
         .h(px(ROW_H))
         .flex()
         .items_center()
@@ -1365,31 +1370,24 @@ impl Render for GraphView {
         let palette_packed: Vec<u32> = palettes::lane_palette_colors(&ui_snap.lane_palette).to_vec();
         let palette: Vec<Hsla> = palette_packed.iter().map(|p| theme::hsla(*p)).collect();
         let expanded_hash = self.expanded_hash.clone();
+        let commit_counts = (filtered.len(), commits_arc.len());
         let snapshot = Rc::new(RowSnapshot {
-            commits: filtered,
             edges,
+            avatars: avatar_assignments(&filtered),
+            graph_w: geometry::graph_width(&filtered),
+            commits: filtered,
             palette,
             palette_packed,
             selected_hash,
             expanded_hash: expanded_hash.clone(),
-            graph_w: geometry::graph_width(&[]).max(0.0) + geometry::graph_width(&[]),
             author_w,
             date_w,
             hash_w,
             date_pattern,
             query: query.trim().to_lowercase(),
-            avatars: avatar_assignments(&[]),
             theme,
             scale,
         });
-        // Rebuild the snapshot with the real filtered data (avoids borrowing repos across the closure).
-        let snapshot = {
-            let commits = snapshot_commits(self, cx, &query);
-            let edges = geometry::build_edges(&commits);
-            let avatars = avatar_assignments(&commits);
-            let graph_w = geometry::graph_width(&commits);
-            Rc::new(RowSnapshot { commits, edges, avatars, graph_w, ..(*snapshot).clone_shallow() })
-        };
 
         let entity = cx.entity();
         let focus_handle = self.focus_handle.clone();
@@ -1413,7 +1411,7 @@ impl Render for GraphView {
         .w_full()
         .track_scroll(&self.scroll);
 
-        let toolbar = self.render_toolbar(cx, &theme, scale, &solo, &query);
+        let toolbar = self.render_toolbar(cx, &theme, scale, &solo, &query, commit_counts);
         let mut container = div()
             .relative()
             .flex_1()
@@ -1487,51 +1485,47 @@ impl Render for GraphView {
     }
 }
 
-fn snapshot_commits(view: &GraphView, cx: &Context<GraphView>, query: &str) -> Vec<CommitNode> {
-    let repos = view.repos.read(cx);
-    repos.filtered_indices(query).into_iter().map(|idx| repos.graph.commits[idx].clone()).collect()
-}
-
-impl RowSnapshot {
-    fn clone_shallow(&self) -> RowSnapshot {
-        RowSnapshot {
-            commits: self.commits.clone(),
-            edges: self.edges.clone(),
-            palette: self.palette.clone(),
-            palette_packed: self.palette_packed.clone(),
-            selected_hash: self.selected_hash.clone(),
-            expanded_hash: self.expanded_hash.clone(),
-            graph_w: self.graph_w,
-            author_w: self.author_w,
-            date_w: self.date_w,
-            hash_w: self.hash_w,
-            date_pattern: self.date_pattern.clone(),
-            query: self.query.clone(),
-            avatars: self.avatars.clone(),
-            theme: self.theme,
-            scale: self.scale,
-        }
-    }
-}
-
 impl GraphView {
-    fn render_toolbar(&self, cx: &mut Context<Self>, theme: &Theme, scale: f32, solo: &Option<String>, query: &str) -> Div {
+    fn render_toolbar(
+        &self,
+        cx: &mut Context<Self>,
+        theme: &Theme,
+        scale: f32,
+        solo: &Option<String>,
+        query: &str,
+        (visible_count, total_count): (usize, usize),
+    ) -> Div {
         let entity = cx.entity();
         let search_input_entity = self.search_input.clone();
+        // "History  N commits" (or "V of N" while searching), as the Vue graph header.
+        let count_label = if query.trim().is_empty() {
+            format!("{total_count} commits")
+        } else {
+            format!("{visible_count} of {total_count} commits")
+        };
         let mut bar = div()
             .h(px(38.0))
-            .px(px(8.0))
+            .px(px(12.0))
             .flex_none()
             .flex()
             .items_center()
             .gap_2()
             .bg(theme.canvas)
             .border_b_1()
-            .border_color(theme.line_soft);
+            .border_color(theme.line_soft)
+            .child(
+                div()
+                    .text_size(px(14.0 * scale))
+                    .font_weight(gpui::FontWeight::BOLD)
+                    .text_color(theme.text)
+                    .child("History"),
+            )
+            .child(div().text_size(px(12.0 * scale)).text_color(theme.text_muted).child(count_label));
+        let mut search = div().flex().items_center();
 
         if self.search_open {
             let entity2 = entity.clone();
-            bar = bar.child(
+            search = search.child(
                 div()
                     .w(px(230.0))
                     .h(px(28.0))
@@ -1567,7 +1561,7 @@ impl GraphView {
             );
         } else {
             let entity_search_btn = entity.clone();
-            bar = bar.child(
+            search = search.child(
                 div()
                     .id("graph-search-btn")
                     .size(px(28.0))
@@ -1638,6 +1632,28 @@ impl GraphView {
 
         bar = bar
             .child(div().flex_1())
+            .child(search)
+            .child(
+                div()
+                    .id("graph-settings-btn")
+                    .size(px(28.0))
+                    .rounded_full()
+                    .border_1()
+                    .border_color(theme.line)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .cursor_pointer()
+                    .hover(move |style| style.bg(theme.surface_hover))
+                    .on_click(move |_ev, window, cx| {
+                        let _ = entity_settings.update(cx, |view, cx| {
+                            let modal = view.graph_settings.clone();
+                            modal.update(cx, |m, cx| m.open(window, cx));
+                            cx.notify();
+                        });
+                    })
+                    .child(icon("lucide/settings-2", 14.0, theme.text_secondary)),
+            )
             .child(
                 div()
                     .id("graph-terminal-btn")
@@ -1676,27 +1692,7 @@ impl GraphView {
                         )
                     }),
             )
-            .child(
-                div()
-                    .id("graph-settings-btn")
-                    .size(px(28.0))
-                    .rounded_full()
-                    .border_1()
-                    .border_color(theme.line)
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .cursor_pointer()
-                    .hover(move |style| style.bg(theme.surface_hover))
-                    .on_click(move |_ev, window, cx| {
-                        let _ = entity_settings.update(cx, |view, cx| {
-                            let modal = view.graph_settings.clone();
-                            modal.update(cx, |m, cx| m.open(window, cx));
-                            cx.notify();
-                        });
-                    })
-                    .child(icon("lucide/settings-2", 14.0, theme.text_secondary)),
-            );
+;
         bar
     }
 
@@ -1841,6 +1837,7 @@ impl GraphView {
 
         div()
             .absolute()
+            .occlude()
             .left(px(8.0))
             .right(px(8.0))
             .bottom(px(8.0))

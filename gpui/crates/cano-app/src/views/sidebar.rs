@@ -15,7 +15,7 @@ use gpui::prelude::*;
 use gpui::{
     App, Context, Div, Entity, FocusHandle, Hsla, IntoElement, KeyDownEvent, MouseButton,
     MouseMoveEvent, Render, ScrollStrategy, SharedString, Stateful, UniformListScrollHandle,
-    Window, div, img, px, uniform_list,
+    Window, deferred, div, img, px, uniform_list,
 };
 
 use cano_core::git::refs::{BranchInfo, BranchList, StashEntry, TagRef};
@@ -24,7 +24,7 @@ use crate::graph::format::format_date_pattern;
 use crate::state::feedback::{ConfirmAction, Feedback, PromptAction, PromptRequest, ToastKind};
 use crate::state::repo::RepoStore;
 use crate::state::ui::UiSettings;
-use crate::state::updater::{UpdateStatus, UpdaterStore};
+use crate::state::updater::UpdateStatus;
 use crate::theme::{self, Theme};
 use crate::ui::icon::{LOGO_PATH, icon};
 use crate::ui::menu::{ContextMenu, MenuEntry, MenuHeader, MenuItem, MenuState, MenuTone};
@@ -37,7 +37,6 @@ pub struct SidebarDeps {
     pub repos: Entity<RepoStore>,
     pub ui: Entity<UiSettings>,
     pub feedback: Entity<Feedback>,
-    pub core: Arc<cano_core::state::AppState>,
     pub data_dir: std::path::PathBuf,
     pub graph: Entity<GraphView>,
     pub changes: Entity<ChangesPanel>,
@@ -58,7 +57,6 @@ pub struct SidebarView {
     repos: Entity<RepoStore>,
     ui: Entity<UiSettings>,
     feedback: Entity<Feedback>,
-    core: Arc<cano_core::state::AppState>,
     data_dir: std::path::PathBuf,
     graph: Entity<GraphView>,
     changes: Entity<ChangesPanel>,
@@ -67,17 +65,14 @@ pub struct SidebarView {
     updater: Entity<crate::state::updater::UpdaterStore>,
     search_input: Entity<TextInput>,
     focus_handles: [FocusHandle; 4],
-    rail_focus: FocusHandle,
     scrolls: [UniformListScrollHandle; 4],
     focus_idx: [Option<usize>; 4],
-    body_tops: [f32; 4],
     last_click: Option<(usize, usize, Instant)>,
     peek_open: bool,
     peek_pinned: bool,
     peek_focus_pending: bool,
     peek_section: usize,
     hover_seq: u64,
-    rail_active: usize,
     /// Wired by RootView after construction (opens the Settings placeholder until Phase 7).
     pub on_settings: Option<Rc<dyn Fn(crate::state::feedback::SettingsTabKind, &mut Window, &mut App)>>,
 }
@@ -97,7 +92,6 @@ impl SidebarView {
             repos: deps.repos,
             ui: deps.ui,
             feedback: deps.feedback,
-            core: deps.core,
             data_dir: deps.data_dir,
             graph: deps.graph,
             changes: deps.changes,
@@ -111,7 +105,6 @@ impl SidebarView {
                 cx.focus_handle(),
                 cx.focus_handle(),
             ],
-            rail_focus: cx.focus_handle(),
             scrolls: [
                 UniformListScrollHandle::default(),
                 UniformListScrollHandle::default(),
@@ -119,14 +112,12 @@ impl SidebarView {
                 UniformListScrollHandle::default(),
             ],
             focus_idx: [None; 4],
-            body_tops: [0.0; 4],
             last_click: None,
             peek_open: false,
             peek_pinned: false,
             peek_focus_pending: false,
             peek_section: LOCAL,
             hover_seq: 0,
-            rail_active: 0,
             on_settings: None,
         }
     }
@@ -156,10 +147,6 @@ impl SidebarView {
             .active_tab()
             .map(|t| t.branch.clone())
             .unwrap_or_default()
-    }
-
-    pub fn is_peek_open(&self) -> bool {
-        self.peek_open
     }
 
     /// Escape routing from RootView: close the peek panel. Returns true when handled.
@@ -326,20 +313,6 @@ impl SidebarView {
         );
     }
 
-    pub fn checkout_commit_hash(&self, cx: &mut Context<Self>, hash: &str) {
-        let Some(repo) = self.active_repo(cx) else { return };
-        let short: String = hash.chars().take(7).collect();
-        ops::checkout_flow(
-            cx,
-            &self.ops(),
-            &self.ui.clone(),
-            repo,
-            hash.to_string(),
-            false,
-            short,
-        );
-    }
-
     fn ask_confirm(&self, cx: &mut Context<Self>, message: String, label: &str, action: ConfirmAction) {
         self.feedback
             .update(cx, |feedback, _| feedback.ask_confirm(message, label, action));
@@ -489,11 +462,6 @@ impl SidebarView {
             return;
         }
         ops::merge_flow(cx, &self.ops(), repo, source.to_string(), target);
-    }
-
-    pub fn cherry_pick_onto_flow(&self, cx: &mut Context<Self>, hash: &str, target: &str) {
-        let Some(repo) = self.active_repo(cx) else { return };
-        ops::cherry_pick_flow(cx, &self.ops(), repo, hash.to_string(), target.to_string());
     }
 
     pub fn create_branch_flow(&self, cx: &mut Context<Self>, start: Option<String>) {
@@ -1133,7 +1101,6 @@ impl SidebarView {
                         index: stash.index,
                         message: stash.message.clone(),
                         repo: self.active_repo(cx).unwrap_or_default(),
-                        date: stash.date.clone(),
                     })
                 };
                 self.changes.update(cx, |changes, cx| changes.set_stash_view(cx, next));
@@ -1281,7 +1248,6 @@ impl SidebarView {
             query,
             searching: !self.search_input.read(cx).value().trim().is_empty(),
             selected_stash: self.changes.read(cx).stash_view_hash(),
-            entity: cx.entity(),
         })
     }
 }
@@ -1324,7 +1290,6 @@ struct SidebarSnap {
     query: String,
     searching: bool,
     selected_stash: Option<String>,
-    entity: Entity<SidebarView>,
 }
 
 impl Render for SidebarView {
@@ -1458,11 +1423,9 @@ impl SidebarView {
                 }))
                 .child(icon("lucide/settings", 18.0, theme.text_secondary)),
         );
-        // Keyboard: arrows cycle rail icons (+settings), Enter opens pinned.
-        // (Focus handle tracked on the rail column; click focuses it via mouse_down in GPUI.)
-        let _ = &self.rail_focus;
         if self.peek_open {
-            rail = rail.child(self.render_panel(cx, theme, scale, ui, true));
+            // Deferred so the panel paints over the graph (the Vue peek's z-index: 8) instead of under it.
+            rail = rail.child(deferred(self.render_panel(cx, theme, scale, ui, true)).with_priority(1));
         }
         rail
     }
@@ -1489,6 +1452,7 @@ impl SidebarView {
         panel = if peek {
             panel
                 .absolute()
+                .occlude()
                 .left(px(0.0))
                 .top(px(0.0))
                 .w(px(ui.sidebar_width))

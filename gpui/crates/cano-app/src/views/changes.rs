@@ -229,8 +229,8 @@ fn status_color(theme: &Theme, status: &str) -> Hsla {
     match status {
         "A" | "?" => theme.green,
         "D" | "U" => theme.red,
-        "R" => theme.purple,
-        "M" => theme.orange,
+        // Renames and copies share the modified colour (Vue `badgeClass`).
+        "M" | "R" | "C" => theme.orange,
         _ => theme.text_muted,
     }
 }
@@ -316,6 +316,22 @@ enum RowClick {
     Conflict,
 }
 
+impl RowClick {
+    /// Whether the open diff (by its source) is this row's diff.
+    fn shows(&self, source: &crate::views::diff::DiffSource) -> bool {
+        use crate::views::diff::DiffSource;
+        match (self, source) {
+            (RowClick::Workdir { staged }, DiffSource::Workdir { staged: shown }) => staged == shown,
+            (RowClick::Commit { hash }, DiffSource::Commit { hash: shown }) => hash == shown,
+            (RowClick::Stash { hash }, DiffSource::Stash { hash: shown }) => hash == shown,
+            _ => false,
+        }
+    }
+}
+
+/// Hover group of a file-list row; its hover reveals the row's action buttons.
+const ROW_GROUP: &str = "chg-file-row";
+
 /// Everything the file context menu needs about the row it was opened on (FileContextMenu props).
 #[derive(Clone)]
 struct FileMenuInfo {
@@ -376,7 +392,6 @@ pub struct StashView {
     pub index: u32,
     pub message: String,
     pub repo: String,
-    pub date: String,
 }
 
 pub struct ChangesPanel {
@@ -387,6 +402,8 @@ pub struct ChangesPanel {
     data_dir: PathBuf,
     graph: Entity<GraphView>,
     diff: Entity<crate::views::diff::DiffView>,
+    /// File + source of the open diff: that row is drawn selected and keeps its actions visible (Vue `.file-row.selected`).
+    open_file: Option<(String, crate::views::diff::DiffSource)>,
     preview: Entity<FilePreview>,
     blame: Entity<BlameModal>,
     history: Entity<FileHistoryModal>,
@@ -443,6 +460,15 @@ impl ChangesPanel {
         .detach();
         let message_obs = message.clone();
         cx.observe(&message_obs, |_, _, cx| cx.notify()).detach();
+        // Re-render only when the open diff switches file, not on every diff scroll or find keystroke.
+        cx.observe(&deps.diff, |view, diff, cx| {
+            let shown = diff.read(cx).shown();
+            if shown != view.open_file {
+                view.open_file = shown;
+                cx.notify();
+            }
+        })
+        .detach();
         let ai_config = cano_core::ai::get_config(&deps.data_dir);
         ChangesPanel {
             repos: deps.repos,
@@ -452,6 +478,7 @@ impl ChangesPanel {
             data_dir: deps.data_dir,
             graph: deps.graph,
             diff: deps.diff,
+            open_file: None,
             preview: deps.preview,
             blame: deps.blame,
             history: deps.history,
@@ -498,15 +525,26 @@ impl ChangesPanel {
                 }
                 return;
             };
-            match repos.details_cached(&hash) {
-                Some(details) => (Some(hash), details.message.clone()),
-                None => (Some(hash), String::new()),
+            {
+                let message = repos.details_cached(&hash).map(|details| details.message.clone());
+                (hash, message)
             }
         };
-        if self.summary_for != hash {
-            self.summary_for = hash;
-            let summary = self.summary.clone();
-            summary.update(cx, |input, cx| input.set_value_programmatic(message, cx));
+        let summary = self.summary.clone();
+        match message {
+            // Details still loading: show an empty box, and only remember a hash once its message is in, so the
+            // message lands when the details arrive (remembering it here left the box empty for good).
+            None => {
+                if self.summary_for.take().is_some() {
+                    summary.update(cx, |input, cx| input.set_value_programmatic(String::new(), cx));
+                }
+            }
+            Some(message) => {
+                if self.summary_for.as_ref() != Some(&hash) {
+                    self.summary_for = Some(hash);
+                    summary.update(cx, |input, cx| input.set_value_programmatic(message, cx));
+                }
+            }
         }
     }
 
@@ -1905,9 +1943,9 @@ impl ChangesPanel {
             .child(
                 div()
                     .text_size(px(11.0 * scale))
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .font_weight(gpui::FontWeight::BOLD)
                     .text_color(theme.text_muted)
-                    .child(title.to_string()),
+                    .child(title.to_uppercase()),
             )
             .child(div().flex_1())
             .child(
@@ -1938,6 +1976,7 @@ impl ChangesPanel {
         let menu_group = group.to_string();
         div()
             .id(SharedString::from(format!("chg-dir-{group}-{}", row.path)))
+            .group(ROW_GROUP)
             .h(px(26.0))
             .mx(px(6.0))
             .pl(px(6.0 + row.depth as f32 * 14.0))
@@ -1994,7 +2033,7 @@ impl ChangesPanel {
                     .text_color(theme.text_muted)
                     .child(row.count.to_string()),
             )
-            .children(actions)
+            .child(div().flex().items_center().gap_1().children(actions).invisible().group_hover(ROW_GROUP, |style| style.visible()))
     }
 
     fn file_row(
@@ -2021,6 +2060,15 @@ impl ChangesPanel {
                 .solo_files
                 .as_ref()
                 .is_some_and(|set| !set.is_empty() && !set.contains(&row.path));
+        let selected = self.open_file.as_ref().is_some_and(|(file, source)| file == &row.path && click.shows(source));
+        // Stage/discard buttons appear on hover or on the selected row; stats and Resolve stay visible (Vue `.file-row .icon-btn`).
+        let hover_actions = matches!(click, RowClick::Workdir { .. }) && !selected;
+        let tail = div()
+            .flex()
+            .items_center()
+            .gap_1()
+            .children(tail)
+            .when(hover_actions, |actions| actions.invisible().group_hover(ROW_GROUP, |style| style.visible()));
         div()
             .id(SharedString::from(format!("{id_prefix}-{}", row.path)))
             .h(px(26.0))
@@ -2028,6 +2076,10 @@ impl ChangesPanel {
             .pl(px(6.0 + row.depth as f32 * 14.0))
             .pr(px(6.0))
             .rounded(px(6.0))
+            .group(ROW_GROUP)
+            .border_l_2()
+            .border_color(if selected { theme.teal } else { theme::with_alpha(theme.teal, 0.0) })
+            .when(selected, |row| row.bg(theme.surface_selected))
             .flex()
             .items_center()
             .gap_1()
@@ -2051,7 +2103,8 @@ impl ChangesPanel {
                     .text_size(px(11.0 * scale))
                     .font_weight(gpui::FontWeight::BOLD)
                     .text_color(status_color(theme, badge))
-                    .child(badge.to_string()),
+                    // Untracked files read as added, as in the Vue panel.
+                    .child(if badge == "?" { "A".to_string() } else { badge.to_string() }),
             )
             .child(
                 div()
@@ -2069,7 +2122,7 @@ impl ChangesPanel {
                     })
                     .child(row.name.clone()),
             )
-            .children(tail)
+            .child(tail)
     }
 
     fn ignored_rows(
@@ -2902,6 +2955,7 @@ impl ChangesPanel {
                 let mode_now = ui.ai_commit_mode.clone();
                 let mut menu = div()
                     .absolute()
+                    .occlude()
                     .bottom(px(34.0))
                     .right_0()
                     .min_w(px(190.0))
@@ -3183,12 +3237,12 @@ impl ChangesPanel {
                     .gap_1()
                     .text_size(px(11.0 * scale))
                     .child(if file.additions > 0 {
-                        div().text_color(theme.green).child(format!("+{}", file.additions)).into_any_element()
+                        div().text_color(theme.green).child(format!("+{}", group_thousands(file.additions as u64))).into_any_element()
                     } else {
                         div().into_any_element()
                     })
                     .child(if file.deletions > 0 {
-                        div().text_color(theme.red).child(format!("-{}", file.deletions)).into_any_element()
+                        div().text_color(theme.red).child(format!("−{}", group_thousands(file.deletions as u64))).into_any_element()
                     } else {
                         div().into_any_element()
                     });
@@ -3310,12 +3364,12 @@ impl ChangesPanel {
                     .gap_1()
                     .text_size(px(11.0 * scale))
                     .child(if file.additions > 0 {
-                        div().text_color(theme.green).child(format!("+{}", file.additions)).into_any_element()
+                        div().text_color(theme.green).child(format!("+{}", group_thousands(file.additions as u64))).into_any_element()
                     } else {
                         div().into_any_element()
                     })
                     .child(if file.deletions > 0 {
-                        div().text_color(theme.red).child(format!("-{}", file.deletions)).into_any_element()
+                        div().text_color(theme.red).child(format!("−{}", group_thousands(file.deletions as u64))).into_any_element()
                     } else {
                         div().into_any_element()
                     });
@@ -3501,5 +3555,31 @@ mod tests {
         assert_eq!(rows[0].name, "node_modules/");
         assert!(!rows[0].is_dir);
         assert!(rows[1].is_dir);
+    }
+}
+
+/// `6000` → `6,000`, like the Vue panel's `toLocaleString()` on line counts.
+fn group_thousands(value: u64) -> String {
+    let digits = value.to_string();
+    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(digit);
+    }
+    out
+}
+
+#[cfg(test)]
+mod group_thousands_tests {
+    use super::group_thousands;
+
+    #[test]
+    fn inserts_commas_every_three_digits() {
+        assert_eq!(group_thousands(0), "0");
+        assert_eq!(group_thousands(999), "999");
+        assert_eq!(group_thousands(6000), "6,000");
+        assert_eq!(group_thousands(1234567), "1,234,567");
     }
 }

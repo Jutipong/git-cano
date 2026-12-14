@@ -16,8 +16,8 @@ use std::sync::Arc;
 
 use gpui::prelude::*;
 use gpui::{
-    App, ClickEvent, Context, Div, Entity, FocusHandle, Focusable, Hsla, IntoElement,
-    KeyDownEvent, Render, SharedString, Stateful, Window, div, px,
+    App, ClickEvent, Context, Entity, Focusable, Hsla, IntoElement,
+    KeyDownEvent, Render, SharedString, Window, div, px,
 };
 
 use cano_core::state::AppState as CoreState;
@@ -113,7 +113,6 @@ enum PaletteAction {
 
 #[derive(Clone)]
 struct PaletteItem {
-    id: String,
     label: String,
     description: String,
     group: Option<String>,
@@ -259,7 +258,7 @@ impl CommandPalette {
         .detach();
     }
 
-    fn ops(&self, cx: &Context<Self>) -> OpDeps {
+    fn ops(&self, _cx: &Context<Self>) -> OpDeps {
         OpDeps {
             feedback: self.feedback.clone(),
             repos: self.repos.clone(),
@@ -307,11 +306,10 @@ impl CommandPalette {
         let ws = self.workspaces.read(cx);
         let multiple_ws = ws.names.len() > 1;
         let mut items: Vec<PaletteItem> = Vec::new();
-        let mut push = |item: PaletteItem, items: &mut Vec<PaletteItem>| items.push(item);
+        let push = |item: PaletteItem, items: &mut Vec<PaletteItem>| items.push(item);
         if has_repo {
             push(
                 PaletteItem {
-                    id: "pull".into(),
                     label: "Pull".into(),
                     description: "Bring remote changes into this branch".into(),
                     group: Some("Sync".into()),
@@ -328,7 +326,6 @@ impl CommandPalette {
             );
             push(
                 PaletteItem {
-                    id: "push".into(),
                     label: "Push".into(),
                     description: "Send local commits to the remote".into(),
                     group: Some("Sync".into()),
@@ -345,7 +342,6 @@ impl CommandPalette {
             );
             push(
                 PaletteItem {
-                    id: "fetch".into(),
                     label: "Fetch".into(),
                     description: "Update remote branches and tags".into(),
                     group: Some("Sync".into()),
@@ -363,7 +359,6 @@ impl CommandPalette {
         }
         push(
             PaletteItem {
-                id: "repo".into(),
                 label: "Repo…".into(),
                 description: if multiple_ws {
                     "Open a repository from any workspace".into()
@@ -384,7 +379,6 @@ impl CommandPalette {
         );
         push(
             PaletteItem {
-                id: "branch".into(),
                 label: "Branch…".into(),
                 description: "Checkout a local branch".into(),
                 group: Some("Go to".into()),
@@ -402,7 +396,6 @@ impl CommandPalette {
         if multiple_ws {
             push(
                 PaletteItem {
-                    id: "workspace".into(),
                     label: "Workspace…".into(),
                     description: "Switch to another workspace".into(),
                     group: Some("Go to".into()),
@@ -421,7 +414,6 @@ impl CommandPalette {
         if has_repo {
             push(
                 PaletteItem {
-                    id: "openin".into(),
                     label: "Open in…".into(),
                     description: "Open this repository in an external app".into(),
                     group: Some("Go to".into()),
@@ -440,7 +432,6 @@ impl CommandPalette {
         if self.ai_can_run(cx) {
             push(
                 PaletteItem {
-                    id: "ai".into(),
                     label: "AI…".into(),
                     description: "Generate a commit message".into(),
                     group: Some("Actions".into()),
@@ -458,7 +449,6 @@ impl CommandPalette {
         }
         push(
             PaletteItem {
-                id: "openRepo".into(),
                 label: "Open repository".into(),
                 description: "Pick a folder on disk".into(),
                 group: Some("Actions".into()),
@@ -480,7 +470,6 @@ impl CommandPalette {
         if has_files {
             push(
                 PaletteItem {
-                    id: "stash".into(),
                     label: "Stash changes".into(),
                     description: "Save uncommitted work to a new stash".into(),
                     group: Some("Actions".into()),
@@ -499,7 +488,6 @@ impl CommandPalette {
         if has_repo {
             push(
                 PaletteItem {
-                    id: "reflog".into(),
                     label: "Reflog".into(),
                     description: "Recover lost history".into(),
                     group: Some("Actions".into()),
@@ -516,7 +504,6 @@ impl CommandPalette {
             );
             push(
                 PaletteItem {
-                    id: "terminal".into(),
                     label: "Terminal".into(),
                     description: "Open, or show/hide this repo’s shells".into(),
                     group: Some("Actions".into()),
@@ -534,7 +521,6 @@ impl CommandPalette {
             let mini = self.ui.read(cx).sidebar_mini;
             push(
                 PaletteItem {
-                    id: "sidebarMini".into(),
                     label: if mini { "Sidebar: expand".into() } else { "Sidebar: collapse to mini".into() },
                     description: if mini {
                         "Bring back the full sidebar".into()
@@ -556,7 +542,6 @@ impl CommandPalette {
         }
         push(
             PaletteItem {
-                id: "terminalKillAll".into(),
                 label: "Terminal Kill All".into(),
                 description: "End every shell of every repository".into(),
                 group: Some("App".into()),
@@ -573,7 +558,6 @@ impl CommandPalette {
         );
         push(
             PaletteItem {
-                id: "settings".into(),
                 label: "Settings".into(),
                 description: SettingsTabKind::ALL.iter().map(|t| t.label()).collect::<Vec<_>>().join(", "),
                 group: Some("App".into()),
@@ -624,7 +608,6 @@ impl CommandPalette {
                     None
                 };
                 out.push(PaletteItem {
-                    id: format!("{ws_name}\u{0}{path}"),
                     label: name,
                     description: path.clone(),
                     group: None,
@@ -653,7 +636,7 @@ impl CommandPalette {
         out
     }
 
-    fn branch_items(&self, cx: &App) -> Vec<PaletteItem> {
+    fn branch_items(&self, _cx: &App) -> Vec<PaletteItem> {
         let Some(list) = &self.branch_list else {
             return Vec::new();
         };
@@ -678,7 +661,6 @@ impl CommandPalette {
                     }
                 }
                 PaletteItem {
-                    id: branch.name.clone(),
                     label: branch.name.clone(),
                     description: desc_parts.join(" · "),
                     group: None,
@@ -700,7 +682,6 @@ impl CommandPalette {
         ws.names
             .iter()
             .map(|name| PaletteItem {
-                id: name.clone(),
                 label: name.clone(),
                 description: String::new(),
                 group: None,
@@ -719,7 +700,6 @@ impl CommandPalette {
     fn ai_items(&self, theme: &Theme) -> Vec<PaletteItem> {
         vec![
             PaletteItem {
-                id: "aiGenerate".into(),
                 label: "AI: Generate message".into(),
                 description: "Fill in the message only".into(),
                 group: None,
@@ -733,7 +713,6 @@ impl CommandPalette {
                 action: PaletteAction::AiRun("off"),
             },
             PaletteItem {
-                id: "aiGenerateCommit".into(),
                 label: "AI: Generate message & commit".into(),
                 description: "Then commit right away".into(),
                 group: None,
@@ -747,7 +726,6 @@ impl CommandPalette {
                 action: PaletteAction::AiRun("commit"),
             },
             PaletteItem {
-                id: "aiGenerateCommitPush".into(),
                 label: "AI: Generate message & commit & push".into(),
                 description: "Then commit and push to the remote".into(),
                 group: None,
@@ -770,7 +748,6 @@ impl CommandPalette {
         let targets = cano_core::open_in::open_in_targets(&repo);
         let mut items = vec![
             PaletteItem {
-                id: "openin-folder".into(),
                 label: "Open in: Folder".into(),
                 description: String::new(),
                 group: None,
@@ -784,7 +761,6 @@ impl CommandPalette {
                 action: PaletteAction::OpenIn("folder"),
             },
             PaletteItem {
-                id: "openin-terminal".into(),
                 label: "Open in: Terminal".into(),
                 description: String::new(),
                 group: None,
@@ -798,7 +774,6 @@ impl CommandPalette {
                 action: PaletteAction::OpenIn("terminal"),
             },
             PaletteItem {
-                id: "openin-vscode".into(),
                 label: "Open in: VS Code".into(),
                 description: String::new(),
                 group: None,
@@ -814,7 +789,6 @@ impl CommandPalette {
         ];
         if targets.kiro.is_some() {
             items.push(PaletteItem {
-                id: "openin-kiro".into(),
                 label: "Open in: Kiro".into(),
                 description: String::new(),
                 group: None,
@@ -830,7 +804,6 @@ impl CommandPalette {
         }
         if targets.visual_studio.is_some() {
             items.push(PaletteItem {
-                id: "openin-visualstudio".into(),
                 label: "Open in: Visual Studio".into(),
                 description: String::new(),
                 group: None,
@@ -846,7 +819,6 @@ impl CommandPalette {
         }
         if targets.rider.is_some() {
             items.push(PaletteItem {
-                id: "openin-rider".into(),
                 label: "Open in: Rider".into(),
                 description: String::new(),
                 group: None,
@@ -863,11 +835,10 @@ impl CommandPalette {
         items
     }
 
-    fn settings_items(&self, theme: &Theme) -> Vec<PaletteItem> {
+    fn settings_items(&self, _theme: &Theme) -> Vec<PaletteItem> {
         SettingsTabKind::ALL
             .iter()
             .map(|tab| PaletteItem {
-                id: format!("settings:{}", tab.label().to_lowercase()),
                 label: tab.label().to_string(),
                 description: "Settings tab".to_string(),
                 group: None,
@@ -922,7 +893,7 @@ impl CommandPalette {
         }
         let cap = 8usize;
         let mut sections: Vec<(Option<String>, Vec<PaletteItem>)> = Vec::new();
-        let mut add = |title: &str, items: Vec<PaletteItem>, sections: &mut Vec<(Option<String>, Vec<PaletteItem>)>| {
+        let add = |title: &str, items: Vec<PaletteItem>, sections: &mut Vec<(Option<String>, Vec<PaletteItem>)>| {
             if !items.is_empty() {
                 sections.push((Some(title.to_string()), items));
             }
@@ -1237,7 +1208,7 @@ impl Render for CommandPalette {
         }
         let active_item = flat.get(self.active).cloned();
 
-        let multiple_ws = self.workspaces.read(cx).names.len() > 1;
+        let _multiple_ws = self.workspaces.read(cx).names.len() > 1;
         // Field row: back chip in drill modes, the search input, muted context.
         let mut field_row = div().w_full().h_full().flex().items_center().gap_2();
         if let Some(chip) = self.mode.chip_label() {
@@ -1476,6 +1447,7 @@ impl Render for CommandPalette {
         div()
             .id("palette-overlay")
             .absolute()
+            .occlude()
             .left_0()
             .top_0()
             .right_0()

@@ -15,7 +15,6 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use gpui::prelude::*;
 use gpui::{Context, Entity};
 
 use crate::runtime;
@@ -225,9 +224,10 @@ pub fn can_auto() -> bool {
 }
 
 fn verify_signature(data: &[u8], signature_text: &str) -> bool {
-    let Some(key) = updater_pubkey() else {
-        return false;
-    };
+    updater_pubkey().is_some_and(|key| verify_with_key(key, data, signature_text))
+}
+
+fn verify_with_key(key: &str, data: &[u8], signature_text: &str) -> bool {
     let Ok(public_key) = minisign_verify::PublicKey::from_base64(key) else {
         return false;
     };
@@ -283,6 +283,22 @@ fn version_of(tag: &str) -> String {
     tag.trim_start_matches(['v', 'V']).to_string()
 }
 
+/// The Settings → Updates status line (GeneralSettings.vue `updateStatus`); `None` keeps the default hint.
+pub fn status_text(status: &UpdateStatus) -> Option<String> {
+    let current = env!("CARGO_PKG_VERSION");
+    match status {
+        UpdateStatus::Idle => None,
+        UpdateStatus::Checking => Some("Checking…".into()),
+        UpdateStatus::Available { version, .. } => Some(format!("Update available: v{current} → {version}")),
+        UpdateStatus::Downloading { pct, .. } => Some(format!("Downloading… {pct}%")),
+        UpdateStatus::Downloaded { tag, .. } => {
+            Some(format!("Ready to install {} — restart to apply", version_of(tag)))
+        }
+        UpdateStatus::UpToDate => Some(format!("You're up to date (v{current})")),
+        UpdateStatus::Error(message) => Some(format!("Check failed: {message}")),
+    }
+}
+
 impl UpdaterStore {
     pub fn new(cx: &mut Context<Self>, deps: UpdaterDeps) -> UpdaterStore {
         let _ = cx;
@@ -291,10 +307,6 @@ impl UpdaterStore {
             status: UpdateStatus::Idle,
             check_seq: 0,
         }
-    }
-
-    pub fn can_auto(&self) -> bool {
-        can_auto()
     }
 
     /// Fetch the release list and compare (the renderer's `checkForUpdate`).
@@ -537,8 +549,9 @@ fn open_in_browser(url: &str) {
     }
     #[cfg(windows)]
     {
-        let _ = std::process::Command::new("cmd")
-            .args(["/C", "start", "", url])
+        // explorer.exe takes the URL as one argument; `cmd /c start` would run anything after a `&` in it.
+        let _ = std::process::Command::new("explorer.exe")
+            .arg(url)
             .spawn();
     }
     #[cfg(target_os = "macos")]
@@ -554,6 +567,19 @@ fn open_in_browser(url: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn signature_check_accepts_only_the_signed_bytes() {
+        let keys = minisign::KeyPair::generate_unencrypted_keypair(minisign::KeyAlgorithm::Ed25519).unwrap();
+        let setup = b"setup.exe bytes";
+        let signature = minisign::sign(Some(&keys.pk), &keys.sk, &setup[..], None, None).unwrap().into_string();
+        let key = keys.pk.to_base64();
+        assert!(verify_with_key(&key, setup, &signature));
+        assert!(!verify_with_key(&key, b"tampered bytes", &signature));
+        assert!(!verify_with_key(&key, setup, "not a signature"));
+        let other = minisign::KeyPair::generate_unencrypted_keypair(minisign::KeyAlgorithm::Ed25519).unwrap();
+        assert!(!verify_with_key(&other.pk.to_base64(), setup, &signature));
+    }
 
     #[test]
     fn compare_versions_orders_the_release_lines() {

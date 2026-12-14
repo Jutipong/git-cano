@@ -205,7 +205,7 @@ impl Default for UiSettings {
             sidebar_section_heights: BTreeMap::new(),
             commit_columns: CommitColumns::default(),
             commit_date_format: "dd/MM/yyyy HH:mm".into(),
-            lane_palette: "vivid".into(),
+            lane_palette: crate::graph::palettes::DEFAULT_LANE_PALETTE.into(),
             shortcut_overrides: BTreeMap::new(),
         }
     }
@@ -322,11 +322,6 @@ impl UiSettings {
         }
     }
 
-    pub fn set_theme(&mut self, name: ThemeName) {
-        self.theme = name.as_str().to_string();
-        self.save();
-    }
-
     /// Steps the app zoom one slot through `ZOOM_OPTIONS` (`stepZoom` in the Vue store).
     pub fn step_zoom(&mut self, direction: i32) {
         let idx = ZOOM_OPTIONS
@@ -398,7 +393,8 @@ mod tests {
     fn save_and_load_round_trip_and_burst_holds_writes() {
         let dir = temp_dir("roundtrip");
         let mut ui = UiSettings::load(dir.clone());
-        ui.set_theme(ThemeName::Dark);
+        ui.theme = "dark".into();
+        ui.save();
         let reloaded = UiSettings::load(dir.clone());
         assert_eq!(reloaded.theme, "dark");
 

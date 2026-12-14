@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use gpui::prelude::*;
 use gpui::{
-    Context, Div, Entity, FocusHandle, Hsla, IntoElement, Render, SharedString, Window, div, px,
+    Context, Entity, FocusHandle, Hsla, IntoElement, Render, SharedString, Window, div, px,
 };
 
 use cano_core::state::AppState as CoreState;
@@ -32,7 +32,6 @@ struct PlanEntry {
     command: &'static str,
     hash: String,
     short_hash: String,
-    author: String,
     subject: String,
     message_input: Entity<TextInput>,
 }
@@ -188,7 +187,6 @@ impl RebaseEditor {
                                     command: "pick",
                                     hash: commit.hash,
                                     short_hash: commit.short_hash,
-                                    author: commit.author,
                                     subject,
                                     message_input,
                                 }
@@ -740,6 +738,7 @@ impl Render for RebaseEditor {
         div()
             .id("rebase-overlay")
             .absolute()
+            .occlude()
             .left_0()
             .top_0()
             .right_0()

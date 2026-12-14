@@ -516,14 +516,14 @@ fn build_rows(snap: &ConflictSnap) -> (Vec<PaneRow>, Vec<PaneRow>, Vec<PaneRow>)
 }
 
 impl Render for ConflictView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = theme::active(cx);
         let ui_snap = self.ui.read(cx).clone();
         let scale = (ui_snap.font_size as f32 / 14.0) * (ui_snap.zoom as f32 / 100.0);
         let Some(req) = self.request.clone() else {
             return div().into_any_element();
         };
-        let right_offset = ui_snap.right_panel_width + 12.0;
+        let right_offset = crate::views::panel_layout::right_panel_width(window, &ui_snap) + 12.0;
         let fullscreen = self.fullscreen;
         let (folder, name) = match req.file.rsplit_once('/') {
             Some((dir, file)) => (format!("{dir}/"), file.to_string()),
@@ -679,6 +679,7 @@ impl Render for ConflictView {
                         .min_w_0()
                         .flex()
                         .flex_col()
+                        .bg(theme.diff_bg)
                         .border_r_1()
                         .border_color(theme.line_soft)
                         .child(pane_head(&theme, scale, "OURS", &snap.ours_label))
@@ -699,6 +700,7 @@ impl Render for ConflictView {
                         .min_w_0()
                         .flex()
                         .flex_col()
+                        .bg(theme.diff_bg)
                         .border_r_1()
                         .border_color(theme.line_soft)
                         .child(pane_head(&theme, scale, "OUTPUT", "resolved"))
@@ -719,6 +721,7 @@ impl Render for ConflictView {
                         .min_w_0()
                         .flex()
                         .flex_col()
+                        .bg(theme.diff_bg)
                         .child(pane_head(&theme, scale, "THEIRS", &snap.theirs_label))
                         .child(
                             uniform_list("conflict-theirs", snap.theirs_rows.len(), move |range, _w, _cx| {
@@ -786,7 +789,7 @@ impl Render for ConflictView {
             .child(header)
             .child(body)
             .child(footer);
-        let mut wrap = div().id("conflict-overlay").absolute().child(card);
+        let mut wrap = div().id("conflict-overlay").absolute().occlude().child(card);
         wrap = if fullscreen {
             wrap.left(px(8.0)).right(px(8.0)).top(px(8.0)).bottom(px(8.0))
         } else {

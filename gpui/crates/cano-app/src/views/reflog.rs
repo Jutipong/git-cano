@@ -5,14 +5,14 @@
 
 use gpui::prelude::*;
 use gpui::{
-    Context, Div, Entity, FocusHandle, IntoElement, Render, SharedString, Window, div, px,
+    Context, Entity, FocusHandle, IntoElement, Render, SharedString, Window, div, px,
 };
 
 use crate::runtime;
 use crate::state::feedback::{ConfirmAction, Feedback};
 use crate::state::repo::RepoStore;
 use crate::state::ui::UiSettings;
-use crate::theme::{self, Theme};
+use crate::theme::{self};
 use crate::ui::icon::icon;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -429,6 +429,7 @@ impl Render for ReflogModal {
         div()
             .id("reflog-overlay")
             .absolute()
+            .occlude()
             .left_0()
             .top_0()
             .right_0()

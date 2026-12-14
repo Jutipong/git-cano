@@ -18,7 +18,7 @@ use gpui::{
 use cano_core::git::diff::{DiffLine, DiffMeta};
 
 use crate::runtime;
-use crate::state::feedback::{Feedback, ToastKind};
+use crate::state::feedback::Feedback;
 use crate::state::repo::RepoStore;
 use crate::state::ui::UiSettings;
 use crate::theme::{self, Theme};
@@ -26,11 +26,14 @@ use crate::ui::icon::icon;
 use crate::ui::text_input::TextInput;
 use crate::views::blame::{BlameModal, BlameRequest};
 use crate::views::diffplan::{self, ComparePlan, Segment, SplitPlan};
+use crate::views::highlight;
 use crate::views::history::{FileHistoryModal, HistoryRequest};
 use crate::views::preview::{FilePreview, PreviewRequest};
 
 pub const ROW_H: f32 = 20.0;
-const GUTTER_W: f32 = 46.0;
+const GUTTER_W: f32 = 58.0;
+/// Inline mode shows both line numbers (old | new), like the Vue inline view.
+const INLINE_GUTTER_W: f32 = 84.0;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum DiffSource {
@@ -127,6 +130,8 @@ pub struct DiffView {
     vscode_available: bool,
     worktree_exists: bool,
     wrap_cache: HashMap<(usize, usize), Vec<String>>,
+    /// Tokenizer contexts + word marks of the lines on screen, rebuilt only when those lines change.
+    analysis: Option<DiffAnalysis>,
     /// Set by toolbar counter/find handlers; consumed by render_body which owns the row mapping.
     pending_change_scroll: bool,
     pending_match_scroll: bool,
@@ -166,6 +171,7 @@ impl DiffView {
             vscode_available: false,
             worktree_exists: false,
             wrap_cache: HashMap::new(),
+            analysis: None,
             pending_change_scroll: false,
             pending_match_scroll: false,
         }
@@ -173,6 +179,11 @@ impl DiffView {
 
     pub fn is_open(&self) -> bool {
         self.request.is_some()
+    }
+
+    /// The file and source on screen, for the file list's selected row.
+    pub fn shown(&self) -> Option<(String, DiffSource)> {
+        self.request.as_ref().map(|r| (r.file.clone(), r.source.clone()))
     }
 
     pub fn toggle_fullscreen(&mut self, cx: &mut Context<Self>) {
@@ -473,84 +484,6 @@ pub fn is_browser_path(path: &str) -> bool {
     lower.ends_with(".html") || lower.ends_with(".htm") || lower.ends_with(".pdf")
 }
 
-/// Word-level change marks (simplified): the differing middle between the common character
-/// prefix and suffix of a del/add pair. Returns byte ranges to mark inside each side.
-pub fn mark_ranges(old: &str, new: &str) -> (Vec<(usize, usize)>, Vec<(usize, usize)>) {
-    let old_chars: Vec<(usize, char)> = old.char_indices().collect();
-    let new_chars: Vec<(usize, char)> = new.char_indices().collect();
-    let mut prefix = 0usize;
-    while prefix < old_chars.len().min(new_chars.len()) && old_chars[prefix].1 == new_chars[prefix].1 {
-        prefix += 1;
-    }
-    let mut suffix = 0usize;
-    while suffix < (old_chars.len() - prefix).min(new_chars.len() - prefix)
-        && old_chars[old_chars.len() - 1 - suffix].1 == new_chars[new_chars.len() - 1 - suffix].1
-    {
-        suffix += 1;
-    }
-    let range = |chars: &Vec<(usize, char)>, total_len: usize| -> Vec<(usize, usize)> {
-        let start = if prefix == 0 {
-            0
-        } else {
-            chars[prefix - 1].0 + chars[prefix - 1].1.len_utf8()
-        };
-        let end = if suffix == 0 {
-            total_len
-        } else {
-            chars[chars.len() - suffix].0
-        };
-        if end > start {
-            vec![(start, end)]
-        } else {
-            Vec::new()
-        }
-    };
-    let old_marks = if old.is_empty() && !new.is_empty() {
-        Vec::new()
-    } else {
-        range(&old_chars, old.len())
-    };
-    let new_marks = if new.is_empty() && !old.is_empty() {
-        Vec::new()
-    } else {
-        range(&new_chars, new.len())
-    };
-    (old_marks, new_marks)
-}
-
-/// Per-source-line mark ranges for every del/add pair, keyed by source index. Change blocks are
-/// del-run followed by add-run (the split plan's segmentation); pairs line up by index.
-pub fn compute_marks(lines: &[DiffLine]) -> HashMap<usize, Vec<(usize, usize)>> {
-    let mut marks: HashMap<usize, Vec<(usize, usize)>> = HashMap::new();
-    let mut i = 0usize;
-    while i < lines.len() {
-        if lines[i].kind != "del" {
-            // add-only runs have no counterpart to mark against
-            i += 1;
-            continue;
-        }
-        let del_start = i;
-        while i < lines.len() && lines[i].kind == "del" {
-            i += 1;
-        }
-        let del_end = i;
-        let add_start = i;
-        while i < lines.len() && lines[i].kind == "add" {
-            i += 1;
-        }
-        let add_end = i;
-        for k in 0..(del_end - del_start).min(add_end - add_start) {
-            let (old_marks, new_marks) = mark_ranges(body_of(&lines[del_start + k].text), body_of(&lines[add_start + k].text));
-            if !old_marks.is_empty() {
-                marks.insert(del_start + k, old_marks);
-            }
-            if !new_marks.is_empty() {
-                marks.insert(add_start + k, new_marks);
-            }
-        }
-    }
-    marks
-}
 
 /// Parse `@@ -a(,b)? +c(,d)? @@` → (old_start, new_start).
 fn parse_hunk_starts(text: &str) -> Option<(usize, usize)> {
@@ -567,10 +500,6 @@ fn parse_hunk_starts(text: &str) -> Option<(usize, usize)> {
         (Some(o), Some(n)) => Some((o, n)),
         _ => None,
     }
-}
-
-fn is_truncation_marker(line: &DiffLine) -> bool {
-    line.kind == "meta" && line.text.starts_with(". truncated")
 }
 
 fn is_diff_header_meta(line: &DiffLine) -> bool {
@@ -607,12 +536,13 @@ impl Render for DiffView {
             return div().into_any_element();
         };
         let window_width = window.bounds().size.width.to_i32() as f32;
-        let right_offset = ui_snap.right_panel_width + 12.0;
+        let right_offset = crate::views::panel_layout::right_panel_width(window, &ui_snap) + 12.0;
         let fullscreen = self.fullscreen;
         let card_wrap = |card: Div| -> gpui::Stateful<Div> {
             let mut wrap = div()
                 .id("diff-overlay")
                 .absolute()
+                .occlude()
                 .child(card);
             wrap = if fullscreen {
                 wrap.left(px(8.0)).right(px(8.0)).top(px(8.0)).bottom(px(8.0))
@@ -665,8 +595,9 @@ impl Render for DiffView {
 pub(crate) fn os_open(path: &std::path::Path) -> Result<(), String> {
     #[cfg(windows)]
     {
-        std::process::Command::new("cmd")
-            .args(["/c", "start", "", &path.to_string_lossy()])
+        // explorer.exe takes the path as one argument; `cmd /c start` would run anything after a `&` in a file name.
+        std::process::Command::new("explorer.exe")
+            .arg(path)
             .spawn()
             .map_err(|e| e.to_string())?;
         Ok(())
@@ -730,6 +661,16 @@ where
     btn
 }
 
+/// Per-load analysis of a diff: one sequential tokenizer pass and the word-level marks.
+struct DiffAnalysis {
+    lines: Arc<[DiffLine]>,
+    file: String,
+    contexts: Rc<Vec<(highlight::Section, highlight::TokState)>>,
+    lang: Rc<highlight::Lang>,
+    marks: Rc<HashMap<usize, Vec<(usize, usize)>>>,
+    gaps: Rc<HashMap<usize, usize>>,
+}
+
 /// Snapshot handed to the uniform_list row closure (rows are materialized visual rows).
 struct DiffSnap {
     source: Arc<[DiffLine]>,
@@ -739,11 +680,17 @@ struct DiffSnap {
     plan: Option<Rc<SplitPlan>>,
     compare: Option<Rc<ComparePlan>>,
     mode: String,
+    contexts: Rc<Vec<(highlight::Section, highlight::TokState)>>,
+    lang: Rc<highlight::Lang>,
+    /// Hidden-line counts before each hunk (source index of the hunk line).
+    gaps: Rc<HashMap<usize, usize>>,
     marks: Rc<HashMap<usize, Vec<(usize, usize)>>>,
     find: Rc<HashMap<usize, Vec<(usize, usize)>>>,
     find_current: Option<usize>,
     wrapped: Rc<HashMap<usize, Vec<String>>>,
     full_width: Option<bool>,
+    /// Hunk headers hidden (the default): compare mode draws a dashed rule at hunk boundaries instead.
+    headers_off: bool,
     /// (staged_view, unstage_label) for hunk staging buttons in inline mode.
     hunk_stage: Option<(bool, bool)>,
     /// Per source line: 1-based hunk ordinal the line belongs to (for stage buttons).
@@ -1112,7 +1059,7 @@ impl DiffView {
         let mode = ui.diff_view_mode.clone();
         let headers_off = !ui.diff_show_headers;
         let wrap_on = ui.diff_wrap && mode != "compare";
-        let right_offset = ui.right_panel_width + 12.0;
+        let right_offset = crate::views::panel_layout::right_panel_width(window, ui) + 12.0;
         let card_w = if self.fullscreen {
             window_width - 16.0
         } else {
@@ -1135,7 +1082,7 @@ impl DiffView {
                 .shape_line(SharedString::from(probe.to_string()), px(12.0 * scale), &[run], None);
             (line.x_for_index(probe.len()).as_f32() / 10.0).max(1.0)
         };
-        let cols_inline = (((card_w - GUTTER_W * scale - 24.0) / char_w).floor() as i64).max(8) as usize;
+        let cols_inline = (((card_w - INLINE_GUTTER_W * scale - 24.0) / char_w).floor() as i64).max(8) as usize;
         let cols_pane = (((pane_w - GUTTER_W * scale - 24.0) / char_w).floor() as i64).max(8) as usize;
 
         // Wrapped display texts per source line (only when wrap is on).
@@ -1218,6 +1165,21 @@ impl DiffView {
         } else {
             for plan_row in 0..plan.total_rows {
                 let srow = diffplan::split_row_at(&plan, &source, plan_row);
+                // Compare lists every plan row; each side is drawn as its own continuous run (see `diff_row`).
+                if mode == "compare" {
+                    // Headers off: the `diff --git`/`index`/`---`/`+++` rows go; they only sit above the first hunk, so the
+                    // side runs (anchored at the first visible plan row) skip them too.
+                    if headers_off && srow.hunk_header.is_some_and(is_diff_header_meta) {
+                        plan_to_visual.insert(plan_row, rows.len().saturating_sub(1));
+                        continue;
+                    }
+                    plan_to_visual.insert(plan_row, rows.len());
+                    for index in [srow.left_index, srow.right_index].into_iter().flatten() {
+                        src_to_visual.entry(index).or_insert(rows.len());
+                    }
+                    rows.push(VRow::Compare { row: plan_row });
+                    continue;
+                }
                 if let Some(header) = srow.hunk_header {
                     if header.kind == "hunk" && headers_off {
                         if let Some((_, new_start)) = parse_hunk_starts(&header.text) {
@@ -1330,6 +1292,24 @@ impl DiffView {
             _ => None,
         };
 
+        let file = self.request.as_ref().map(|r| r.file.clone()).unwrap_or_default();
+        let stale = self
+            .analysis
+            .as_ref()
+            .is_none_or(|a| !Arc::ptr_eq(&a.lines, &source) || a.file != file);
+        if stale {
+            let lang = highlight::Lang::for_file(&file);
+            self.analysis = Some(DiffAnalysis {
+                lines: source.clone(),
+                file,
+                contexts: Rc::new(highlight::line_contexts(&source, &lang)),
+                lang: Rc::new(lang),
+                marks: Rc::new(highlight::compute_marks(&source)),
+                gaps: Rc::new(hunk_gaps(&source)),
+            });
+        }
+        let analysis = self.analysis.as_ref().expect("analysis built above");
+
         let snap = DiffSnap {
             source: source.clone(),
             theme: *theme,
@@ -1338,11 +1318,15 @@ impl DiffView {
             plan: Some(Rc::new(plan)),
             compare: compare.map(Rc::new),
             mode: mode.clone(),
-            marks: Rc::new(compute_marks(&source)),
+            contexts: analysis.contexts.clone(),
+            lang: analysis.lang.clone(),
+            marks: analysis.marks.clone(),
+            gaps: analysis.gaps.clone(),
             find: Rc::new(find_ranges),
             find_current: current_match_src,
             wrapped: wrapped_rc,
             full_width: self.full_width_side,
+            headers_off,
             hunk_stage,
             hunk_ordinals: Rc::new(hunk_ordinals),
             entity: cx.entity(),
@@ -1353,7 +1337,8 @@ impl DiffView {
         let list_snap = snap.clone_snapshot();
         let list = uniform_list("diff-rows", count, move |range, window, _cx| {
             range
-                .map(|idx| diff_row(&list_snap, idx, window, &list_entity).into_any_element())
+                .clone()
+                .map(|idx| diff_row(&list_snap, idx, range.start, window, &list_entity).into_any_element())
                 .collect::<Vec<_>>()
         })
         .track_scroll(&scroll)
@@ -1454,11 +1439,15 @@ impl DiffSnap {
             plan: self.plan.clone(),
             compare: self.compare.clone(),
             mode: self.mode.clone(),
+            contexts: self.contexts.clone(),
+            lang: self.lang.clone(),
+            gaps: self.gaps.clone(),
             marks: self.marks.clone(),
             find: self.find.clone(),
             find_current: self.find_current,
             wrapped: self.wrapped.clone(),
             full_width: self.full_width,
+            headers_off: self.headers_off,
             hunk_stage: self.hunk_stage,
             hunk_ordinals: self.hunk_ordinals.clone(),
             entity: self.entity.clone(),
@@ -1512,59 +1501,102 @@ fn find_byte_ranges(body: &str, query: &str) -> Vec<(usize, usize)> {
     ranges
 }
 
+/// Byte offset in the tab-expanded display text for a byte offset into the raw line body (`display_text` turns each
+/// tab into four spaces).
+fn display_offset(body: &str, offset: usize) -> usize {
+    let offset = offset.min(body.len());
+    offset + body.as_bytes()[..offset].iter().filter(|b| **b == b'\t').count() * 3
+}
+
+fn token_color(theme: &Theme, tok: highlight::Tok) -> Hsla {
+    match tok {
+        highlight::Tok::Comment => theme.tok_comment,
+        highlight::Tok::String => theme.tok_string,
+        highlight::Tok::Number => theme.tok_number,
+        highlight::Tok::Keyword => theme.tok_keyword,
+        highlight::Tok::Function => theme.tok_function,
+        highlight::Tok::Param => theme.tok_param,
+        highlight::Tok::Type => theme.tok_type,
+        highlight::Tok::Support => theme.tok_support,
+    }
+}
+
+/// One diff row's text as runs: syntax colours (`highlight.rs`), word-level change marks, and find hits. `text` is the
+/// displayed piece — the whole tab-expanded body, or one wrapped sub-row starting at `display_start` within it.
 fn styled_line(
-    window: &mut Window,
     snap: &DiffSnap,
     src: usize,
     text: &str,
+    display_start: usize,
     base_color: Hsla,
     marks: Option<&Vec<(usize, usize)>>,
     find: Option<&Vec<(usize, usize)>>,
 ) -> StyledText {
-    let mut ranges: Vec<(usize, usize, Option<Hsla>)> = Vec::new();
-    if let Some(m) = marks {
-        for &(s, e) in m {
-            ranges.push((s, e, Some(theme::tint(snap.theme.orange, 0.35))));
+    let theme = &snap.theme;
+    let line = &snap.source[src];
+    let body = body_of(&line.text);
+    let display_end = display_start + text.len();
+    // Clip a body-offset range to this piece, in piece-local offsets.
+    let clip = |start: usize, end: usize| -> Option<(usize, usize)> {
+        let s = display_offset(body, start).max(display_start);
+        let e = display_offset(body, end).min(display_end);
+        (e > s).then(|| (s - display_start, e - display_start))
+    };
+
+    let mut colors: Vec<(usize, usize, Hsla)> = Vec::new();
+    if line.kind != "hunk" && line.kind != "meta" {
+        if let Some((section, state)) = snap.contexts.get(src) {
+            for span in highlight::highlight(body, *section, *state, &snap.lang) {
+                if let Some((s, e)) = clip(span.start, span.end) {
+                    colors.push((s, e, token_color(theme, span.tok)));
+                }
+            }
         }
+    }
+    let mut backgrounds: Vec<(usize, usize, Hsla)> = Vec::new();
+    if let Some(m) = marks {
+        let mark_bg = if line.kind == "del" {
+            theme::tint(theme.red, theme.diff_mark_strength)
+        } else {
+            theme::tint(theme.green, theme.diff_mark_strength)
+        };
+        backgrounds.extend(m.iter().filter_map(|&(s, e)| clip(s, e)).map(|(s, e)| (s, e, mark_bg)));
     }
     if let Some(f) = find {
         let strong = snap.find_current == Some(src);
-        for &(s, e) in f {
-            ranges.push((s, e, Some(theme::tint(snap.theme.orange, if strong { 0.55 } else { 0.35 }))));
-        }
+        let hit_bg = theme::tint(theme.orange, if strong { 0.55 } else { 0.35 });
+        backgrounds.extend(f.iter().filter_map(|&(s, e)| clip(s, e)).map(|(s, e)| (s, e, hit_bg)));
     }
-    if ranges.is_empty() {
+    if colors.is_empty() && backgrounds.is_empty() {
         return StyledText::new(SharedString::from(text.to_string()));
     }
-    ranges.sort_by_key(|r| r.0);
-    let style = window.text_style();
-    let mut runs = Vec::new();
-    let mut pos = 0usize;
-    let push_run = |runs: &mut Vec<TextRun>, from: usize, to: usize, bg: Option<Hsla>| {
-        if to > from {
-            runs.push(TextRun {
+
+    // Cut the piece at every span edge, then colour each slice from the spans covering it (find hits are pushed last,
+    // so they win over change marks).
+    let mut cuts: Vec<usize> = vec![0, text.len()];
+    for (s, e, _) in colors.iter().chain(backgrounds.iter()) {
+        cuts.push(*s);
+        cuts.push(*e);
+    }
+    cuts.retain(|c| text.is_char_boundary(*c));
+    cuts.sort_unstable();
+    cuts.dedup();
+    let font = theme.mono_font();
+    let runs = cuts
+        .windows(2)
+        .map(|w| {
+            let (from, to) = (w[0], w[1]);
+            let covers = |&&(s, e, _): &&(usize, usize, Hsla)| s <= from && to <= e;
+            TextRun {
                 len: to - from,
-                font: style.font(),
-                color: base_color,
-                background_color: bg,
+                font: font.clone(),
+                color: colors.iter().find(covers).map(|c| c.2).unwrap_or(base_color),
+                background_color: backgrounds.iter().rev().find(covers).map(|b| b.2),
                 underline: None,
                 strikethrough: None,
-            });
-        }
-    };
-    for (s, e, bg) in ranges {
-        if s > pos {
-            push_run(&mut runs, pos, s, None);
-        }
-        let s = s.max(pos);
-        if e > s {
-            push_run(&mut runs, s, e, bg);
-            pos = e;
-        }
-    }
-    if pos < text.len() {
-        push_run(&mut runs, pos, text.len(), None);
-    }
+            }
+        })
+        .collect::<Vec<_>>();
     StyledText::new(SharedString::from(text.to_string())).with_runs(runs)
 }
 
@@ -1578,17 +1610,41 @@ fn kind_bg(snap: &DiffSnap, kind: &str) -> Hsla {
     }
 }
 
-fn gutter(snap: &DiffSnap, number: Option<u32>) -> Div {
+/// Line number plus the change marker (`-` red / `+` green) the Vue gutter shows after it.
+fn gutter(snap: &DiffSnap, number: Option<u32>, kind: &str) -> Div {
     let theme = &snap.theme;
+    let (marker, marker_color) = match kind {
+        "add" => ("+", theme.green),
+        "del" => ("-", theme.red),
+        _ => ("", theme.text_muted),
+    };
+    let number_color = match kind {
+        "add" => theme.green,
+        "del" => theme.red,
+        _ => theme.text_muted,
+    };
     div()
         .w(px(GUTTER_W * snap.scale))
         .flex_none()
-        .text_right()
-        .pr(px(8.0))
+        .flex()
+        .items_center()
         .font(theme.mono_font())
         .text_size(px(11.0 * snap.scale))
-        .text_color(theme.text_muted)
-        .child(number.map(|n| n.to_string()).unwrap_or_default())
+        .child(
+            div()
+                .flex_1()
+                .text_right()
+                .text_color(number_color)
+                .child(number.map(|n| n.to_string()).unwrap_or_default()),
+        )
+        .child(
+            div()
+                .w(px(14.0 * snap.scale))
+                .flex_none()
+                .text_center()
+                .text_color(marker_color)
+                .child(marker),
+        )
 }
 
 fn hunk_stage_button(snap: &DiffSnap, src: usize, entity: &Entity<DiffView>) -> Option<AnyElement> {
@@ -1621,7 +1677,8 @@ fn hunk_stage_button(snap: &DiffSnap, src: usize, entity: &Entity<DiffView>) -> 
     )
 }
 
-fn diff_row(snap: &Rc<DiffSnap>, idx: usize, window: &mut Window, entity: &Entity<DiffView>) -> AnyElement {
+/// `first_visible` is the first row of the visible range: compare mode anchors both sides there.
+fn diff_row(snap: &Rc<DiffSnap>, idx: usize, first_visible: usize, window: &mut Window, entity: &Entity<DiffView>) -> AnyElement {
     let theme = &snap.theme;
     let scale = snap.scale;
     let row_h = ROW_H * scale;
@@ -1642,7 +1699,7 @@ fn diff_row(snap: &Rc<DiffSnap>, idx: usize, window: &mut Window, entity: &Entit
                     .bg(theme.surface_2)
                     .text_size(px(11.0 * scale))
                     .text_color(theme.text_muted)
-                    .child(format!("⋯ {hidden} unchanged lines")),
+                    .child(gap_label(*hidden)),
             )
             .into_any_element(),
         VRow::Inline { src, sub } => {
@@ -1670,7 +1727,6 @@ fn diff_row(snap: &Rc<DiffSnap>, idx: usize, window: &mut Window, entity: &Entit
                 }
                 return row_div.into_any_element();
             }
-            let number = if line.kind == "del" { line.old_no } else { line.new_no };
             let show_number = *sub == 0;
             let text = snap
                 .wrapped
@@ -1683,16 +1739,16 @@ fn diff_row(snap: &Rc<DiffSnap>, idx: usize, window: &mut Window, entity: &Entit
                 theme.text
             };
             let styled = styled_line(
-                window,
                 snap,
                 *src,
                 &text,
+                wrapped_start(snap, *src, *sub),
                 base_color,
-                if *sub == 0 { snap.marks.get(src) } else { None },
-                if *sub == 0 { snap.find.get(src) } else { None },
+                snap.marks.get(src),
+                snap.find.get(src),
             );
             row_div = row_div
-                .child(gutter(snap, if show_number { number } else { None }))
+                .child(inline_gutter(snap, line, show_number))
                 .child(
                     div()
                         .flex_1()
@@ -1705,8 +1761,12 @@ fn diff_row(snap: &Rc<DiffSnap>, idx: usize, window: &mut Window, entity: &Entit
             // Headers-off mode: stage button rides the first changed line of the hunk.
             if *sub == 0 && snap.hunk_stage.is_some() {
                 let ordinal = snap.hunk_ordinals[*src];
-                let is_first_changed = *src == 0
-                    || (snap.source[*src - 1].kind != "add" && snap.source[*src - 1].kind != "del");
+                // One button per hunk (the Vue view), not one per change block inside it.
+                let is_first_changed = snap.source[..*src]
+                    .iter()
+                    .rev()
+                    .take_while(|l| l.kind != "hunk")
+                    .all(|l| l.kind != "add" && l.kind != "del");
                 if is_first_changed && ordinal > 0 && snap.source[*src].kind != "ctx" {
                     if let Some(btn) = hunk_stage_button(snap, *src, entity) {
                         row_div = row_div.child(btn);
@@ -1733,7 +1793,7 @@ fn diff_row(snap: &Rc<DiffSnap>, idx: usize, window: &mut Window, entity: &Entit
                     .child(header.text.clone())
                     .into_any_element();
             }
-            let pane = |snap: &DiffSnap, side_line: Option<&DiffLine>, side_src: Option<usize>, sub: usize, window: &mut Window| {
+            let pane = |snap: &DiffSnap, side_line: Option<&DiffLine>, side_src: Option<usize>, sub: usize, _window: &mut Window| {
                 let Some(src) = side_src else {
                     return div().flex_1().min_w_0().h_full();
                 };
@@ -1754,7 +1814,7 @@ fn diff_row(snap: &Rc<DiffSnap>, idx: usize, window: &mut Window, entity: &Entit
                     .flex()
                     .items_center()
                     .bg(kind_bg(snap, line.kind))
-                    .child(gutter(snap, if sub == 0 { number } else { None }))
+                    .child(gutter(snap, if sub == 0 { number } else { None }, if sub == 0 { line.kind } else { "ctx" }))
                     .child(
                         div()
                             .flex_1()
@@ -1763,13 +1823,13 @@ fn diff_row(snap: &Rc<DiffSnap>, idx: usize, window: &mut Window, entity: &Entit
                             .whitespace_nowrap()
                             .text_color(base_color)
                             .child(styled_line(
-                                window,
                                 snap,
                                 src,
                                 &text,
+                                wrapped_start(snap, src, sub),
                                 base_color,
-                                if sub == 0 { snap.marks.get(&src) } else { None },
-                                if sub == 0 { snap.find.get(&src) } else { None },
+                                snap.marks.get(&src),
+                                snap.find.get(&src),
                             )),
                     )
             };
@@ -1797,30 +1857,72 @@ fn diff_row(snap: &Rc<DiffSnap>, idx: usize, window: &mut Window, entity: &Entit
             }
             row_div.into_any_element()
         }
-        VRow::Compare { row: plan_row } => {
+        VRow::Compare { .. } => {
             let plan = snap.plan.as_ref().expect("split plan");
             let compare = snap.compare.as_ref().expect("compare plan");
-            let srow = diffplan::split_row_at(plan, &snap.source, *plan_row);
-            if let Some(header) = srow.hunk_header {
-                return div()
-                    .id(SharedString::from(format!("diff-line-{idx}")))
-                    .w_full()
-                    .h(px(row_h))
-                    .flex()
-                    .items_center()
-                    .pl(px(10.0))
-                    .bg(theme.surface_2)
-                    .font(theme.mono_font())
-                    .text_size(px(12.0 * scale))
-                    .text_color(theme.text_muted)
-                    .child(header.text.clone())
-                    .into_any_element();
-            }
-            let left_off = diffplan::compare_side_offset(&plan.prefix, &compare.left, *plan_row as f64).floor() as usize;
-            let right_off = diffplan::compare_side_offset(&plan.prefix, &compare.right, *plan_row as f64).floor() as usize;
-            let left_row = diffplan::compare_row_at(plan, &snap.source, &compare.left, true, left_off);
-            let right_row = diffplan::compare_row_at(plan, &snap.source, &compare.right, false, right_off);
-            let pane = |snap: &DiffSnap, crow: &diffplan::CompareRow, window: &mut Window| {
+            // Each side is one continuous run of its own lines (no padding rows), like the Vue compare view: both runs start
+            // at that side's offset for the first visible plan row, so they slide past each other across uneven change blocks
+            // as the list scrolls. Mapping every plan row on its own repeated lines wherever one side is shorter.
+            let anchor_plan_row = match snap.rows.get(first_visible) {
+                Some(VRow::Compare { row }) => *row,
+                _ => 0,
+            };
+            let rows_below_anchor = idx.saturating_sub(first_visible);
+            let side_row = |side_prefix: &[f64], left: bool| {
+                let start = diffplan::compare_side_offset(&plan.prefix, side_prefix, anchor_plan_row as f64).floor() as usize;
+                let row = start + rows_below_anchor;
+                let side_total = side_prefix.last().copied().unwrap_or(0.0) as usize;
+                if row < side_total {
+                    Some(diffplan::compare_row_at(plan, &snap.source, side_prefix, left, row))
+                } else {
+                    None
+                }
+            };
+            let left_row = side_row(&compare.left, true);
+            let right_row = side_row(&compare.right, false);
+            let headers_off = snap.headers_off;
+            let pane = |snap: &DiffSnap, crow: &Option<diffplan::CompareRow>, _window: &mut Window| {
+                let Some(crow) = crow else {
+                    return div().flex_1().min_w_0().h_full().into_any_element();
+                };
+                if let Some(header) = crow.hunk_header {
+                    // Headers off: the hunk boundary shows the hidden-lines divider, as in the Vue view.
+                    let cell = div().flex_1().min_w_0().h_full().flex().items_center();
+                    return if headers_off {
+                        let hidden = usize::try_from(crow.segment)
+                            .ok()
+                            .and_then(|s| match plan.segments.get(s) {
+                                Some(Segment::Hunk { index }) => snap.gaps.get(index).copied(),
+                                _ => None,
+                            });
+                        let rule = || div().flex_1().h(px(1.0)).bg(theme.line_soft);
+                        let mut cell = cell.bg(theme.surface_1).px(px(8.0)).gap(px(6.0)).child(rule());
+                        if let Some(hidden) = hidden {
+                            cell = cell
+                                .child(
+                                    div()
+                                        .px(px(8.0))
+                                        .py(px(1.0))
+                                        .rounded_full()
+                                        .bg(theme.surface_2)
+                                        .font(theme.ui_font())
+                                        .text_size(px(11.0 * scale))
+                                        .text_color(theme.text_muted)
+                                        .child(gap_label(hidden)),
+                                )
+                                .child(rule());
+                        }
+                        cell.into_any_element()
+                    } else {
+                        cell.pl(px(10.0))
+                            .bg(theme.surface_2)
+                            .text_color(theme.text_muted)
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .child(header.text.clone())
+                            .into_any_element()
+                    };
+                }
                 let Some(line) = crow.line else {
                     return div().flex_1().min_w_0().h_full().into_any_element();
                 };
@@ -1834,7 +1936,7 @@ fn diff_row(snap: &Rc<DiffSnap>, idx: usize, window: &mut Window, entity: &Entit
                     .flex()
                     .items_center()
                     .bg(kind_bg(snap, line.kind))
-                    .child(gutter(snap, number))
+                    .child(gutter(snap, number, line.kind))
                     .child(
                         div()
                             .flex_1()
@@ -1843,10 +1945,10 @@ fn diff_row(snap: &Rc<DiffSnap>, idx: usize, window: &mut Window, entity: &Entit
                             .whitespace_nowrap()
                             .text_color(base_color)
                             .child(styled_line(
-                                window,
                                 snap,
                                 src,
                                 &display_text(body_of(&line.text)),
+                                 0,
                                 base_color,
                                 snap.marks.get(&src),
                                 snap.find.get(&src),
@@ -1854,17 +1956,14 @@ fn diff_row(snap: &Rc<DiffSnap>, idx: usize, window: &mut Window, entity: &Entit
                     )
                     .into_any_element()
             };
-            // Ribbon colour from the plan segment this row sits in.
-            let seg_idx = {
-                let mut found = 0usize;
-                for (i, seg) in plan.segments.iter().enumerate() {
-                    if (*plan_row as f64) >= plan.prefix[i] {
-                        found = i;
-                    }
-                }
-                found
+            // Ribbon colour from the change segment either side is showing on this row.
+            let segment_of = |crow: &Option<diffplan::CompareRow>| {
+                crow.as_ref()
+                    .and_then(|c| usize::try_from(c.segment).ok())
+                    .and_then(|s| plan.segments.get(s))
+                    .filter(|s| matches!(s, Segment::Change { .. }))
             };
-            let ribbon_bg = match plan.segments.get(seg_idx) {
+            let ribbon_bg = match segment_of(&left_row).or_else(|| segment_of(&right_row)) {
                 Some(Segment::Change { del_len, add_len, .. }) => {
                     if *del_len > 0 && *add_len > 0 {
                         theme::tint(theme.yellow, 0.55)
@@ -1909,4 +2008,69 @@ fn diff_row(snap: &Rc<DiffSnap>, idx: usize, window: &mut Window, entity: &Entit
             row_div.into_any_element()
         }
     }
+}
+
+/// Display-text byte offset where wrapped sub-row `sub` of source line `src` starts.
+fn wrapped_start(snap: &DiffSnap, src: usize, sub: usize) -> usize {
+    snap.wrapped
+        .get(&src)
+        .map(|pieces| pieces.iter().take(sub).map(String::len).sum())
+        .unwrap_or(0)
+}
+
+/// The hidden-lines divider label (`… 1 unchanged line` / `… N unchanged lines`).
+fn gap_label(hidden: usize) -> String {
+    if hidden == 1 {
+        "⋯ 1 unchanged line".to_string()
+    } else {
+        format!("⋯ {hidden} unchanged lines")
+    }
+}
+
+/// Lines hidden before each hunk (keyed by the hunk line's source index): the gap between where the previous hunk
+/// ended on the new side and where this one starts.
+fn hunk_gaps(source: &[DiffLine]) -> HashMap<usize, usize> {
+    let mut gaps = HashMap::new();
+    let mut expected = 1usize;
+    for (index, line) in source.iter().enumerate() {
+        if line.kind == "hunk" {
+            if let Some((_, new_start)) = parse_hunk_starts(&line.text) {
+                if new_start > expected {
+                    gaps.insert(index, new_start - expected);
+                }
+                expected = new_start;
+            }
+        } else if let Some(n) = line.new_no {
+            expected = n as usize + 1;
+        }
+    }
+    gaps
+}
+
+/// Inline gutter: the old and new line numbers side by side (red / green on changed lines), no change marker.
+fn inline_gutter(snap: &DiffSnap, line: &DiffLine, show_numbers: bool) -> Div {
+    let theme = &snap.theme;
+    let column = |number: Option<u32>, color: Hsla| {
+        div()
+            .flex_1()
+            .text_right()
+            .pr(px(8.0))
+            .text_color(color)
+            .child(if show_numbers { number.map(|n| n.to_string()).unwrap_or_default() } else { String::new() })
+    };
+    let (old_color, new_color) = match line.kind {
+        "del" => (theme.red, theme.text_muted),
+        "add" => (theme.text_muted, theme.green),
+        _ => (theme.text_muted, theme.text_muted),
+    };
+    div()
+        .w(px(INLINE_GUTTER_W * snap.scale))
+        .flex_none()
+        .flex()
+        .items_center()
+        .font(theme.mono_font())
+        .text_size(px(11.0 * snap.scale))
+        .child(column(line.old_no, old_color))
+        .child(column(line.new_no, new_color))
+        .mr(px(6.0))
 }

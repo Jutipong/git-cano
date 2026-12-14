@@ -68,11 +68,16 @@ fn bind_new<A: Action>(cx: &mut App, keystrokes: &'static str, action: A) {
     cx.bind_keys([KeyBinding::new(keystrokes, action, None)]);
 }
 
-/// Registers every app keybinding from the persisted overrides (call once at startup, after the
-/// theme global is installed — bindings are static for the session, like the Vue store's handlers
-/// reading `getShortcut` live; a changed override therefore applies on the next launch until the
-/// Settings → Shortcuts tab learns to rebind, Phase 7).
-pub fn bind_app_keys(cx: &mut App, overrides: &BTreeMap<String, ShortcutOverride>) {
+/// Rebuilds the whole keymap from the overrides: GPUI only appends bindings, so a changed or reset shortcut must clear the
+/// map first or its old keystroke keeps firing (the Vue store reads `getShortcut` live).
+pub fn rebind_all_keys(cx: &mut App, overrides: &BTreeMap<String, ShortcutOverride>) {
+    cx.clear_key_bindings();
+    crate::ui::text_input::bind_keys(cx);
+    bind_app_keys(cx, overrides);
+}
+
+/// Registers every app keybinding from the persisted overrides (only through `rebind_all_keys`).
+fn bind_app_keys(cx: &mut App, overrides: &BTreeMap<String, ShortcutOverride>) {
     let platform = ShortcutPlatform::current();
     for id in CustomShortcutId::ALL {
         for keystroke in shortcuts::keystrokes_for(overrides, id, platform) {

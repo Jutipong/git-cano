@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use gpui::prelude::*;
 use gpui::{
-    Context, Div, Entity, FocusHandle, IntoElement, Render, SharedString, Window, div, px,
+    Context, Div, Entity, FocusHandle, IntoElement, Render, Window, div, px,
 };
 
 use cano_core::state::AppState as CoreState;
@@ -17,7 +17,7 @@ use crate::runtime;
 use crate::state::feedback::{Feedback, ToastKind};
 use crate::state::repo::RepoStore;
 use crate::state::ui::UiSettings;
-use crate::theme::{self, Theme};
+use crate::theme::{self};
 use crate::ui::icon::icon;
 use crate::ui::text_input::TextInput;
 
@@ -498,6 +498,7 @@ impl Render for SquashModal {
         div()
             .id("squash-overlay")
             .absolute()
+            .occlude()
             .left_0()
             .top_0()
             .right_0()

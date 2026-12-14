@@ -8,6 +8,9 @@
 #[allow(dead_code)] // fields are consumed incrementally as views land
 pub mod tokens;
 
+use std::collections::HashSet;
+use std::sync::OnceLock;
+
 use gpui::{App, Font, FontFallbacks, Global, Hsla, font};
 use tokens::{ThemeColors, ThemeMetrics};
 
@@ -76,21 +79,9 @@ pub struct Theme {
     pub yellow: Hsla,
     pub pink: Hsla,
     pub diff_bg: Hsla,
-    pub diff_inline_bg: Hsla,
     pub diff_add: Hsla,
     pub diff_del: Hsla,
-    pub toast_bg: Hsla,
-    pub toast_border: Hsla,
-    pub conflict_bg: Hsla,
-    pub conflict_border: Hsla,
-    pub conflict_text: Hsla,
-    pub conflict_ours_bg: Hsla,
-    pub conflict_theirs_bg: Hsla,
-    pub conflict_base_bg: Hsla,
-    pub shadow: Hsla,
     pub glass_bg: Hsla,
-    pub glass_border: Hsla,
-    pub glass_highlight: Hsla,
     pub tok_comment: Hsla,
     pub tok_string: Hsla,
     pub tok_number: Hsla,
@@ -100,12 +91,10 @@ pub struct Theme {
     pub tok_type: Hsla,
     pub tok_support: Hsla,
     pub radius_card: f32,
-    pub radius_pill: f32,
     /// `--diff-row-tint` (0..1): how much diff add/del colour washes a row.
     pub diff_row_tint: f32,
     /// `--diff-mark-strength` (0..1): word-level mark intensity.
     pub diff_mark_strength: f32,
-    pub focus_offset: f32,
     pub font_ui: &'static [&'static str],
     pub font_mono: &'static [&'static str],
 }
@@ -137,21 +126,9 @@ impl Theme {
             yellow: hsla(c.yellow),
             pink: hsla(c.pink),
             diff_bg: hsla(c.diff_bg),
-            diff_inline_bg: hsla(c.diff_inline_bg),
             diff_add: hsla(c.diff_add),
             diff_del: hsla(c.diff_del),
-            toast_bg: hsla(c.toast_bg),
-            toast_border: hsla(c.toast_border),
-            conflict_bg: hsla(c.conflict_bg),
-            conflict_border: hsla(c.conflict_border),
-            conflict_text: hsla(c.conflict_text),
-            conflict_ours_bg: hsla(c.conflict_ours_bg),
-            conflict_theirs_bg: hsla(c.conflict_theirs_bg),
-            conflict_base_bg: hsla(c.conflict_base_bg),
-            shadow: hsla(c.shadow),
             glass_bg: hsla(c.glass_bg),
-            glass_border: hsla(c.glass_border),
-            glass_highlight: hsla(c.glass_highlight),
             tok_comment: hsla(c.tok_comment),
             tok_string: hsla(c.tok_string),
             tok_number: hsla(c.tok_number),
@@ -161,34 +138,54 @@ impl Theme {
             tok_type: hsla(c.tok_type),
             tok_support: hsla(c.tok_support),
             radius_card: m.radius_card,
-            radius_pill: m.radius_pill,
             diff_row_tint: m.diff_row_tint,
             diff_mark_strength: m.diff_mark_strength,
-            focus_offset: m.focus_offset,
             font_ui: m.font_ui,
             font_mono: m.font_mono,
         }
     }
 
-    /// `--focus-ring` colour: `color-mix(in srgb, var(--teal) 60%, transparent)` (the dark theme's ring).
-    pub fn focus_color(self) -> Hsla {
-        with_alpha(self.teal, 0.6)
-    }
-
     pub fn ui_font(self) -> Font {
-        stack_font(self.font_ui)
+        stack_font(self.font_ui, |fonts| &fonts.ui)
     }
 
     pub fn mono_font(self) -> Font {
-        stack_font(self.font_mono)
+        stack_font(self.font_mono, |fonts| &fonts.mono)
     }
 }
 
-fn stack_font(stack: &[&str]) -> Font {
-    let mut iter = stack.iter();
-    let first = iter.next().copied().unwrap_or("sans-serif");
+/// The CSS font stacks narrowed to the families actually installed, in stack order. GPUI does not walk a stack the way CSS
+/// does: a missing first family (`SF Mono` on Windows) silently falls back to the system UI font, so the diff and every other
+/// mono surface rendered proportional text. Resolved once at startup by [`resolve_font_stacks`].
+struct InstalledStacks {
+    ui: Vec<String>,
+    mono: Vec<String>,
+}
+
+static INSTALLED_STACKS: OnceLock<InstalledStacks> = OnceLock::new();
+
+/// Narrows the theme's font stacks to installed families. Call once after the app starts, before the first window renders.
+pub fn resolve_font_stacks(cx: &App) {
+    let installed: HashSet<String> = cx.text_system().all_font_names().into_iter().collect();
+    let tokens = tokens::DARK_METRICS;
+    let narrow = |stack: &[&str]| -> Vec<String> {
+        stack.iter().filter(|name| installed.contains(**name)).map(|name| name.to_string()).collect()
+    };
+    let _ = INSTALLED_STACKS.set(InstalledStacks {
+        ui: narrow(tokens.font_ui),
+        mono: narrow(tokens.font_mono),
+    });
+}
+
+fn stack_font(stack: &[&str], pick: impl Fn(&InstalledStacks) -> &Vec<String>) -> Font {
+    let names: Vec<String> = match INSTALLED_STACKS.get().map(pick) {
+        Some(installed) if !installed.is_empty() => installed.clone(),
+        _ => stack.iter().map(|name| name.to_string()).collect(),
+    };
+    let mut iter = names.into_iter();
+    let first = iter.next().unwrap_or_else(|| "sans-serif".to_string());
     let mut chosen = font(first);
-    let fallbacks: Vec<String> = iter.map(|s| s.to_string()).collect();
+    let fallbacks: Vec<String> = iter.collect();
     if !fallbacks.is_empty() {
         chosen.fallbacks = Some(FontFallbacks::from_fonts(fallbacks));
     }
@@ -237,52 +234,9 @@ pub fn with_alpha(color: Hsla, a: f32) -> Hsla {
     Hsla { a, ..color }
 }
 
-/// `color-mix(in srgb, a p%, b)`: per-channel mix in sRGB space (what CSS `color-mix` does for the tints this app uses).
-pub fn mix(a: Hsla, b: Hsla, t: f32) -> Hsla {
-    let (ar, ag, ab) = to_rgb_f32(a);
-    let (br, bg, bb) = to_rgb_f32(b);
-    from_rgb_f32(
-        ar + (br - ar) * t,
-        ag + (bg - ag) * t,
-        ab + (bb - ab) * t,
-        a.a + (b.a - a.a) * t,
-    )
-}
-
 /// `color-mix(in srgb, a p%, transparent)`.
 pub fn tint(a: Hsla, t: f32) -> Hsla {
     Hsla { a: a.a * t, ..a }
-}
-
-fn to_rgb_f32(c: Hsla) -> (f32, f32, f32) {
-    let l = c.l;
-    let s = c.s;
-    let chroma = (1.0 - (2.0 * l - 1.0).abs()) * s;
-    let h = c.h * 6.0;
-    let x = chroma * (1.0 - ((h % 2.0) - 1.0).abs());
-    let m = l - chroma / 2.0;
-    let (r, g, b) = if h < 1.0 {
-        (chroma, x, 0.0)
-    } else if h < 2.0 {
-        (x, chroma, 0.0)
-    } else if h < 3.0 {
-        (0.0, chroma, x)
-    } else if h < 4.0 {
-        (0.0, x, chroma)
-    } else if h < 5.0 {
-        (x, 0.0, chroma)
-    } else {
-        (chroma, 0.0, x)
-    };
-    (r + m, g + m, b + m)
-}
-
-fn from_rgb_f32(r: f32, g: f32, b: f32, a: f32) -> Hsla {
-    let packed = ((r.clamp(0.0, 1.0) * 255.0).round() as u32) << 24
-        | ((g.clamp(0.0, 1.0) * 255.0).round() as u32) << 16
-        | ((b.clamp(0.0, 1.0) * 255.0).round() as u32) << 8
-        | (a.clamp(0.0, 1.0) * 255.0).round() as u32;
-    hsla(packed)
 }
 
 #[cfg(test)]
@@ -292,9 +246,7 @@ mod tests {
     #[test]
     fn every_theme_resolves_and_dark_matches_css_source() {
         for name in ThemeName::ALL {
-            let t = Theme::new(name);
-            // canvas spot-checks against the styles.css blocks.
-            let _ = t.focus_color();
+            let _ = Theme::new(name);
         }
         let dark = Theme::new(ThemeName::Dark);
         assert_eq!(dark.canvas, hsla(0x0f0f14ff));
@@ -305,8 +257,5 @@ mod tests {
         assert_eq!(ThemeName::from_css_name("nope"), None);
         // Alpha survives the packed round trip (rgba(255,255,255,0.08) -> 0x14).
         assert!((dark.line_soft.a - 0x14 as f32 / 255.0).abs() < 0.001);
-        // mix() of a colour with itself is itself.
-        let red = hsla(0xff453aff);
-        assert_eq!(mix(red, red, 0.3), red);
     }
 }

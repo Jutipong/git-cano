@@ -10,6 +10,8 @@ pub mod diff;
 pub mod diffplan;
 pub mod graph;
 pub mod graph_settings;
+pub mod highlight;
+pub mod panel_layout;
 pub mod history;
 pub mod ops;
 pub mod palette;

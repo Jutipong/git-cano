@@ -25,6 +25,7 @@ use crate::runtime;
 use crate::state::feedback::{ConfirmAction, Feedback, SettingsTabKind, ToastKind};
 use crate::state::repo::RepoStore;
 use crate::state::shortcuts::{self, CustomShortcutId, ShortcutPlatform};
+use crate::state::updater::{UpdateStatus, status_text};
 use crate::state::ui::UiSettings;
 use crate::theme::{self, Theme};
 use crate::ui::icon::icon;
@@ -165,6 +166,8 @@ fn text_input(cx: &mut Context<SettingsModal>, placeholder: &str, multiline: boo
 
 impl SettingsModal {
     pub fn new(cx: &mut Context<Self>, deps: SettingsDeps) -> SettingsModal {
+        // The Updates row shows live check/download progress.
+        cx.observe(&deps.updater, |_, _, cx| cx.notify()).detach();
         SettingsModal {
             ui: deps.ui,
             feedback: deps.feedback,
@@ -259,7 +262,7 @@ impl SettingsModal {
 
     fn load_remotes(&mut self, cx: &mut Context<Self>) {
         let Some(repo) = self.repos.read(cx).active_path() else { return };
-        let data_dir = self.data_dir.clone();
+        let _data_dir = self.data_dir.clone();
         let rx = runtime::core_task(async move {
             let remotes = cano_core::git::remotes::list_remotes(&repo).await;
             Ok::<_, String>(remotes)
@@ -859,18 +862,55 @@ impl SettingsModal {
         let accel_on = core_settings.status_accelerators.unwrap_or(false);
 
         // Updates
+        let update_status = self.updater.read(cx).status.clone();
+        let checking = matches!(update_status, UpdateStatus::Checking);
         let updater = self.updater.clone();
         let check_btn = pill_button(
             cx,
             "settings-check-updates",
-            "Check now",
+            if checking { "Checking…" } else { "Check now" },
             false,
             theme,
             scale,
             Rc::new(move |_w, cx| {
-                let _ = updater.update(cx, |store, cx| store.check(true, cx));
+                let _ = updater.update(cx, |store, cx| {
+                    if !matches!(store.status, UpdateStatus::Checking) {
+                        store.check(true, cx);
+                    }
+                });
             }),
         );
+        // Download (or open the release page where auto-install is unavailable) / restart to install.
+        let updater = self.updater.clone();
+        let update_action = match &update_status {
+            UpdateStatus::Available { tag, html_url, .. } => {
+                let (tag, html_url) = (tag.clone(), html_url.clone());
+                Some(pill_button(
+                    cx,
+                    "settings-download-update",
+                    "Download",
+                    true,
+                    theme,
+                    scale,
+                    Rc::new(move |_w, cx| {
+                        let _ = updater.update(cx, |store, cx| store.download(tag.clone(), html_url.clone(), cx));
+                    }),
+                ))
+            }
+            UpdateStatus::Downloaded { .. } => Some(pill_button(
+                cx,
+                "settings-install-update",
+                "Restart to install",
+                true,
+                theme,
+                scale,
+                Rc::new(move |_w, cx| {
+                    let _ = updater.update(cx, |store, cx| store.install(cx));
+                }),
+            )),
+            _ => None,
+        };
+        let status_line = status_text(&update_status);
         let on_changelog = self.on_show_changelog.clone();
         let whats_new_btn = pill_button(
             cx,
@@ -889,8 +929,8 @@ impl SettingsModal {
             theme,
             scale,
             &format!("Version {}", env!("CARGO_PKG_VERSION")),
-            Some("Check GitHub Releases for a newer version"),
-            div().flex().items_center().gap_2().child(whats_new_btn).child(check_btn),
+            Some(status_line.as_deref().unwrap_or("Check GitHub Releases for a newer version")),
+            div().flex().items_center().gap_2().child(whats_new_btn).child(check_btn).children(update_action),
         );
         let freq_options: Vec<(String, String)> = [0, 1, 2, 4, 6, 12, 24]
             .iter()
@@ -999,6 +1039,8 @@ impl SettingsModal {
                     let next = !cano_core::settings::read(&view.data_dir).worktree_watcher.unwrap_or(true);
                     cano_core::settings::write(&view.data_dir, |s| s.worktree_watcher = Some(next));
                     view.core.set_worktree_watcher(next);
+                    // Start or stop the watchers of repos already open, as the Vue toggle does (`setWorktreeWatcher`).
+                    view.repos.read(cx).set_worktree_watcher(next);
                     cx.notify();
                 });
             })
@@ -1444,7 +1486,7 @@ impl SettingsModal {
                 "Create token",
                 None,
                 pill_button(cx, "settings-github-create", "Create token in browser", false, theme, scale, {
-                    Rc::new(move |_w, cx| {
+                    Rc::new(move |_w, _cx| {
                         let url = "https://github.com/settings/tokens/new?scopes=repo&description=Open%20Git";
                         if let Err(e) = crate::views::diff::os_open(std::path::Path::new(url)) {
                             let _ = e;
@@ -2012,7 +2054,7 @@ impl SettingsModal {
 
     fn shortcuts_tab(&mut self, cx: &mut Context<Self>, theme: &Theme, scale: f32) -> Div {
         let ui = self.ui.read(cx).clone();
-        let mut header_row = div()
+        let header_row = div()
             .flex()
             .items_center()
             .gap_2()
@@ -2170,9 +2212,7 @@ impl SettingsModal {
             ui.shortcut_overrides = next;
             ui.save();
         });
-        // Rebinding appends fresh bindings (the old keystroke stays bound —
-        // noted deviation); restart picks the clean map.
-        crate::views::actions::bind_app_keys(cx, &bound_overrides);
+        crate::views::actions::rebind_all_keys(cx, &bound_overrides);
         self.recording = None;
         self.record_error = None;
         self.toast(cx, format!("Shortcut updated: {}", shortcuts::format_combo(&combo)), Some(ToastKind::Success));
@@ -2415,6 +2455,7 @@ impl Render for SettingsModal {
         div()
             .id("settings-overlay")
             .absolute()
+            .occlude()
             .left_0()
             .top_0()
             .right_0()

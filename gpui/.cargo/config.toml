@@ -1,0 +1,3 @@
+[alias]
+# `cargo dev`: rebuild and relaunch the app on every save (needs `cargo install cargo-watch`).
+dev = "watch -x run"
