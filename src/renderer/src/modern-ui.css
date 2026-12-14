@@ -5316,6 +5316,7 @@ body {
 }
 
 .busy-card {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 10px;
@@ -5324,7 +5325,7 @@ body {
     color: var(--text-secondary);
     background: color-mix(in srgb, var(--teal) 4%, var(--surface-2));
     border: 1px solid var(--line);
-    box-shadow: 0 8px 24px var(--shadow);
+    box-shadow: none;
     font-size: var(--font-lg);
 }
 
@@ -5336,6 +5337,45 @@ body {
 .busy-card span.think-spinner .think-spinner-frames {
     font-size: var(--font-xl);
     min-width: 14px;
+}
+
+@property --busy-spin {
+    syntax: '<angle>';
+    inherits: false;
+    initial-value: 0deg;
+}
+
+.busy-card::before {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    padding: 1px;
+    /* Kept at 1px (thinner blurs on 100%-scale Windows displays); it reads lighter through a fainter,
+       shorter comet instead. */
+    background: conic-gradient(
+        from var(--busy-spin),
+        transparent 0%,
+        transparent 65%,
+        color-mix(in srgb, var(--teal) 45%, transparent) 80%,
+        transparent 92%
+    );
+    -webkit-mask:
+        linear-gradient(#fff 0 0) content-box,
+        linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+        linear-gradient(#fff 0 0) content-box,
+        linear-gradient(#fff 0 0);
+    mask-composite: exclude;
+    pointer-events: none;
+    animation: busy-spin 2.8s linear infinite;
+}
+
+@keyframes busy-spin {
+    to {
+        --busy-spin: 360deg;
+    }
 }
 
 .btn.success:disabled {
