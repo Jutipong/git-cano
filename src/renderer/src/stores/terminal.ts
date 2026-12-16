@@ -2,11 +2,13 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
 import {
-    activatePaneLayout,
     canAddTerminal,
     cleanTerminalTitle,
+    groupLabel,
+    groupOfTerminal,
     movePaneToEdge,
     moveTerminalTab,
+    nextGroupNumber,
     nextTerminalNumber,
     paneLayoutIds,
     removePaneFromLayout,
@@ -15,29 +17,40 @@ import {
     swapLayoutPanes,
     terminalTabLabel,
     terminalTitleText,
-    visiblePanes,
     type PaneEdge,
-    type PaneLayout,
+    type TerminalGroup,
     type TerminalTab,
 } from '../utils/terminalTabs'
 import { useUiStore } from './ui'
 
 import type { TerminalShell } from '@shared/types'
 
-/** Terminal tabs of one repo: the shells it owns, which one is on screen, and how the panel sits. */
+/** Terminal tabs of one repo: the shells it owns, its group entries, which entry is on screen, and how the panel sits. */
 export interface RepoTerminals {
+    /** Every live shell, flat — single entries and group members alike. */
     tabs: TerminalTab[]
-    /** The tab that has the keyboard. Outside the split layout it is shown alone, full size (see `visiblePanes`). */
+    /** Group entries (two or more panes each) shown on the strip alongside the single tabs. */
+    groups: TerminalGroup[]
+    /** Order of the strip: a single tab id or a group id. */
+    entryOrder: string[]
+    /** Active entry on the strip: a single tab id or a group id. */
+    activeEntryId: string | null
+    /** Terminal that has the keyboard — always a member of `activeEntryId` (or the single tab itself). */
     activeId: string | null
-    /**
-     * The split layout of the shells on screen (1–4 leaves). It is remembered while a tab outside it is active, and comes back once
-     * one of its shells is active again. Tabs not listed keep running off screen.
-     */
-    layout: PaneLayout | null
     /** Toggled away from the graph toolbar: the shells keep running, the panel is just not painted. */
     hidden: boolean
     /** True while this repo's panel is the teleported full-height overlay instead of the bottom strip. */
     expanded: boolean
+}
+
+/** The terminal an entry activates: its own id for a single, the remembered (or first) pane for a group. */
+function entryActiveId(entryId: string, tabs: TerminalTab[], groups: TerminalGroup[]): string | null {
+    const group = groups.find(item => item.id === entryId)
+    if (group) {
+        const ids = paneLayoutIds(group.layout)
+        return ids.includes(group.activeId) ? group.activeId : (ids[0] ?? null)
+    }
+    return tabs.some(tab => tab.id === entryId) ? entryId : null
 }
 
 export const useTerminalStore = defineStore('terminal', () => {
@@ -47,8 +60,9 @@ export const useTerminalStore = defineStore('terminal', () => {
      * user asks for a shell.
      */
     const terminals = ref<Record<string, RepoTerminals>>({})
-    /** Monotonic id source — ids are never reused, so a remounted panel finds its live shell again. */
+    /** Monotonic id sources — ids are never reused, so a remounted panel finds its live shell again. */
     let terminalSeq = 0
+    let groupSeq = 0
     /** Height (px) of the bottom terminal panel — memory-only UI pref, resets to the default each launch. */
     const terminalHeight = ref(400)
 
@@ -85,8 +99,9 @@ export const useTerminalStore = defineStore('terminal', () => {
     }
 
     /**
-     * Adds a shell tab for a repo (the graph button or the panel `+`). Returns its id, or null once the repo is at the cap. Only records
-     * the tab — the mounted panel spawns the pty for that id.
+     * Adds a single shell tab for a repo (the graph button, Ctrl+T or the panel `+`). Returns its id, or null once the repo is at the
+     * cap. It always lands as its own entry — never inside the active group. Only records the tab — the mounted panel spawns the pty for
+     * that id.
      */
     async function openTerminalTab(path: string): Promise<string | null> {
         const state = repoTerminals(path)
@@ -101,80 +116,205 @@ export const useTerminalStore = defineStore('terminal', () => {
         const id = `t${++terminalSeq}`
         const number = nextTerminalNumber(current?.tabs ?? [], shell)
         const tab: TerminalTab = { id, shell, shellLabel, number, name: null, title: null }
-        // The new shell is activated like a clicked tab: shown alone, while a split grid waits for one of its shells.
         setRepoTerminals(path, {
             tabs: current ? [...current.tabs, tab] : [tab],
+            groups: current?.groups ?? [],
+            entryOrder: current ? [...current.entryOrder, id] : [id],
+            activeEntryId: id,
             activeId: id,
-            layout: activatePaneLayout(current?.layout ?? null, id),
             hidden: false,
             expanded: current?.expanded ?? false,
         })
         return id
     }
 
-    /**
-     * Gives a terminal the keyboard. A tab in the split brings the whole split back; a tab outside it is shown alone, full size, and the
-     * split is kept for later — a click or Ctrl+Tab never changes which shells make up the split.
-     */
-    function setActiveTerminal(path: string, id: string) {
+    /** Switches the active entry on the strip (a single tab or a group). A group returns to its remembered pane, else the first. */
+    function setActiveEntry(path: string, entryId: string) {
         const state = repoTerminals(path)
-        if (!state || state.activeId === id || !state.tabs.some(tab => tab.id === id)) return
-        setRepoTerminals(path, { ...state, activeId: id, layout: activatePaneLayout(state.layout, id) })
+        if (!state || !state.entryOrder.includes(entryId)) return
+        const group = state.groups.find(item => item.id === entryId)
+        const nextActive = entryActiveId(entryId, state.tabs, state.groups)
+        if (!nextActive) return
+        if (state.activeEntryId === entryId && state.activeId === nextActive) return
+        const groups =
+            group && group.activeId !== nextActive
+                ? state.groups.map(item => (item.id === group.id ? { ...item, activeId: nextActive } : item))
+                : state.groups
+        setRepoTerminals(path, { ...state, groups, activeEntryId: entryId, activeId: nextActive })
+    }
+
+    /** Gives a terminal the keyboard, activating whichever entry (single tab or group) owns it. */
+    function setActiveTerminal(path: string, terminalId: string) {
+        const state = repoTerminals(path)
+        if (!state || !state.tabs.some(tab => tab.id === terminalId)) return
+        const group = groupOfTerminal(state.groups, terminalId)
+        const entryId = group?.id ?? terminalId
+        if (state.activeEntryId === entryId && state.activeId === terminalId && (!group || group.activeId === terminalId)) return
+        const groups =
+            group && group.activeId !== terminalId
+                ? state.groups.map(item => (item.id === group.id ? { ...item, activeId: terminalId } : item))
+                : state.groups
+        setRepoTerminals(path, { ...state, groups, activeEntryId: entryId, activeId: terminalId })
     }
 
     /**
-     * Handles a shell dropped on a pane edge: an off-screen shell splits the pointed pane, while a shell that
-     * is already on screen (moved by its pane name) leaves its own leaf and halves the target, so the pane count never changes. Dropped
-     * while a tab outside the split is shown alone, it starts a new split with that tab, replacing the remembered one.
+     * Handles both pane-edge drop gestures: dragging a single tab pill onto a pane edge either creates a new group with the target
+     * single tab or joins the active group at the pointed pane, while dragging a pane chip inside a group moves that shell to the
+     * pointed edge (pane count unchanged). Group pills never call this — groups are reordered only.
      */
     function dropTerminalPane(path: string, id: string, targetId: string, edge: PaneEdge) {
         const state = repoTerminals(path)
         if (!state || !state.tabs.some(tab => tab.id === id)) return
-        const layoutIds = paneLayoutIds(state.layout)
-        const onScreen = visiblePanes(layoutIds, state.activeId)
-        if (onScreen.includes(id)) {
+
+        const sourceGroup = groupOfTerminal(state.groups, id)
+        if (sourceGroup) {
             if (id === targetId) return
-            const layout = movePaneToEdge(state.layout, id, targetId, edge)
+            const layout = movePaneToEdge(sourceGroup.layout, id, targetId, edge)
             if (!layout) return
-            setRepoTerminals(path, { ...state, layout, activeId: id })
+            const groups = state.groups.map(group => (group.id === sourceGroup.id ? { ...group, layout, activeId: id } : group))
+            setRepoTerminals(path, { ...state, groups, activeEntryId: sourceGroup.id, activeId: id })
             return
         }
-        // A lone tab shown outside a remembered split starts a fresh split from itself.
-        const lone = onScreen.length === 1 && !layoutIds.includes(onScreen[0]!) ? onScreen[0]! : null
-        const base: PaneLayout | null = lone ? { kind: 'leaf', id: lone } : state.layout
-        if (!base) return
-        const layout = splitPaneAtEdge(base, targetId, edge, id)
+
+        if (id === targetId) return
+        const targetGroup = groupOfTerminal(state.groups, targetId)
+        if (targetGroup) {
+            const layout = splitPaneAtEdge(targetGroup.layout, targetId, edge, id)
+            if (!layout) return
+            const groups = state.groups.map(group => (group.id === targetGroup.id ? { ...group, layout, activeId: id } : group))
+            const entryOrder = state.entryOrder.filter(entryId => entryId !== id)
+            setRepoTerminals(path, { ...state, groups, entryOrder, activeEntryId: targetGroup.id, activeId: id })
+            return
+        }
+
+        if (!state.entryOrder.includes(targetId) || !state.tabs.some(tab => tab.id === targetId)) return
+        const layout = splitPaneAtEdge({ kind: 'leaf', id: targetId }, targetId, edge, id)
         if (!layout) return
-        setRepoTerminals(path, { ...state, layout, activeId: id })
+        const group: TerminalGroup = {
+            id: `g${++groupSeq}`,
+            name: null,
+            number: nextGroupNumber(state.groups),
+            layout,
+            activeId: id,
+        }
+        // The group takes the target tab's slot; the dragged tab's own entry disappears into it.
+        const entryOrder = state.entryOrder.map(entryId => (entryId === targetId ? group.id : entryId)).filter(entryId => entryId !== id)
+        setRepoTerminals(path, {
+            ...state,
+            groups: [...state.groups, group],
+            entryOrder,
+            activeEntryId: group.id,
+            activeId: id,
+        })
     }
 
-    /** Takes a shell off the split — it keeps running as a plain tab. The last pane cannot be removed. */
-    function removeTerminalPane(path: string, id: string) {
+    /**
+     * Takes one pane out of its group as a new single tab placed right after the group. The group collapses to a single tab when one
+     * member remains; the shell itself keeps running throughout.
+     */
+    function removeTerminalPane(path: string, terminalId: string) {
         const state = repoTerminals(path)
         if (!state) return
-        const layout = removePaneFromLayout(state.layout, id)
+        const group = groupOfTerminal(state.groups, terminalId)
+        if (!group) return
+        const layout = removePaneFromLayout(group.layout, terminalId)
         if (!layout) return
-        const activeId = state.activeId === id ? paneLayoutIds(layout)[0]! : state.activeId
-        setRepoTerminals(path, { ...state, layout, activeId })
+        const remaining = paneLayoutIds(layout)
+        const groupIndex = state.entryOrder.indexOf(group.id)
+        if (!remaining.length) return
+
+        if (remaining.length === 1) {
+            const remainingId = remaining[0]!
+            const entryOrder = [...state.entryOrder]
+            if (groupIndex >= 0) entryOrder.splice(groupIndex, 1, remainingId, terminalId)
+            else entryOrder.push(remainingId, terminalId)
+            const groups = state.groups.filter(item => item.id !== group.id)
+            const activeWasGroup = state.activeEntryId === group.id
+            setRepoTerminals(path, {
+                ...state,
+                groups,
+                entryOrder,
+                activeEntryId: activeWasGroup ? remainingId : state.activeEntryId,
+                activeId: activeWasGroup ? remainingId : state.activeId,
+            })
+            return
+        }
+
+        const nextActive = group.activeId !== terminalId && remaining.includes(group.activeId) ? group.activeId : remaining[0]!
+        const nextLayout = layout
+        const groups = state.groups.map(item => (item.id === group.id ? { ...item, layout: nextLayout, activeId: nextActive } : item))
+        const entryOrder = [...state.entryOrder]
+        if (groupIndex >= 0) entryOrder.splice(groupIndex + 1, 0, terminalId)
+        else entryOrder.push(terminalId)
+        const activeWasGroup = state.activeEntryId === group.id
+        setRepoTerminals(path, {
+            ...state,
+            groups,
+            entryOrder,
+            activeId: activeWasGroup ? nextActive : state.activeId,
+        })
     }
 
-    /** Swaps two panes' places in the split (a pane's name chip dropped on another pane). */
+    /** "Remove from split all": replaces a group entry with its member tabs in reading order at the same strip position. */
+    function dissolveTerminalGroup(path: string, groupId: string) {
+        const state = repoTerminals(path)
+        const group = state?.groups.find(item => item.id === groupId)
+        if (!state || !group) return
+        const members = paneLayoutIds(group.layout)
+        const index = state.entryOrder.indexOf(groupId)
+        if (index < 0 || members.length < 1) return
+        const entryOrder = [...state.entryOrder]
+        entryOrder.splice(index, 1, ...members)
+        const groups = state.groups.filter(item => item.id !== groupId)
+        const activeIsMember = !!state.activeId && members.includes(state.activeId)
+        const fallbackMember = members[0] ?? null
+        const fallbackEntry = state.activeEntryId === groupId && !activeIsMember
+        const activeEntryId = activeIsMember ? state.activeId : fallbackEntry ? fallbackMember : state.activeEntryId
+        const activeId = fallbackEntry ? fallbackMember : state.activeId
+        setRepoTerminals(path, { ...state, groups, entryOrder, activeEntryId, activeId })
+    }
+
+    /** Renames a group pill. Blank falls back to `Group N`. */
+    function renameTerminalGroup(path: string, groupId: string, name: string) {
+        const state = repoTerminals(path)
+        if (!state || !state.groups.some(group => group.id === groupId)) return
+        const groups = state.groups.map(group => (group.id === groupId ? { ...group, name: name.trim() || null } : group))
+        setRepoTerminals(path, { ...state, groups })
+    }
+
+    /** Label shown on a strip entry (a group's name / `Group N`, or a single terminal's tab label). */
+    function entryLabel(path: string, entryId: string): string {
+        const state = repoTerminals(path)
+        if (!state) return ''
+        const group = state.groups.find(item => item.id === entryId)
+        if (group) return groupLabel(group)
+        return tabLabel(path, entryId)
+    }
+
+    /** Swaps two panes inside the same group (a pane chip dropped on another pane's centre). */
     function swapTerminalPanes(path: string, a: string, b: string) {
         const state = repoTerminals(path)
         if (!state) return
-        const layout = swapLayoutPanes(state.layout, a, b)
-        if (layout === state.layout) return
-        setRepoTerminals(path, { ...state, layout })
+        const group = groupOfTerminal(state.groups, a)
+        if (!group || groupOfTerminal(state.groups, b)?.id !== group.id) return
+        const layout = swapLayoutPanes(group.layout, a, b)
+        if (!layout || layout === group.layout) return
+        const groups = state.groups.map(item => (item.id === group.id ? { ...item, layout } : item))
+        setRepoTerminals(path, { ...state, groups })
     }
 
-    /** Moves one split's dividing line (`path` comes from the panel's split handles). */
+    /** Moves one split's dividing line inside the active group (`path` comes from the panel's split handles). */
     function setSplitRatio(path: string, splitPath: readonly number[], ratio: number) {
         const state = repoTerminals(path)
-        if (!state?.layout) return
-        setRepoTerminals(path, { ...state, layout: setLayoutSplitRatio(state.layout, splitPath, ratio) })
+        if (!state) return
+        const group = state.groups.find(item => item.id === state.activeEntryId)
+        if (!group) return
+        const layout = setLayoutSplitRatio(group.layout, splitPath, ratio)
+        const groups = state.groups.map(item => (item.id === group.id ? { ...item, layout } : item))
+        setRepoTerminals(path, { ...state, groups })
     }
 
-    /** Renames one tab (double-click on its label). Blank input falls back to the derived label. */
+    /** Renames one shell tab (double-click its pill / chip, Alt+R or Shift+Alt+R). Blank restores the derived label. */
     function renameTerminalTab(path: string, id: string, name: string) {
         const state = repoTerminals(path)
         if (!state) return
@@ -196,14 +336,16 @@ export const useTerminalStore = defineStore('terminal', () => {
         setRepoTerminals(path, { ...state, tabs })
     }
 
-    /** Drag-to-reorder inside one repo. The ids (and therefore the live shells) stay with their tab. */
-    function reorderTerminals(path: string, from: number, to: number) {
+    /** Drag-to-reorder the strip entries. The ids (and therefore the live shells) stay with their entry. */
+    function reorderEntries(path: string, from: number, to: number) {
         const state = repoTerminals(path)
         if (!state) return
-        setRepoTerminals(path, { ...state, tabs: moveTerminalTab(state.tabs, from, to) })
+        const entryOrder = moveTerminalTab(state.entryOrder, from, to)
+        if (entryOrder === state.entryOrder) return
+        setRepoTerminals(path, { ...state, entryOrder })
     }
 
-    /** Label shown on a terminal tab (custom rename, else its own "cmd 2"). */
+    /** Label shown for one shell (custom rename, else its own title or "cmd 2"). */
     function tabLabel(path: string, id: string): string {
         const state = repoTerminals(path)
         const index = state?.tabs.findIndex(tab => tab.id === id) ?? -1
@@ -211,30 +353,93 @@ export const useTerminalStore = defineStore('terminal', () => {
         return terminalTabLabel(state.tabs[index])
     }
 
-    /**
-     * Kills one shell (its tab ✕, or the shell exiting on its own). When the last one goes the repo loses its entry entirely, which
-     * unmounts the panel.
-     */
-    function closeTerminalTab(path: string, id: string) {
+    /** Kills every shell of a group at once (the pill's ✕ / context menu), disposing each terminal individually. */
+    function closeTerminalGroup(path: string, groupId: string) {
         const state = repoTerminals(path)
-        const index = state?.tabs.findIndex(tab => tab.id === id) ?? -1
-        if (!state || index < 0) return
-        void window.api.terminalDispose(id).catch(() => {})
-        const tabs = state.tabs.filter(tab => tab.id !== id)
+        const group = state?.groups.find(item => item.id === groupId)
+        if (!state || !group) return
+        const members = paneLayoutIds(group.layout)
+        for (const terminalId of members) void window.api.terminalDispose(terminalId).catch(() => {})
+        const memberSet = new Set(members)
+        const tabs = state.tabs.filter(tab => !memberSet.has(tab.id))
         if (!tabs.length) {
             setRepoTerminals(path, null)
             return
         }
-        // A closed pane leaves the split; an emptied split shows the tab that slid into this one's place, else the one before it.
-        const layoutIds = paneLayoutIds(state.layout)
-        let layout = layoutIds.includes(id) ? (layoutIds.length > 1 ? removePaneFromLayout(state.layout, id) : null) : state.layout
-        if (!layout) layout = { kind: 'leaf', id: tabs[Math.min(index, tabs.length - 1)].id }
-        const nextIds = paneLayoutIds(layout)
-        // Hand focus to a pane of the split — closing a tab that was shown alone brings the remembered split back.
-        const activeId = state.activeId === id ? nextIds[0]! : state.activeId
-        // A split that shrank to one leaf while another tab was shown alone has nothing left to remember.
-        if (activeId && nextIds.length < 2 && !nextIds.includes(activeId)) layout = { kind: 'leaf', id: activeId }
-        setRepoTerminals(path, { ...state, tabs, activeId, layout })
+        const groups = state.groups.filter(item => item.id !== groupId)
+        const entryOrder = state.entryOrder.filter(entryId => entryId !== groupId)
+        const oldIndex = state.entryOrder.indexOf(groupId)
+        let activeEntryId = state.activeEntryId
+        let activeId = state.activeId
+        if (activeEntryId === groupId) {
+            const fallback = entryOrder[Math.min(Math.max(oldIndex, 0), entryOrder.length - 1)] ?? null
+            activeEntryId = fallback
+            activeId = fallback ? entryActiveId(fallback, tabs, groups) : null
+        }
+        setRepoTerminals(path, { ...state, tabs, groups, entryOrder, activeEntryId, activeId })
+    }
+
+    /**
+     * Kills one shell (its pane ✕, Ctrl+W, or the shell exiting on its own). Inside a group only that pane goes; a group left with one
+     * member collapses to a single tab. When the last shell goes the repo loses its entry entirely, which unmounts the panel.
+     */
+    function closeTerminalTab(path: string, id: string) {
+        const state = repoTerminals(path)
+        if (!state || !state.tabs.some(tab => tab.id === id)) return
+        void window.api.terminalDispose(id).catch(() => {})
+        const group = groupOfTerminal(state.groups, id)
+        if (!group) {
+            const tabs = state.tabs.filter(tab => tab.id !== id)
+            if (!tabs.length) {
+                setRepoTerminals(path, null)
+                return
+            }
+            const oldIndex = state.entryOrder.indexOf(id)
+            const entryOrder = state.entryOrder.filter(entryId => entryId !== id)
+            if (!entryOrder.length) {
+                setRepoTerminals(path, null)
+                return
+            }
+            let activeEntryId = state.activeEntryId
+            let activeId = state.activeId
+            if (activeEntryId === id) {
+                const fallback = entryOrder[Math.min(Math.max(oldIndex, 0), entryOrder.length - 1)] ?? null
+                activeEntryId = fallback
+                activeId = fallback ? entryActiveId(fallback, tabs, state.groups) : null
+            }
+            setRepoTerminals(path, { ...state, tabs, entryOrder, activeEntryId, activeId })
+            return
+        }
+
+        const layout = removePaneFromLayout(group.layout, id)
+        if (!layout) return
+        const tabs = state.tabs.filter(tab => tab.id !== id)
+        const remaining = paneLayoutIds(layout)
+        if (remaining.length === 1) {
+            const remainingId = remaining[0]!
+            const groups = state.groups.filter(item => item.id !== group.id)
+            const entryOrder = state.entryOrder.flatMap(entryId => (entryId === group.id ? [remainingId] : [entryId]))
+            const activeWasGroup = state.activeEntryId === group.id
+            setRepoTerminals(path, {
+                ...state,
+                tabs,
+                groups,
+                entryOrder,
+                activeEntryId: activeWasGroup ? remainingId : state.activeEntryId,
+                activeId: activeWasGroup ? remainingId : state.activeId,
+            })
+            return
+        }
+
+        const nextActive = group.activeId !== id && remaining.includes(group.activeId) ? group.activeId : remaining[0]!
+        const groups = state.groups.map(item => (item.id === group.id ? { ...item, layout, activeId: nextActive } : item))
+        const activeWasGroup = state.activeEntryId === group.id
+        setRepoTerminals(path, {
+            ...state,
+            tabs,
+            groups,
+            activeId: activeWasGroup ? nextActive : state.activeId,
+        })
     }
 
     /**
@@ -299,15 +504,20 @@ export const useTerminalStore = defineStore('terminal', () => {
         totalTerminals,
         panelVisible,
         openTerminalTab,
+        setActiveEntry,
         setActiveTerminal,
         dropTerminalPane,
         removeTerminalPane,
+        dissolveTerminalGroup,
+        renameTerminalGroup,
+        entryLabel,
         swapTerminalPanes,
         setSplitRatio,
         renameTerminalTab,
         setTerminalTitle,
-        reorderTerminals,
+        reorderEntries,
         tabLabel,
+        closeTerminalGroup,
         closeTerminalTab,
         closeRepoTerminals,
         showTerminals,
@@ -318,4 +528,4 @@ export const useTerminalStore = defineStore('terminal', () => {
     }
 })
 
-export type { TerminalTab }
+export type { TerminalGroup, TerminalTab }

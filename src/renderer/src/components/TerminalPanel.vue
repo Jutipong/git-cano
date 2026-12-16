@@ -21,12 +21,12 @@
         paneLayoutIds,
         paneRectCorners,
         splitHandles,
-        visiblePanes,
         type PaneEdge,
         type PaneSplitHandle,
     } from '../utils/terminalTabs'
     import BranchChip from './BranchChip.vue'
     import CloseXIcon from './CloseXIcon.vue'
+    import TerminalTabContextMenu, { type TerminalMenuState, type TerminalMenuTarget } from './TerminalTabContextMenu.vue'
     import TerminalView from './TerminalView.vue'
 
     const props = defineProps<{
@@ -42,6 +42,7 @@
         (e: 'close'): void
         (e: 'add-tab'): void
         (e: 'close-tab', id: string): void
+        (e: 'close-group', groupId: string): void
         (e: 'exit', id: string): void
         (e: 'toggle-expand'): void
         (e: 'hide'): void
@@ -53,21 +54,36 @@
 
     const state = computed(() => terminalStore.repoTerminals(props.repoPath))
     const tabs = computed(() => state.value?.tabs ?? [])
+    const groups = computed(() => state.value?.groups ?? [])
+    const entryOrder = computed(() => state.value?.entryOrder ?? [])
+    const activeEntryId = computed(() => state.value?.activeEntryId ?? null)
     const activeId = computed(() => state.value?.activeId ?? null)
     const atCap = computed(() => tabs.value.length >= terminalStore.maxPerRepo)
-    /**
-     * Shells on screen, in reading order. The split layout holds the panes; a tab outside it is shown alone while the store keeps the
-     * split for when one of its shells is active again.
-     */
-    const layout = computed(() => state.value?.layout ?? null)
+
+    /** The active entry's group (null while a single tab is active). */
+    const activeGroup = computed(() => groups.value.find(group => group.id === activeEntryId.value) ?? null)
+    /** The active entry's split tree — only a group has one; a single tab is shown alone. */
+    const layout = computed(() => activeGroup.value?.layout ?? null)
     const layoutIds = computed(() => paneLayoutIds(layout.value))
-    /** Tabs that own a pane in the split — the badge stays on them while a tab outside the split is shown alone. */
-    const splitIds = computed(() => (layout.value?.kind === 'split' ? layoutIds.value : []))
-    const paneIds = computed(() => visiblePanes(layoutIds.value, activeId.value))
+    /** Shells on screen, in reading order: every leaf of the active group, or the active single tab alone. */
+    const paneIds = computed(() => {
+        if (activeGroup.value) return layoutIds.value
+        const entryId = activeEntryId.value
+        return entryId && tabs.value.some(tab => tab.id === entryId) ? [entryId] : []
+    })
     const isSplit = computed(() => paneIds.value.length > 1)
     const rects = computed(() => (isSplit.value && layout.value ? layoutRects(layout.value) : []))
     const rectOf = computed(() => new Map(rects.value.map(rect => [rect.id, rect])))
     const handles = computed(() => (isSplit.value && layout.value ? splitHandles(layout.value) : []))
+
+    /** Strip pills in order — one per entry (single tab or group), with its rendered label. */
+    const entryItems = computed(() =>
+        entryOrder.value.map(id => ({
+            id,
+            isGroup: groups.value.some(group => group.id === id),
+            label: terminalStore.entryLabel(props.repoPath, id),
+        }))
+    )
 
     /**
      * The branch this panel's repo is on. Read from the repo tab list, not the active-repo global — panels stay mounted for repos that are
@@ -77,12 +93,12 @@
     /** Same session color the repo tab and the sidebar's current-branch dot use. */
     const branchColor = computed(() => ui.repoTabColors[props.repoPath] ?? null)
 
-    // Sliding active-tab ring, like the repo tabs, in this repo's tab color.
+    // Sliding active-entry ring, like the repo tabs, in this repo's tab color.
     const tabStrip = ref<HTMLElement | null>(null)
     const { sliderVisible, sliderClass, sliderStyle } = useTabSlider(
         tabStrip,
         '.terminal-tab',
-        () => `${activeId.value}\n${tabs.value.map(tab => tab.id).join('\n')}`,
+        () => `${activeEntryId.value}\n${entryOrder.value.join('\n')}`,
         () => branchColor.value ?? 'var(--teal)'
     )
 
@@ -106,28 +122,39 @@
         return terminalStore.tabLabel(props.repoPath, id)
     }
 
-    /** Clicking a tab shows that shell and hands it the keyboard — a shell you can't type into is useless. */
-    function activate(id: string) {
-        terminalStore.setActiveTerminal(props.repoPath, id)
-        void nextTick(() => views.value[id]?.focus())
+    function entryLabel(id: string): string {
+        return terminalStore.entryLabel(props.repoPath, id)
+    }
+
+    /** The active shell's keyboard target — a group's remembered pane or the single tab itself. */
+    const views = ref<Record<string, { focus: () => void } | null>>({})
+    function focusActive() {
+        const id = activeId.value
+        if (id) views.value[id]?.focus()
+    }
+
+    /** Clicking an entry shows its pane(s) and hands the keyboard to its active shell. */
+    function activateEntry(entryId: string) {
+        terminalStore.setActiveEntry(props.repoPath, entryId)
+        void nextTick(() => focusActive())
     }
 
     /**
      * The whole pill is the click target, like the repo tabs — the label is a plain span and the ✕ stops its own clicks, so a press
-     * anywhere on the tab switches shells instead of only landing on the text. Guarded while THIS tab is being renamed: `activate` below
-     * would pull the caret back out of the inline rename input.
+     * anywhere on the pill switches entries instead of only landing on the text. Guarded while THIS entry is being renamed: `activate`
+     * below would pull the caret back out of the inline rename input.
      */
-    function onTabClick(id: string) {
-        if (renamingId.value === id) return
-        activate(id)
+    function onEntryClick(entryId: string) {
+        if (renamingEntryId.value === entryId) return
+        activateEntry(entryId)
     }
 
     /** Arrow keys move between pills without stealing the keyboard from the strip into the shell. */
     let keyboardTabNav = false
-    function onTabKeydown(event: KeyboardEvent, id: string) {
-        if (renamingId.value === id) return
-        const list = tabs.value
-        const index = list.findIndex(tab => tab.id === id)
+    function onEntryKeydown(event: KeyboardEvent, entryId: string) {
+        if (renamingEntryId.value === entryId) return
+        const list = entryOrder.value
+        const index = list.indexOf(entryId)
         if (index < 0) return
         let next = index
         if (event.key === 'ArrowLeft') next = (index - 1 + list.length) % list.length
@@ -136,45 +163,48 @@
         else if (event.key === 'End') next = list.length - 1
         else if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault()
-            activate(id)
+            activateEntry(entryId)
             return
         } else return
         event.preventDefault()
         keyboardTabNav = true
-        activate(list[next].id)
-        void nextTick(() => tabEls.value[list[next].id]?.focus())
+        const nextId = list[next]!
+        terminalStore.setActiveEntry(props.repoPath, nextId)
+        void nextTick(() => tabEls.value[nextId]?.focus())
     }
 
-    /** Double-click anywhere on the pill starts a rename; the guard keeps the input's own word-select from restarting it. */
-    function onTabDblClick(id: string) {
-        if (renamingId.value === id) return
-        startRename(id)
+    /** Double-click anywhere on the pill starts an entry rename (the group name for a group). */
+    function onEntryDblClick(entryId: string) {
+        if (renamingEntryId.value === entryId) return
+        startEntryRename(entryId)
     }
 
-    const views = ref<Record<string, { focus: () => void } | null>>({})
-    /** Tab pills by id — the strip scrolls once the tabs overflow it, so the active one has to follow. */
+    function onEntryClose(entryId: string) {
+        const item = entryItems.value.find(entry => entry.id === entryId)
+        if (!item) return
+        if (item.isGroup) emit('close-group', entryId)
+        else emit('close-tab', entryId)
+    }
+
+    /** Entry pills by id — the strip scrolls once the pills overflow it, so the active one has to follow. */
     const tabEls = ref<Record<string, HTMLElement | null>>({})
 
-    // The active tab can also change without a click (closing the showing tab hands over to its
-    // neighbour, Ctrl+Tab cycles) — keep the keyboard on whatever is on screen and its pill in view.
+    // The active shell can change without a click (closing a pane hands over to a neighbour,
+    // Ctrl+Tab cycles entries) — keep the keyboard on whatever is on screen.
     watch(activeId, id => {
         if (!id) return
         const keepOnStrip = keyboardTabNav
         keyboardTabNav = false
         void nextTick(() => {
             if (!keepOnStrip) views.value[id]?.focus()
-            tabEls.value[id]?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
         })
     })
 
-    /**
-     * Called when the panel is shown again (Ctrl+` / palette / toolbar) and when Ctrl+` takes the keyboard back from another pane — hidden
-     * panels are `display: none`, which blurs the xterm textarea, so the keyboard has to come back explicitly.
-     */
-    function focusActive() {
-        const id = activeId.value
-        if (id) views.value[id]?.focus()
-    }
+    // The active entry follows the strip; scroll its pill into view whenever the entry changes.
+    watch(activeEntryId, id => {
+        if (!id) return
+        void nextTick(() => tabEls.value[id]?.scrollIntoView({ block: 'nearest', inline: 'nearest' }))
+    })
 
     /**
      * A press anywhere on the panel that is not a control hands the keyboard back to a shell. The header's empty space, the branch
@@ -196,62 +226,121 @@
         if (paneId) views.value[paneId]?.focus()
     }
 
-    /** Double-click a tab label to rename it; Enter/blur confirms, Esc restores the derived name. */
-    const renamingId = ref<string | null>(null)
-    const renameValue = ref('')
-    // A ref inside v-for is collected as an array (ref_for), so the input is addressed per tab id —
+    /** Double-click an entry pill (or Alt+R) to rename it; Enter/blur confirms, Esc restores. */
+    const renamingEntryId = ref<string | null>(null)
+    const entryRenameValue = ref('')
+    // A ref inside v-for is collected as an array (ref_for), so the input is addressed per entry id —
     // same keyed function-ref pattern as `views` below.
-    const renameInputs = ref<Record<string, HTMLInputElement | null>>({})
+    const entryRenameInputs = ref<Record<string, HTMLInputElement | null>>({})
 
-    function startRename(id: string) {
-        renamingId.value = id
-        renameValue.value = tabLabel(id)
+    function startEntryRename(entryId: string) {
+        if (!entryOrder.value.includes(entryId)) return
+        renamingEntryId.value = entryId
+        entryRenameValue.value = entryLabel(entryId)
         void nextTick(() => {
-            const input = renameInputs.value[id]
+            const input = entryRenameInputs.value[entryId]
             input?.focus()
             input?.select()
         })
     }
 
-    function commitRename() {
-        const id = renamingId.value
-        if (!id) return
-        // An untouched field must not pin the program's title (or "cmd 1") as a fixed name — the label would stop following the shell.
-        if (renameValue.value.trim() !== tabLabel(id)) terminalStore.renameTerminalTab(props.repoPath, id, renameValue.value)
-        cancelRename()
+    function commitEntryRename() {
+        const entryId = renamingEntryId.value
+        if (!entryId) return
+        // An untouched field must not pin the program's title (or "cmd 1" / "Group 1") as a fixed name.
+        if (entryRenameValue.value.trim() !== entryLabel(entryId)) {
+            if (groups.value.some(group => group.id === entryId)) {
+                terminalStore.renameTerminalGroup(props.repoPath, entryId, entryRenameValue.value)
+            } else {
+                terminalStore.renameTerminalTab(props.repoPath, entryId, entryRenameValue.value)
+            }
+        }
+        cancelEntryRename()
+    }
+
+    function cancelEntryRename() {
+        renamingEntryId.value = null
+        entryRenameValue.value = ''
+    }
+
+    // Enter / Esc hand the keyboard back to the shell — otherwise the input unmounts and focus drops to <body>.
+    // Blur keeps plain commitEntryRename: the user clicked somewhere else on purpose.
+    function onEntryRenameEnter() {
+        commitEntryRename()
+        focusActive()
+    }
+
+    function onEntryRenameEscape() {
+        cancelEntryRename()
+        focusActive()
+    }
+
+    /** Alt+R (App.vue) — the keyboard twin of double-clicking the active entry pill. */
+    function renameActive() {
+        const id = activeEntryId.value
+        if (!id || renamingEntryId.value === id) return
+        startEntryRename(id)
+    }
+
+    /** Double-click a pane chip (or Shift+Alt+R) to rename the terminal in that pane. */
+    const renamingPaneId = ref<string | null>(null)
+    const paneRenameValue = ref('')
+    const paneRenameInputs = ref<Record<string, HTMLInputElement | null>>({})
+
+    function startPaneRename(terminalId: string) {
+        if (!tabs.value.some(tab => tab.id === terminalId)) return
+        renamingPaneId.value = terminalId
+        paneRenameValue.value = tabLabel(terminalId)
+        void nextTick(() => {
+            const input = paneRenameInputs.value[terminalId]
+            input?.focus()
+            input?.select()
+        })
+    }
+
+    function commitPaneRename() {
+        const terminalId = renamingPaneId.value
+        if (!terminalId) return
+        // Untouched field = do not pin the derived shell/title label as a fixed name.
+        if (paneRenameValue.value.trim() !== tabLabel(terminalId)) {
+            terminalStore.renameTerminalTab(props.repoPath, terminalId, paneRenameValue.value)
+        }
+        cancelPaneRename()
+    }
+
+    function cancelPaneRename() {
+        renamingPaneId.value = null
+        paneRenameValue.value = ''
+    }
+
+    function onPaneRenameEnter() {
+        commitPaneRename()
+        focusActive()
+    }
+
+    function onPaneRenameEscape() {
+        cancelPaneRename()
+        focusActive()
+    }
+
+    /** Shift+Alt+R (App.vue) — rename the terminal in the active pane; a single entry falls back to its tab rename. */
+    function renameActivePane() {
+        if (!activeGroup.value) {
+            renameActive()
+            return
+        }
+        const id = activeId.value
+        if (!id || renamingPaneId.value === id) return
+        startPaneRename(id)
     }
 
     function onShellTitle(id: string, title: string) {
         terminalStore.setTerminalTitle(props.repoPath, id, title)
     }
 
-    function cancelRename() {
-        renamingId.value = null
-        renameValue.value = ''
-    }
-
-    // Enter / Esc hand the keyboard back to the shell — otherwise the input unmounts and focus drops to <body>.
-    // Blur keeps plain commitRename: the user clicked somewhere else on purpose.
-    function onRenameEnter() {
-        commitRename()
-        focusActive()
-    }
-
-    function onRenameEscape() {
-        cancelRename()
-        focusActive()
-    }
-
-    /** Alt+R (App.vue) — the keyboard twin of double-clicking the active tab. */
-    function renameActive() {
-        const id = activeId.value
-        if (!id || renamingId.value === id) return
-        startRename(id)
-    }
-
-    /** Drag tabs like the repo tabs — the id (and its live shell) travels with the tab. */
+    /** Drag entries like the repo tabs — the id (and its live shell/group) travels with the entry. */
     const {
-        draggingKey: draggingId,
+        draggingKey: draggingEntryId,
         onDragStart,
         onStripDragOver,
         onStripDragLeave,
@@ -260,9 +349,9 @@
     } = useTabDragReorder({
         strip: tabStrip,
         tabSelector: '.terminal-tab',
-        keys: () => tabs.value.map(tab => tab.id),
-        reorder: (from, to) => terminalStore.reorderTerminals(props.repoPath, from, to),
-        canReorder: () => !renamingId.value,
+        keys: () => entryOrder.value,
+        reorder: (from, to) => terminalStore.reorderEntries(props.repoPath, from, to),
+        canReorder: () => !renamingEntryId.value,
     })
 
     /**
@@ -284,35 +373,44 @@
         focusActiveAfterLayout()
     }
 
-    /** Dropping an off-screen tab on a shell edge splits that pane; a tab already in the split is blocked (its pane name owns moves). */
+    /** The single tab being dragged (null for a group pill, which only reorders on the strip). */
+    const draggingTabId = computed(() => {
+        const id = draggingEntryId.value
+        return id && tabs.value.some(tab => tab.id === id) ? id : null
+    })
+    /** The group pill being dragged — blocked on pane edges (groups never merge). */
+    const draggingGroupId = computed(() => {
+        const id = draggingEntryId.value
+        return id && groups.value.some(group => group.id === id) ? id : null
+    })
+
+    /** Dropping a tab on a shell edge merges/creates the group; a group pill or the on-screen tab is blocked. */
     const dropHint = ref<{ ok: boolean; text: string } | null>(null)
-    /** The pane and edge the pointer points at while a tab is dragged — the striped half shows where that shell will go. */
+    /** The pane and edge the pointer points at while an entry/pane is dragged — the striped half shows where it will go. */
     const dropTarget = ref<{ id: string; edge: PaneEdge } | null>(null)
     /** The shell being dragged by its pane chip (the swap/move gesture), and the pane it would swap with. */
     const draggingPaneId = ref<string | null>(null)
     const paneDropTarget = ref<string | null>(null)
 
-    /**
-     * Whether the current tab drag can land: an off-screen shell splits the target. A shell that is already
-     * on screen is left to its pane name chip, so its tab pill cannot move it between panes again.
-     */
     function checkDrop(target: { id: string; edge: PaneEdge } | null): { ok: boolean; text: string } | null {
-        const id = draggingId.value
-        if (!id || !target) return null
-        if (paneIds.value.includes(id)) return { ok: false, text: 'Already in split — drag its pane name to move it' }
+        const entryId = draggingEntryId.value
+        if (!entryId || !target) return null
+        if (draggingGroupId.value) return { ok: false, text: 'Groups can’t be merged — dissolve the group first' }
+        const tabId = draggingTabId.value
+        if (!tabId) return null
+        if (activeEntryId.value === tabId) return { ok: false, text: 'Already on screen — switch to another tab first' }
         return { ok: true, text: `Drop to split · ${paneIds.value.length + 1} panes` }
     }
 
-    /** Panes on screen after the drop: a move keeps the count, an off-screen shell adds one. */
+    /** Panes on screen after the drop: a move keeps the count, a single tab adds one (creating or joining a group). */
     const dropCount = computed(() => {
         if (draggingPaneId.value) return paneIds.value.length
-        const id = draggingId.value
-        return id && paneIds.value.includes(id) ? paneIds.value.length : paneIds.value.length + 1
+        return paneIds.value.length + 1
     })
 
     /** Label on the ghost's new half — whichever shell is being dragged. */
     const dropLabel = computed(() => {
-        const id = draggingId.value ?? draggingPaneId.value
+        const id = draggingTabId.value ?? draggingPaneId.value
         return id ? tabLabel(id) : ''
     })
 
@@ -354,12 +452,12 @@
     }
 
     /**
-     * The target under the pointer, for either drag gesture: a tab splits/moves to the nearest edge, while a pane chip uses the same
-     * edges to move and the middle of another pane to swap.
+     * The target under the pointer, for either drag gesture: an entry tab splits/joins at the nearest edge, while a pane chip uses the
+     * same edges to move inside its group and the middle of another pane to swap.
      */
     function updateDropTarget(event: DragEvent) {
         const chipId = draggingPaneId.value
-        if (!draggingId.value && !chipId) {
+        if (!draggingEntryId.value && !chipId) {
             dropTarget.value = null
             paneDropTarget.value = null
             return
@@ -394,7 +492,7 @@
             if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
             return
         }
-        if (!draggingId.value) {
+        if (!draggingEntryId.value) {
             dropHint.value = null
             dropTarget.value = null
             return
@@ -428,7 +526,7 @@
             else if (target) terminalStore.dropTerminalPane(props.repoPath, chipId, target.id, target.edge)
             return
         }
-        const id = draggingId.value
+        const id = draggingTabId.value
         if (!id) return
         event.preventDefault()
         // The last dragover usually set this; the drop event itself is the last word on where the pointer is.
@@ -440,8 +538,8 @@
     }
 
     /**
-     * Drag a pane's name chip to move its shell: near another pane's edge it lands in that half, and the middle of another pane swaps
-     * the two. Applied on drop, so the shells resize once.
+     * Drag a pane's name chip to move its shell inside the group: near another pane's edge it lands in that half, and the middle of
+     * another pane swaps the two. Applied on drop, so the shells resize once.
      */
     function onPaneChipDragStart(id: string, event: DragEvent) {
         draggingPaneId.value = id
@@ -461,8 +559,11 @@
         focusActiveAfterLayout()
     }
 
-    /** A click or keystroke into a pane makes it the active one, so Ctrl+W and the tab strip follow what the user is typing into. */
+    /** A click or keystroke into a pane makes it the active one, so Ctrl+W and the strip follow what the user is typing into. */
     function onPaneFocus(id: string) {
+        // The inline pane-rename input lives inside the pane bar: focusing it must not switch the active
+        // pane, or the activeId watcher would pull focus straight back into the shell and blur the input.
+        if (renamingPaneId.value === id) return
         if (id !== activeId.value) terminalStore.setActiveTerminal(props.repoPath, id)
     }
 
@@ -470,6 +571,63 @@
     function removeFromSplit(id: string) {
         terminalStore.removeTerminalPane(props.repoPath, id)
         focusActiveAfterLayout()
+    }
+
+    /** Right-click menu target on a pill — never activates the clicked entry. */
+    const menu = ref<TerminalMenuState | null>(null)
+
+    function openEntryMenu(entryId: string, event: MouseEvent) {
+        const isGroup = groups.value.some(group => group.id === entryId)
+        if (!isGroup && !tabs.value.some(tab => tab.id === entryId)) return
+        menu.value = {
+            x: event.clientX,
+            y: event.clientY,
+            target: isGroup ? { kind: 'group', groupId: entryId } : { kind: 'tab', tabId: entryId },
+            label: entryLabel(entryId),
+            subtitle: isGroup ? 'Group tab' : 'Terminal tab',
+        }
+    }
+
+    function openPaneMenu(terminalId: string, event: MouseEvent) {
+        const group = activeGroup.value
+        if (!group) return
+        menu.value = {
+            x: event.clientX,
+            y: event.clientY,
+            target: { kind: 'pane', terminalId, groupId: group.id },
+            label: tabLabel(terminalId),
+            subtitle: 'Split pane',
+        }
+    }
+
+    /** Closing the menu always hands the keyboard back to the active shell (a rename takes it a moment later). */
+    function onMenuClose() {
+        menu.value = null
+        focusActiveAfterLayout()
+    }
+
+    function onMenuRename(target: TerminalMenuTarget) {
+        if (target.kind === 'pane') startPaneRename(target.terminalId)
+        else if (target.kind === 'group') startEntryRename(target.groupId)
+        else startEntryRename(target.tabId)
+    }
+
+    function onMenuRemove(terminalId: string) {
+        terminalStore.removeTerminalPane(props.repoPath, terminalId)
+        focusActiveAfterLayout()
+    }
+
+    function onMenuDissolve(groupId: string) {
+        terminalStore.dissolveTerminalGroup(props.repoPath, groupId)
+        focusActiveAfterLayout()
+    }
+
+    function onMenuCloseTab(tabId: string) {
+        emit('close-tab', tabId)
+    }
+
+    function onMenuCloseGroup(groupId: string) {
+        emit('close-group', groupId)
     }
 
     const PANE_SPLITTER_PX = 6
@@ -480,7 +638,7 @@
         return (value * 100).toFixed(4)
     }
 
-    /** Absolute box of a pane from the split tree (percentages), inset by its share of the gap at internal boundaries. */
+    /** Absolute box of a pane from the active group's split tree (percentages), inset by its share of the gap at internal boundaries. */
     function paneStyle(id: string): Record<string, string> | undefined {
         if (!isSplit.value) return undefined
         const rect = rectOf.value.get(id)
@@ -573,7 +731,7 @@
         terminalStore.setSplitRatio(props.repoPath, handle.path, next)
     }
 
-    defineExpose({ focusActive, renameActive })
+    defineExpose({ focusActive, renameActive, renameActivePane })
 </script>
 
 <template>
@@ -596,42 +754,42 @@
                     :class="sliderClass"
                     :style="sliderStyle"
                     aria-hidden="true" />
-                <!-- No wrapper element: the tabs stay direct children of the strip, beside the slider and `+`. -->
+                <!-- No wrapper element: the entry pills stay direct children of the strip, beside the slider and `+`. -->
                 <TransitionGroup name="tab">
                     <span
-                        v-for="tab in tabs"
-                        :key="tab.id"
-                        :ref="el => (tabEls[tab.id] = el as HTMLElement | null)"
+                        v-for="entry in entryItems"
+                        :key="entry.id"
+                        :ref="el => (tabEls[entry.id] = el as HTMLElement | null)"
                         class="terminal-tab"
                         :class="{
-                            active: tab.id === activeId,
-                            dragging: tab.id === draggingId,
-                            'in-view': isSplit && paneIds.includes(tab.id),
-                            'split-member': splitIds.includes(tab.id),
-                            renaming: renamingId === tab.id,
+                            active: entry.id === activeEntryId,
+                            dragging: entry.id === draggingEntryId,
+                            'group-tab': entry.isGroup,
+                            renaming: renamingEntryId === entry.id,
                         }"
-                        :title="`${tabLabel(tab.id)} — double-click or Alt+R to rename`"
+                        :title="`${entry.label} — double-click or Alt+R to rename`"
                         role="tab"
-                        :aria-selected="tab.id === activeId"
-                        :tabindex="tab.id === activeId ? 0 : -1"
-                        :draggable="renamingId !== tab.id"
-                        @dragstart="onDragStart(tab.id, $event)"
+                        :aria-selected="entry.id === activeEntryId"
+                        :tabindex="entry.id === activeEntryId ? 0 : -1"
+                        :draggable="renamingEntryId !== entry.id"
+                        @dragstart="onDragStart(entry.id, $event)"
                         @dragend="onDragEnd"
-                        @click="onTabClick(tab.id)"
-                        @dblclick="onTabDblClick(tab.id)"
-                        @keydown="onTabKeydown($event, tab.id)">
+                        @click="onEntryClick(entry.id)"
+                        @dblclick="onEntryDblClick(entry.id)"
+                        @contextmenu.prevent.stop="openEntryMenu(entry.id, $event)"
+                        @keydown="onEntryKeydown($event, entry.id)">
                         <input
-                            v-if="renamingId === tab.id"
-                            :ref="el => (renameInputs[tab.id] = el as HTMLInputElement | null)"
-                            v-model="renameValue"
+                            v-if="renamingEntryId === entry.id"
+                            :ref="el => (entryRenameInputs[entry.id] = el as HTMLInputElement | null)"
+                            v-model="entryRenameValue"
                             class="terminal-tab-rename"
                             type="text"
                             maxlength="40"
-                            @keydown.enter.prevent="onRenameEnter"
-                            @keydown.esc.prevent="onRenameEscape"
-                            @blur="commitRename" />
+                            @keydown.enter.prevent="onEntryRenameEnter"
+                            @keydown.esc.prevent="onEntryRenameEscape"
+                            @blur="commitEntryRename" />
                         <span
-                            v-if="splitIds.includes(tab.id)"
+                            v-if="entry.isGroup"
                             class="terminal-tab-split"
                             aria-hidden="true">
                             <i-lucide-columns2
@@ -640,14 +798,14 @@
                         </span>
                         <!-- Stays rendered under the rename field so the pill keeps its width while renaming. -->
                         <span class="terminal-tab-label">
-                            {{ tabLabel(tab.id) }}
+                            {{ entry.label }}
                         </span>
                         <button
                             class="terminal-tab-close"
                             tabindex="-1"
-                            :title="`Close ${tabLabel(tab.id)}`"
-                            :aria-label="`Close ${tabLabel(tab.id)}`"
-                            @click.stop="emit('close-tab', tab.id)"
+                            :title="`Close ${entry.label}`"
+                            :aria-label="`Close ${entry.label}`"
+                            @click.stop="onEntryClose(entry.id)"
                             @dblclick.stop>
                             <CloseXIcon />
                         </button>
@@ -718,7 +876,7 @@
                 </span>
             </span>
         </header>
-        <!-- Panes stay in tab order in the DOM; with more than one on screen, the split tree gives each an absolute box. -->
+        <!-- Panes stay in tab order in the DOM; the active entry's panes are shown and a group lays them out absolutely. -->
         <div
             ref="viewsEl"
             class="terminal-views"
@@ -743,14 +901,27 @@
                 :style="paneStyle(tab.id)"
                 @focusin="onPaneFocus(tab.id)">
                 <div
-                    v-if="isSplit"
+                    v-if="activeGroup"
                     class="terminal-pane-bar">
+                    <input
+                        v-if="renamingPaneId === tab.id"
+                        :ref="el => (paneRenameInputs[tab.id] = el as HTMLInputElement | null)"
+                        v-model="paneRenameValue"
+                        class="terminal-pane-rename"
+                        type="text"
+                        maxlength="40"
+                        @keydown.enter.prevent="onPaneRenameEnter"
+                        @keydown.esc.prevent="onPaneRenameEscape"
+                        @blur="commitPaneRename" />
                     <span
+                        v-else
                         class="terminal-pane-label"
                         draggable="true"
-                        :title="`${tabLabel(tab.id)} — drag to a pane edge to move, its centre to swap`"
+                        :title="`${tabLabel(tab.id)} — double-click to rename, drag to a pane edge to move, its centre to swap`"
                         @dragstart="onPaneChipDragStart(tab.id, $event)"
-                        @dragend="onPaneChipDragEnd">
+                        @dragend="onPaneChipDragEnd"
+                        @dblclick.stop="startPaneRename(tab.id)"
+                        @contextmenu.prevent.stop="openPaneMenu(tab.id, $event)">
                         {{ tabLabel(tab.id) }}
                     </span>
                     <button
@@ -824,5 +995,13 @@
                 {{ dropHint.text }}
             </span>
         </div>
+        <TerminalTabContextMenu
+            :menu="menu"
+            @close="onMenuClose"
+            @rename="onMenuRename"
+            @remove="onMenuRemove"
+            @dissolve="onMenuDissolve"
+            @close-tab="onMenuCloseTab"
+            @close-group="onMenuCloseGroup" />
     </section>
 </template>

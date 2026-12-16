@@ -135,6 +135,7 @@ describe('isReservedCombo', () => {
         expect(isReservedCombo('Alt+ArrowRight', {})).toBe(true)
         expect(isReservedCombo('Alt+ArrowUp', {})).toBe(true)
         expect(isReservedCombo('Alt+ArrowDown', {})).toBe(true)
+        expect(isReservedCombo('Shift+Alt+R', {})).toBe(true)
     })
 })
 

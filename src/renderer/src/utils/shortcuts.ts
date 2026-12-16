@@ -53,6 +53,13 @@ export const SHORTCUTS: ShortcutDef[] = [
         win: ['Alt+←', 'Alt+→', 'Alt+↑', 'Alt+↓'],
     },
     { id: 'terminalRenameTab', label: 'Rename tab', group: 'terminal', mac: ['Alt+R'], win: ['Alt+R'] },
+    {
+        id: 'terminalRenamePane',
+        label: 'Rename terminal in split',
+        group: 'terminal',
+        mac: ['Shift+Alt+R'],
+        win: ['Shift+Alt+R'],
+    },
     { id: 'terminalFullHeight', label: 'Full height', group: 'terminal', mac: ['Alt+Enter'], win: ['Alt+Enter'] },
     { id: 'terminalClosePanel', label: 'Close panel', group: 'terminal', mac: [], win: ['Alt+F4'] },
     { id: 'overlayFullscreen', label: 'Fullscreen diff / preview / conflict', group: 'views', mac: ['Alt+Enter'], win: ['Alt+Enter'] },
@@ -149,6 +156,8 @@ const RESERVED_COMBOS = new Set([
     // Split panes: Alt+arrows move between the panes while the panel has focus and a split is on screen.
     'Alt+ArrowUp',
     'Alt+ArrowDown',
+    // Rename one terminal inside a group while the panel has focus.
+    'Shift+Alt+R',
     // Terminal full height while the panel has focus (captured before xterm); elsewhere the diff / preview / conflict fullscreen.
     'Alt+Enter',
     // Fixed secondary sync aliases (captured before xterm, so they also fire from a focused shell).

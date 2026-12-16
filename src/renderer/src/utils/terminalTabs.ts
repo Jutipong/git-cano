@@ -59,6 +59,39 @@ export function nextTerminalNumber(tabs: TerminalTab[], shell: TerminalShell): n
     return highest + 1
 }
 
+/** A group tab: one entry on the strip holding two or more terminal panes in a split tree. */
+export interface TerminalGroup {
+    /** Stable id in its own namespace (`g1`, `g2`…), separate from terminal ids (`t1`…). */
+    id: string
+    /** User-set group name; null = `Group N`. */
+    name: string | null
+    /** Number bound when the group is created — renames and tab reorders never change it. */
+    number: number
+    /** Split tree inside the group (always at least two leaves). */
+    layout: PaneLayout
+    /** Terminal id of the pane the group last focused (always a member of `layout`). */
+    activeId: string
+}
+
+/** Label shown on a group pill: the user's rename wins, otherwise `Group N`. */
+export function groupLabel(group: Pick<TerminalGroup, 'name' | 'number'>): string {
+    const custom = group.name?.trim()
+    return custom || `Group ${group.number}`
+}
+
+/** Number for a new group: one past the highest live group, never derived from the strip order or an array length. */
+export function nextGroupNumber(groups: readonly Pick<TerminalGroup, 'number'>[]): number {
+    let highest = 0
+    for (const group of groups) if (group.number > highest) highest = group.number
+    return highest + 1
+}
+
+/** The group a terminal belongs to, or null when it is a single tab. */
+export function groupOfTerminal(groups: readonly TerminalGroup[], tabId: string): TerminalGroup | null {
+    for (const group of groups) if (paneLayoutIds(group.layout).includes(tabId)) return group
+    return null
+}
+
 /** True when the repo can take one more shell — `max` is the per-repo cap from Settings → Terminal → Tabs. */
 export function canAddTerminal(count: number, max: number): boolean {
     return count < max

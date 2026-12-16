@@ -27,7 +27,7 @@ Browse history, stage hunks, manage branches, and commit — all in one calm win
 | 🔀 **Compare view**        | Both versions of a file in full, side by side, with every change block linked across the gutter.     |
 | ⚡ **Fast on big repos**   | Local data renders first, remote tags load in the background, and the commit graph is virtualized.   |
 | 🧭 **Everything in reach** | A command palette for repos, branches, actions, and settings — plus rebindable shortcuts.            |
-| 🖥️ **A real terminal**     | Tabbed PTY shells per repo that survive tab switches, with Thai-friendly Unicode widths.             |
+| 🖥️ **A real terminal**     | Group tabs of split PTY shells per repo that survive tab switches, with Thai-friendly Unicode widths. |
 | 🛟 **Safe by design**      | Timed Undo for risky actions, reflog recovery, and force pushes that lease on the remote tip.        |
 | ✨ **AI, if you want it**  | Optional commit messages from OpenCode Go or OpenRouter — generate, auto commit, or commit and push. |
 | 🎨 **Six themes**          | Dark, Dark Modern, Light, Light Retro, Win9x, and Win9x Dark.                                        |
@@ -161,7 +161,8 @@ Right-click **Git Cano → Open** the first time you launch it.
 
 ### Terminal
 
-- Built-in panel with a configurable number of shell tabs per repo (6 by default) and split panes.
+- Built-in panel with a configurable number of shells per repo (6 by default) and group tabs that hold split panes.
+- Drag a tab onto a pane edge to create or join a group tab; drag a pane chip to move it or swap panes inside its group.
 - Shells survive repo and workspace switches; tabs take the running program's title and can be renamed and reordered.
 - Docked strip or full-height overlay, with an optional full-window width.
 - Ctrl/Cmd+click a printed URL to open it; inline Sixel/iTerm images and mouse support for TUIs.
@@ -213,6 +214,7 @@ Press <kbd>?</kbd> inside the app for the full cheat sheet.
 | New tab                  | `Ctrl+T`                      | `Ctrl+T`                       |
 | Next / previous tab      | `Ctrl+Tab` / `Ctrl+Shift+Tab` | `Ctrl+Tab` / `Ctrl+Shift+Tab`  |
 | Rename tab               | `Alt+R`                       | `Alt+R`                        |
+| Rename terminal in split | `Shift+Alt+R`                 | `Shift+Alt+R`                  |
 | Move focus between panes | `Alt+←→↑↓`                    | `Alt+←→↑↓`                     |
 | Full height              | `Alt+Enter`                   | `Alt+Enter`                    |
 | Terminal text size       | `⌘=` / `⌘-` / `⌘0`            | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` |

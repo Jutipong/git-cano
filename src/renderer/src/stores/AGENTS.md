@@ -19,11 +19,20 @@ app-level UI rules live in `src/renderer/AGENTS.md`.
 - `uiTransient.ts` — the single owner of ALL toast/error feedback (see
   `src/renderer/AGENTS.md`).
 - `terminal.ts` — the terminal panel's shells, keyed by repo path (memory-only, never persisted):
-  tab list + label/rename/reorder, which tabs show (`layout`, the binary split tree — max 4 leaves,
-  always at least one pane while tabs exist; an active tab outside a split is shown alone via
-  `visiblePanes` while the split stays remembered) with each split's ratio and how a dropped tab
-  halves a pane on an edge, hidden/expanded state, panel height, and the
-  close / kill-all actions that ask the main process to kill PTYs. Hiding is not resizing:
+  a flat `tabs` list (all live shells, single and grouped), `groups` (`TerminalGroup`: id, name,
+  bound number, binary `PaneLayout` with >= 2 leaves, remembered `activeId`), `entryOrder` (strip
+  order of single tab ids and group ids), `activeEntryId`, and `activeId` (always a member of the
+  active entry). Invariants: every shell belongs to exactly one entry, every entry is in
+  `entryOrder`, a group left with one leaf collapses to a single tab, and each group's `activeId`
+  stays a member. Actions: `openTerminalTab` (always a new single entry; cap still counts shells),
+  `setActiveEntry` / `setActiveTerminal`, `dropTerminalPane` (single tab pill onto a pane edge
+  creates/joins a group; pane chip moves inside its group), `removeTerminalPane` (detaches a pane as
+  a single tab after the group and collapses when one remains), `dissolveTerminalGroup` (replaces the
+  group entry with its members in reading order), `renameTerminalGroup` / `renameTerminalTab` /
+  `entryLabel` / `tabLabel`, `closeTerminalGroup` (disposes each member individually),
+  `closeTerminalTab` (group-aware, collapses per the rule above), `reorderEntries` (strip order only),
+  `swapTerminalPanes` / `setSplitRatio` inside the active group, hidden/expanded state and panel
+  height, plus the close / kill-all actions that ask the main process to kill PTYs. Hiding is not resizing:
   `hideTerminals(path)` keeps `expanded` and only flips `hidden`, so every hide gesture (the header
   chevron, Ctrl+`/ the palette) brings the overlay back as it was — the minimize button is the only
   way out of full mode. Panel lifetime rules are load

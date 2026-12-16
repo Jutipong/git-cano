@@ -5,11 +5,14 @@ import {
     canAddTerminal,
     clampPaneRatio,
     cleanTerminalTitle,
+    groupLabel,
+    groupOfTerminal,
     layoutRects,
     MAX_PANE_RATIO,
     MIN_PANE_RATIO,
     movePaneToEdge,
     moveTerminalTab,
+    nextGroupNumber,
     nextTerminalNumber,
     nextTerminalTabId,
     paneAbove,
@@ -30,6 +33,7 @@ import {
     terminalTitleText,
     visiblePanes,
     type PaneLayout,
+    type TerminalGroup,
     type TerminalTab,
 } from '../../src/renderer/src/utils/terminalTabs'
 
@@ -40,6 +44,11 @@ function tab(id: string, shell: TerminalTab['shell'], number: number, name: stri
 
 function leaf(id: string): PaneLayout {
     return { kind: 'leaf', id }
+}
+
+function group(id: string, number: number, layout: PaneLayout, name: string | null = null): TerminalGroup {
+    const first = paneLayoutIds(layout)[0] ?? ''
+    return { id, name, number, layout, activeId: first }
 }
 
 function split(dir: 'col' | 'row', a: PaneLayout, b: PaneLayout, ratio = 0.5): PaneLayout {
@@ -126,6 +135,50 @@ describe('terminalTitleText', () => {
     it('treats a missing title as empty text', () => {
         expect(terminalTitleText(null)).toBe('')
         expect(terminalTitleText(undefined)).toBe('')
+    })
+})
+
+describe('groupLabel', () => {
+    it('falls back to Group N when unnamed or blank', () => {
+        expect(groupLabel({ name: null, number: 1 })).toBe('Group 1')
+        expect(groupLabel({ name: '   ', number: 3 })).toBe('Group 3')
+    })
+
+    it('prefers a custom rename but keeps the bound number after clearing it', () => {
+        expect(groupLabel({ name: '  build  ', number: 2 })).toBe('build')
+        expect(groupLabel({ name: 'build', number: 2 })).toBe('build')
+        expect(groupLabel({ name: null, number: 2 })).toBe('Group 2')
+    })
+})
+
+describe('nextGroupNumber', () => {
+    it('uses one past the highest live group number', () => {
+        expect(nextGroupNumber([])).toBe(1)
+        expect(nextGroupNumber([{ number: 1 }, { number: 2 }])).toBe(3)
+        expect(nextGroupNumber([{ number: 2 }, { number: 5 }])).toBe(6)
+    })
+
+    it('counts the bound number, not the rename text or the group count', () => {
+        expect(nextGroupNumber([{ number: 2 }, { number: 4 }])).toBe(5)
+        // A group renamed to something that looks like a higher number does not move the counter.
+        const renamed = group('g1', 2, split('col', leaf('a'), leaf('b')), 'Group 9')
+        expect(nextGroupNumber([renamed])).toBe(3)
+    })
+})
+
+describe('groupOfTerminal', () => {
+    const left = group('g1', 1, split('col', leaf('a'), leaf('b')))
+    const right = group('g2', 2, split('row', leaf('c'), leaf('d')))
+
+    it('finds the group a pane belongs to', () => {
+        expect(groupOfTerminal([left, right], 'a')?.id).toBe('g1')
+        expect(groupOfTerminal([left, right], 'd')?.id).toBe('g2')
+    })
+
+    it('returns null for a single tab or an unknown id', () => {
+        expect(groupOfTerminal([left, right], 'single')).toBeNull()
+        expect(groupOfTerminal([left, right], 'gone')).toBeNull()
+        expect(groupOfTerminal([], 'a')).toBeNull()
     })
 })
 
@@ -271,6 +324,21 @@ describe('removePaneFromLayout', () => {
         expect(removePaneFromLayout(layout, 'gone')).toBeNull()
         expect(removePaneFromLayout(leaf('a'), 'a')).toBeNull()
         expect(removePaneFromLayout(null, 'a')).toBeNull()
+    })
+})
+
+describe('detaching panes until one leaf remains', () => {
+    it('collapses to a single leaf when detaches leave one member', () => {
+        const layout = threePaneLayout()
+        const afterFirst = removePaneFromLayout(layout, 'b')
+        expect(afterFirst).not.toBeNull()
+        expect(paneLayoutIds(afterFirst!)).toEqual(['a', 'c'])
+        const afterSecond = removePaneFromLayout(afterFirst, 'c')
+        expect(afterSecond).toEqual(leaf('a'))
+        expect(paneLayoutIds(afterSecond!)).toHaveLength(1)
+
+        const twoPane = split('col', leaf('a'), leaf('b'))
+        expect(removePaneFromLayout(twoPane, 'b')).toEqual(leaf('a'))
     })
 })
 

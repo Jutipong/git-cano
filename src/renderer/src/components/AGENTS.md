@@ -556,13 +556,16 @@ Panel/modal component patterns. Loaded automatically when working under
   title without its spinner glyph) and skips the update when only the icon changed, so the tab keeps the first
   icon and the strip never re-renders per spinner frame — keep it that way. `cleanTerminalTitle` drops the
   shell's own exe-path title so a plain shell keeps `pwsh 1`. The title is kept
-  while a rename hides it, so blanking the rename shows it; committing the rename field untouched pins nothing. Rename is a double-click on the label, or `Alt+R` for the active tab
-  while the panel has focus (`renameActive()`, exposed to `App.vue`) — inline input, Enter/blur
-  commits, Esc cancels, blank restores the derived label; Enter/Esc hand the keyboard back to the
-  shell (`focusActive()`), blur leaves focus where the user clicked. The rename field covers the
-  whole pill (absolute, explicit size — `inset` alone does not stretch an input) while the label stays
-  rendered underneath with `visibility: hidden`, so the pill keeps its width and the text does not move;
-  the win9x themes give it their sunken field bevel. Do not go back to a smaller pill beside the ✕. Reorder is drag-to-reorder with the live
+  while a rename hides it, so blanking the rename shows it; committing the rename field untouched pins nothing. Rename is two-level:
+  an entry pill (double-click or `Alt+R` → `renameActive()`, exposed to `App.vue`) renames the
+  group or single tab; a pane chip (double-click or `Shift+Alt+R` → `renameActivePane()`) renames
+  only that terminal inside the group. Inline inputs: Enter/blur commits, Esc cancels, blank restores
+  the derived label; Enter/Esc hand the keyboard back to the active shell (`focusActive()`), blur
+  leaves focus where the user clicked. The entry rename field covers the whole pill (absolute,
+  explicit size — `inset` alone does not stretch an input) while the label stays rendered underneath
+  with `visibility: hidden`, so the pill keeps its width and the text does not move; the pane rename
+  input replaces the chip in the pane bar with the same 20px / 11px semibold uppercase footprint;
+  the win9x themes give the tab field its sunken bevel. Do not go back to a smaller pill beside the ✕. Reorder is drag-to-reorder with the live
   `dragover` swap used by the repo tabs, so the id (and its live shell) has to travel with the tab.
   Both strips share `useTabDragReorder` (`utils/tabDrag.ts`): the **strip** owns `dragover`/`drop`, the pointer
   is read against each tab's layout box (`offsetLeft`, never `getBoundingClientRect` — the `.tab-move` slide
@@ -572,64 +575,68 @@ Panel/modal component patterns. Loaded automatically when working under
   tag) and fade to 0.7 while dragged. TabBar skips `revealActiveTab` while a drag is in flight, or it would
   fight the auto-scroll.
   The strip scrolls horizontally once the pills outgrow it (hidden scrollbar, the `.tab-scroll`
-  treatment) and the active pill follows via `scrollIntoView` in the panel's activeId watcher.
-- **Split panes (edge zones, design C from a mockup)**: dragging a tab pill onto `.terminal-views`
-  splits the pane the pointer points at — the new shell takes the half nearest that edge (left / right /
-  top / bottom), the pointed pane keeps the other half, everything else stays put. Only an off-screen
-  shell can land this way: a tab already in the split is blocked (its pane name owns moving it), while
-  `movePaneToEdge` takes a pane-chip move out of its old leaf (that sibling
-  takes over) and halves the target, so the pane count never changes. `RepoTerminals.layout`
-  is a binary tree of leaves + splits (`PaneLayout` in `utils/terminalTabs.ts`, no pane cap —
-  only the per-repo tab limit bounds it), so nesting is free: three columns, a column split in two, whatever
-  the drops create. `paneEdgeAt(fx, fy)` picks the nearest edge (right wins an exact centre tie),
-  `splitPaneAtEdge` halves the target leaf, `removePaneFromLayout` collapses the freed space into the
-  sibling. While a tab or a pane chip is dragged, the pointed pane shows a **result ghost** (design C
-  from a mockup): `.terminal-drop-ghost` draws only the **new half** — a real 6px
-  `.terminal-drop-ghost-gutter` with a 2px teal rule, and a translucent teal card
-  (`.terminal-drop-ghost-new`) with the dragged shell's chip, `n panes · side` and a `NEW`/`MOVED` tag.
-  The old half stays completely empty (no veil, no skeleton), so the live terminal keeps showing while
-  the pointer moves — never hide the content the user is deciding on. Other panes dim
-  (`.drop-targeting`); a move's origin carries `.terminal-drop-source-tag` "MOVING". The real shells never
-  resize mid-drag, and the store only changes on drop. A blocked drop (a tab dragged onto its own pane,
-  a tab already in the split, or a fifth pane) skips the ghost: the target pane gets a dashed `.terminal-drop-blocked-frame` and a
-  single `.terminal-drop-blocked-pill` over the views — no big card over the shells.
-  Dragging a pane's own name chip works the same way (`updateDropTarget` handles both gestures): near
-  another pane's edge it moves the shell there (same ghost, `movePaneToEdge`); the middle 40% of
-  another pane highlights it (`.pane-drop-target`) and swaps the two (`swapLayoutPanes`).
-  Every `TerminalView` is still rendered by `v-for="tab in tabs"` in tab order, wrapped in a
-  `.terminal-pane` that only gets an absolute box from `layoutRects` (percentages + half the 6px gutter
-  per internal side) — never reorder, re-key or re-parent the views to lay out the split; that would
-  remount an xterm.
-  Clicking (or Ctrl+Tab-ing to, or opening) a tab outside the split shows it **alone, full size**, while
-  the store keeps the layout untouched (`activatePaneLayout`); activating any tab of the split brings the
-  whole split back, and closing the lone tab returns to it too. The panel renders
-  `visiblePanes(paneLayoutIds(layout), activeId)`, never the raw leaves. The split's members only change
-  through a drop (dropped while a lone tab is shown, it starts a new split with that tab), the pane bar's
-  "Remove from split" (the shell keeps running) or closing a shell. Every tab that owns a pane carries the
-  12px `columns-2` badge (`.terminal-tab-split`, teal) before its label; membership is `splitIds` from
-  `paneLayoutIds(layout)`, never the visible pane list, so the badge stays while a tab outside the split is
-  shown alone and disappears when the shell leaves the layout. Hide it during rename and keep its label gap
-  in `.terminal-tab-split + .terminal-tab-label`. The active pane follows the keyboard
-  (`@focusin` → `setActiveTerminal`), so Ctrl+W / ✕ close the pane being typed into; it carries a thin
-  teal ring and a green name chip (`--green` text on a 20% tint with a 45% green edge; every chip is
-  20px tall, 11px semibold uppercase, matching the "Remove from split" button beside it). Dragging a
-  pane's name chip to another pane's edge moves it there (or its middle swaps the two, `swapLayoutPanes`),
-  applied on drop so the shells resize once. Every split draws its own `.terminal-pane-splitter` line
-  (`splitHandles`: the node's box, direction and ratio; 10px / Shift 40px arrows, Home/End, double-click = 50%) and keeps its ratio per
-  repo in memory (0.2–0.8) while the layout lives — panel geometry never persists.
-- **Every drag ends with the keyboard back in a shell.** A drag starts on a pill or a pane chip — non-focusable
-  spans — so the browser moves focus to `<body>` and the xterm textarea loses it, while the `activeId` watcher
-  only fires when the active shell *changes*: a reorder, a pane move of the already-active shell and a swap all
-  keep the id, and "Remove from split" unmounts its own button. Those gestures therefore restore focus themselves
-  through `focusActiveAfterLayout()` (`onDragEnd`, `onPaneChipDragEnd` — `dragend` fires after `drop` — and
-  `removeFromSplit()` for the button; the `nextTick` inside it waits out the store's layout change). Without that
-  the panel reads as unfocused after a move: no teal edge, and Ctrl+W / Alt+Enter / Ctrl+Tab / Alt+F4 fall back to
-  the app.
-- **The whole pill is the tab's click target, not its label** (as with the repo tabs): the label is a
-  plain span, `@click`/`@dblclick`/`:title` sit on `.terminal-tab`, and `onTabClick`/`onTabDblClick`
-  bail while that tab is being renamed — an unguarded `activate()` would pull the caret out of the
-  inline rename input. The ✕ keeps `@click.stop` and is `pointer-events: none` until the pill is
-  hovered (or the tab is active) so the invisible ✕ can't swallow a press meant for the tab; CSS
+  treatment) and the active entry pill follows via `scrollIntoView` in the panel's activeEntryId watcher
+  (focus follows `activeId`).
+- **Group tabs (entry/group model)**: the strip renders `entryOrder` — a single terminal id or a
+  `TerminalGroup` id; the group carries the split tree (`PaneLayout` in `utils/terminalTabs.ts`, no pane
+  cap beyond the per-repo shell limit), its bound `number` and its remembered `activeId`. Invariants:
+  every shell is a single entry or in exactly one group, every entry is in `entryOrder`, a group always
+  has >= 2 leaves (one left collapses to a single tab), and `activeId` is always a member of
+  `activeEntryId`. `Ctrl+T` / `+` always open a new single tab, never auto-join the active group; the
+  repo cap and the repo/graph `TerminalCountIcon` badges count shells (`tabs.length`), not entries.
+  `groupLabel` falls back to `Group N` (`nextGroupNumber` = max live + 1); a rename is kept over it and
+  blank clears it back. `setActiveEntry` returns a group to its remembered `activeId` (or first leaf);
+  `setActiveTerminal` finds the owning group and updates both active ids.
+- **Pane-edge drops (tab pills only merge; groups never do)**: dropping a single tab pill on a pane edge
+  either creates a new group with the pointed single tab or joins the active group, halving the pointed
+  leaf (`splitPaneAtEdge`, left/right/top/bottom from `paneEdgeAt`); the dragged shell becomes the active
+  pane. A tab currently on screen and any group pill are blocked: dashed `.terminal-drop-blocked-frame`
+  + one `.terminal-drop-blocked-pill`, no ghost. Group pills are strip reorder only (no pill drop zone).
+  Inside a group, dragging a pane chip to another pane's edge moves it (`movePaneToEdge`, ghost `MOVED`)
+  and the middle 40% of another pane highlights it (`.pane-drop-target`) to swap (`swapLayoutPanes`),
+  applied on drop. The result ghost stays design C: `.terminal-drop-ghost` draws only the new half
+  (`.terminal-drop-ghost-gutter` + `.terminal-drop-ghost-new` with chip, `n panes · side`, `NEW` for a
+  tab drop / `MOVED` for a chip move); old half empty, other panes dim under `.drop-targeting`, a move's
+  origin says `MOVING` (`.terminal-drop-source-tag`).
+- **Views stay mounted in DOM order**: every `TerminalView` is rendered by `v-for="tab in tabs"` in flat
+  tab order and wrapped in `.terminal-pane`; only the active entry's panes are shown (`v-show`), and an
+  active group gives them absolute boxes from `layoutRects` (percentages + half the 6px gutter per internal
+  side). Never reorder, re-key or re-parent the views to lay out a group — that would remount an xterm/PTY.
+  The pane bar (chip + "Remove from split") renders only while the active entry is a group. The active pane
+  follows the keyboard (`@focusin` → `setActiveTerminal`), carries a thin teal ring and a green name chip
+  (`--green` text on a 20% tint with a 45% green edge; every chip is 20px tall, 11px semibold uppercase,
+  matching the "Remove from split" button beside it). Each split draws its own `.terminal-pane-splitter`
+  (`splitHandles`; 10px / Shift 40px arrows, Home/End, double-click = 50%) with its ratio kept per repo in
+  memory (0.2–0.8) while the layout lives — panel geometry never persists. The inline pane-rename input
+  lives inside the pane bar, so `onPaneFocus` ignores focusin for the pane being renamed; otherwise
+  activating that pane would fire the activeId watcher and blur the input.
+- **Leaving a group / closing / context menu**: "Remove from split" (`removeTerminalPane`) detaches the
+  pane as a single tab placed right after the group, labelled from its chip name; one member left
+  collapses the group into that single tab (group name dropped, member name kept). "Remove from split all"
+  (`dissolveTerminalGroup`) replaces the group entry with its member singles in `paneLayoutIds` reading
+  order at the same strip slot; an active member becomes the active single entry. Closing a single or
+  group disposes every shell via `terminalDispose`; a group's pill ✕ confirms with the group name and
+  member rows (`Close group`). `Ctrl+W` / shell exit closes only the active pane (same collapse rule);
+  closing an active entry falls back to the entry at the same index or the last one and returns focus to
+  its shell. `TerminalTabContextMenu.vue` (Teleport to body, `useMenuKeyboard`, `.ctx-*`, `MenuHeader`)
+  serves pills and pane chips: group pill → Rename / Remove from split all / Close group (danger); single
+  pill → Rename / Close terminal; pane chip → Rename terminal / Remove from split / Remove from split
+  all / Close terminal. Right-click never switches the active entry/pane; closing the menu calls
+  `focusActiveAfterLayout()` (a rename focuses its input instead).
+- **Every drag/menu gesture ends with the keyboard back in a shell.** A drag starts on a pill or a pane
+  chip — non-focusable spans — so the browser moves focus to `<body>` and the xterm textarea loses it,
+  while the `activeId` watcher only fires when the active shell *changes*: a reorder, a pane move of the
+  already-active shell and a swap all keep the id, and "Remove from split"/dissolve/context-menu actions
+  unmount their trigger. Those gestures therefore restore focus themselves through
+  `focusActiveAfterLayout()` (`onDragEnd`, `onPaneChipDragEnd`, `removeFromSplit`, menu remove/dissolve
+  — `dragend` fires after `drop` — and the `nextTick` inside it waits out the store's layout change).
+  Without that the panel reads as unfocused after a move: no teal edge, and Ctrl+W / Alt+Enter / Ctrl+Tab
+  / Alt+F4 fall back to the app.
+- **The whole pill is the entry's click target, not its label** (as with the repo tabs): the label is a
+  plain span, `@click`/`@dblclick`/`:title` sit on `.terminal-tab`, and `onEntryClick`/`onEntryDblClick`
+  bail while that entry is being renamed — an unguarded `activateEntry()` would pull the caret out of
+  the inline rename input. The ✕ keeps `@click.stop` and is `pointer-events: none` until the pill is
+  hovered (or the entry is active) so the invisible ✕ can't swallow a press meant for the pill; CSS
   reveals it and re-enables it in one rule. Do not move the handlers back onto the label — that left
   the pill's own width and height as dead zones.
 - Header buttons sit in two `.segmented` pills (the diff header's group style): `[A− A+]` for the
@@ -696,22 +703,25 @@ Panel/modal component patterns. Loaded automatically when working under
   how image paste worked before v1.9.0's paste handler.
   Text still wins when both exist (Excel/table copies carry text plus a bitmap). Ctrl+Alt (AltGr) and macOS
   pass through; Cmd+V is the browser's own paste there.
-- **Terminal tab shortcuts are fixed and capture-phase**: `Ctrl+T` opens a shell (`newTerminalTab` in
-  `App.vue`, reached through `handleAppShortcut`), like Windows Terminal. `Ctrl+Tab` / `Alt+Shift+→`
-  cycle to the next tab and `Ctrl+Shift+Tab` / `Alt+Shift+←` to the previous one;
-  all wrap at either end — scoped to a focused panel (the same `isTerminalPanelFocused()` guard as
-  Ctrl+W / Alt+Enter) so they never hijack the gesture outside the terminal; the panel's activeId
-  watcher hands the keyboard to the new shell. They must stay in the capture handler — xterm
-  swallows the keys — which is also why a shell/TUI never sees a press that moves (deliberate
-  exception to the "keep shell combos in the bubble handler" rule). `Alt+↑↓←→` move the keyboard
-  between the split's panes through `paneInDirection` (nearest pane in that direction, with a
-  centre-based fallback for a full-height pane; a press with no pane that way reaches the shell),
-  independent of the tab strip's order and handled **only while a split is on screen**: everywhere
-  else the app leaves Alt untouched, so text fields keep Option+Arrow word motion and a single-pane
-  shell keeps its own Alt+Arrow gestures. A missing tab, a single tab and the
-  per-repo cap (Settings → Terminal → Tabs, default 4) are
-  silent no-ops (no toast); a hidden panel is shown first. The combos are reserved in
-  `isReservedCombo` and documented in `SHORTCUTS`.
+- **Terminal tab shortcuts are fixed and capture-phase**: `Ctrl+T` opens a new single shell entry
+  (`newTerminalTab` in `App.vue`, reached through `handleAppShortcut`), like Windows Terminal.
+  `Ctrl+Tab` / `Alt+Shift+→` cycle to the next strip entry and `Ctrl+Shift+Tab` / `Alt+Shift+←`
+  to the previous one; all wrap at either end — scoped to a focused panel (the same
+  `isTerminalPanelFocused()` guard as Ctrl+W / Alt+Enter) so they never hijack the gesture outside
+  the terminal; `setActiveEntry` returns a group to its remembered pane (or first leaf) and the
+  panel's activeId watcher hands the keyboard to that shell, while activeEntryId scrolls the pill
+  into view. They must stay in the capture handler — xterm swallows the keys — which is also why a
+  shell/TUI never sees a press that moves (deliberate exception to the "keep shell combos in the
+  bubble handler" rule). `Alt+↑↓←→` move the keyboard between the panes of the active group through
+  `paneInDirection` (nearest pane in that direction, with a centre-based fallback for a full-height
+  pane; a press with no pane that way reaches the shell), independent of the strip's order and
+  handled **only while the active entry is a group**: everywhere else the app leaves Alt untouched,
+  so text fields keep Option+Arrow word motion and a single-tab shell keeps its own Alt+Arrow
+  gestures. A missing entry, a single active entry and the per-repo cap (Settings → Terminal →
+  Tabs, default 6) are silent no-ops (no toast); a hidden panel is shown first. `Alt+R` renames the
+  active entry and `Shift+Alt+R` renames the active pane's terminal (checked first; a single entry
+  falls back to the tab rename); both are fixed capture-phase combos reserved in `isReservedCombo`
+  and documented in `SHORTCUTS`.
 - **Ctrl+W follows the keyboard**: while focus is inside a terminal panel (`isTerminalPanelFocused()`
   in `App.vue`, consulted by the capture-phase twin), Ctrl+W closes the repo's active terminal tab
   through the same confirm as its ✕ — a cancelled confirm hands focus back to the shell, so the next
