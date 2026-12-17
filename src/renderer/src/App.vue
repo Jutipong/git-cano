@@ -500,8 +500,9 @@
 
         /**
          * App-level shortcuts: open repo, clone, settings, palette, terminal toggle, new terminal tab (Ctrl+T), Ctrl+Tab / Ctrl+Shift+Tab /
-         * Alt+Shift+←→ while the terminal panel is focused (next / previous entry, wrapping), Alt+arrows while it is focused (pane focus
-         * inside the active group), Ctrl+W while it is focused (closes the active pane), Alt+Enter (full height while focused; elsewhere
+         * Alt+←→ while the terminal panel is focused (next / previous entry, wrapping; Ctrl+Tab always takes the key, Alt+←→ only when the entry
+         * really changes), Alt+Shift+arrows while it is focused (pane focus inside the active group), Ctrl+W while it is focused (closes the
+         * active pane), Alt+Enter (full height while focused; elsewhere
          * toggles fullscreen on the diff / preview / conflict overlay on top), Alt+R (rename the active entry) / Shift+Alt+R (rename the
          * terminal in the active pane) while focused, Alt+F4 while focused (closes the panel through the header ✕'s confirm),
          * commit-search focus and the fixed sync aliases (Ctrl+Shift+F/L/P for fetch/pull/push — captured before xterm, so a focused
@@ -557,19 +558,27 @@
                 void newTerminalTab()
                 return true
             }
-            // Ctrl+Tab / Ctrl+Shift+Tab and their Alt+Shift+←/→ twins cycle the tabs of the repo on screen, but only
-            // while the keyboard is inside the terminal panel (like Ctrl+W / Alt+Enter) — the capture twin reaches it
-            // before xterm sees the key, and wrapping keeps every tab one press away. Fewer than two tabs is a no-op.
-            // Alt+Shift canonicalizes to Shift+Alt (eventToCombos orders Ctrl, Shift, Alt).
-            const nextTab = combos.includes('Ctrl+Tab') || combos.includes('Shift+Alt+ArrowRight')
-            const prevTab = combos.includes('Ctrl+Shift+Tab') || combos.includes('Shift+Alt+ArrowLeft')
+            // Ctrl+Tab / Ctrl+Shift+Tab cycle the tabs of the repo on screen, but only while the keyboard is inside the terminal panel
+            // (like Ctrl+W / Alt+Enter) — the capture twin reaches it before xterm sees the key, and wrapping keeps every tab one press
+            // away. Fewer than two entries is a silent no-op that still takes the key.
+            const nextTab = combos.includes('Ctrl+Tab')
+            const prevTab = combos.includes('Ctrl+Shift+Tab')
             if ((nextTab || prevTab) && isTerminalPanelFocused()) {
                 event.preventDefault()
                 cycleTerminalTab(prevTab ? -1 : 1)
                 return true
             }
-            // Alt+arrows move between the panes of the split on screen; with no pane in that direction (or no split at all) the
-            // press is left to the shell, so readline/TUIs keep their own Alt+Arrow gestures. Ctrl+Tab above is the one tab switch.
+            // Alt+←/→ are the arrow twins of Ctrl+Tab / Ctrl+Shift+Tab, but only take a press that actually changes the entry: with a
+            // single entry they fall through to the shell so readline/TUIs keep their Alt+Arrow word motion.
+            const nextEntry = combos.includes('Alt+ArrowRight')
+            const prevEntry = combos.includes('Alt+ArrowLeft')
+            if ((nextEntry || prevEntry) && isTerminalPanelFocused() && cycleTerminalTab(prevEntry ? -1 : 1)) {
+                event.preventDefault()
+                return true
+            }
+            // Alt+Shift+arrows move between the panes of the split on screen; with no pane in that direction (or no split at all) the
+            // press is left to the shell, so readline/TUIs keep their own Alt+Shift+Arrow gestures. Alt+Shift canonicalizes to
+            // Shift+Alt (eventToCombos orders Ctrl, Shift, Alt).
             const paneDirection = altPaneDirection(combos)
             if (paneDirection && isTerminalPanelFocused() && moveTerminalPane(paneDirection)) {
                 event.preventDefault()
@@ -985,10 +994,11 @@
     }
 
     /**
-     * Ctrl+Tab / Ctrl+Shift+Tab / Alt+Shift+←→ — activate the next (or previous) entry of the active repo, wrapping around. Called only
+     * Ctrl+Tab / Ctrl+Shift+Tab / Alt+←→ — activate the next (or previous) entry of the active repo, wrapping around. Called only
      * while the keyboard is inside the terminal panel, so the panel's activeId watcher hands the keyboard to the new entry's pane.
+     * Returns false when nothing could move (no repo, fewer than two entries) so Alt+←/→ can leave the key to the shell.
      */
-    function cycleTerminalTab(direction: 1 | -1) {
+    function cycleTerminalTab(direction: 1 | -1): boolean {
         const path = activeRepoPath.value
         const state = path ? terminalStore.repoTerminals(path) : undefined
         const entries = state ? state.entryOrder.map(id => ({ id })) : []
@@ -997,22 +1007,23 @@
                 ? nextTerminalTabId(entries, state.activeEntryId)
                 : prevTerminalTabId(entries, state.activeEntryId)
             : null
-        if (!path || !next) return
+        if (!path || !next) return false
         terminalStore.setActiveEntry(path, next)
+        return true
     }
 
-    /** Alt+arrow → the pane direction it stands for (the split's keyboard navigation). */
+    /** Alt+Shift+arrow → the pane direction it stands for (the split's keyboard navigation). */
     function altPaneDirection(combos: string[]): PaneDirection | null {
-        if (combos.includes('Alt+ArrowLeft')) return 'left'
-        if (combos.includes('Alt+ArrowRight')) return 'right'
-        if (combos.includes('Alt+ArrowUp')) return 'up'
-        if (combos.includes('Alt+ArrowDown')) return 'down'
+        if (combos.includes('Shift+Alt+ArrowLeft')) return 'left'
+        if (combos.includes('Shift+Alt+ArrowRight')) return 'right'
+        if (combos.includes('Shift+Alt+ArrowUp')) return 'up'
+        if (combos.includes('Shift+Alt+ArrowDown')) return 'down'
         return null
     }
 
     /**
-     * Alt+arrow — activate the nearest pane inside the active group in that direction. False when the active entry is a single tab or
-     * no pane lies that way, so the key reaches the shell.
+     * Alt+Shift+arrow — activate the nearest pane inside the active group in that direction. False when the active entry is a single tab
+     * or no pane lies that way, so the key reaches the shell.
      */
     function moveTerminalPane(direction: PaneDirection): boolean {
         const path = activeRepoPath.value

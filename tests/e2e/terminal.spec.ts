@@ -937,7 +937,7 @@ test('closing a group confirms, kills its members only, and keyboard entry/pane 
     await page.locator('.confirm-dialog button', { hasText: 'Close terminal' }).click()
     await expect(tabs).toHaveCount(2)
 
-    // Ctrl+Tab / Ctrl+Shift+Tab and Alt+Shift+←→ cycle entries, returning to the group's remembered pane.
+    // Ctrl+Tab / Ctrl+Shift+Tab and Alt+←→ cycle entries, returning to the group's remembered pane.
     await tabOf('Group 1').click()
     await expect(panes).toHaveCount(2)
     await expect(activeChip).toHaveText(second)
@@ -954,25 +954,26 @@ test('closing a group confirms, kills its members only, and keyboard entry/pane 
     await page.keyboard.press('Control+Shift+Tab')
     await expect(panel.locator('.terminal-tab.active .terminal-tab-label')).toHaveText(third)
     await expect(panel.locator('.terminal-view:visible .xterm-helper-textarea')).toBeFocused()
-    await page.keyboard.press('Alt+Shift+ArrowLeft')
+    // A standalone entry still switches entries with Alt+← instead of falling through to the shell.
+    await page.keyboard.press('Alt+ArrowLeft')
     await expect(panel.locator('.terminal-tab.active .terminal-tab-label')).toHaveText('Group 1')
     await expect(activeChip).toHaveText(second)
     await expect(activeShell).toBeFocused()
-    await page.keyboard.press('Alt+Shift+ArrowRight')
+    await page.keyboard.press('Alt+ArrowRight')
     await expect(panel.locator('.terminal-tab.active .terminal-tab-label')).toHaveText(third)
-    await page.keyboard.press('Alt+Shift+ArrowLeft')
+    await page.keyboard.press('Alt+ArrowLeft')
     await expect(panel.locator('.terminal-tab.active .terminal-tab-label')).toHaveText('Group 1')
 
-    // Alt+Arrow moves between the group's panes only; a single tab leaves the key to the shell.
-    await page.keyboard.press('Alt+ArrowLeft')
+    // Alt+Shift+Arrow moves between the group's panes only; a single tab leaves the key to the shell.
+    await page.keyboard.press('Alt+Shift+ArrowLeft')
     await expect(activeChip).toHaveText(first)
     await expect(activeShell).toBeFocused()
-    await page.keyboard.press('Alt+ArrowRight')
+    await page.keyboard.press('Alt+Shift+ArrowRight')
     await expect(activeChip).toHaveText(second)
     await expect(activeShell).toBeFocused()
     await tabOf(third).click()
     await page.locator('.terminal-view:visible .xterm-helper-textarea').focus()
-    await page.keyboard.press('Alt+ArrowLeft')
+    await page.keyboard.press('Alt+Shift+ArrowLeft')
     await expect(panel.locator('.terminal-tab.active .terminal-tab-label')).toHaveText(third)
     await expect(panel.locator('.terminal-view:visible .xterm-helper-textarea')).toBeFocused()
 
@@ -1380,17 +1381,17 @@ test('terminal tab shortcuts cycle the focused tabs and wrap around', async () =
     await expect(panel.locator('.terminal-tab').nth(2)).toHaveClass(/active/)
     await expect(shell).toBeFocused()
 
-    // Alt+Shift+→ / Alt+Shift+← are the arrow twins and wrap the same way.
-    await page.keyboard.press('Alt+Shift+ArrowRight')
+    // Alt+→ / Alt+← are the arrow twins and wrap the same way.
+    await page.keyboard.press('Alt+ArrowRight')
     await expect(panel.locator('.terminal-tab').nth(0)).toHaveClass(/active/)
-    await page.keyboard.press('Alt+Shift+ArrowLeft')
+    await page.keyboard.press('Alt+ArrowLeft')
     await expect(panel.locator('.terminal-tab').nth(2)).toHaveClass(/active/)
     await expect(shell).toBeFocused()
 
-    // Alt+arrows are split-pane navigation only: a single pane never switches tabs (the shell keeps the key).
-    await page.keyboard.press('Alt+ArrowRight')
+    // Alt+Shift+arrows are split-pane navigation only: a single pane leaves the key to the shell (no tab switch).
+    await page.keyboard.press('Alt+Shift+ArrowRight')
     await expect(panel.locator('.terminal-tab').nth(2)).toHaveClass(/active/)
-    await page.keyboard.press('Alt+ArrowLeft')
+    await page.keyboard.press('Alt+Shift+ArrowLeft')
     await expect(panel.locator('.terminal-tab').nth(2)).toHaveClass(/active/)
     await expect(shell).toBeFocused()
 
@@ -1399,10 +1400,12 @@ test('terminal tab shortcuts cycle the focused tabs and wrap around', async () =
     await page.locator('.commit-search-toggle').focus()
     await page.keyboard.press('Control+Tab')
     await page.keyboard.press('Control+Shift+Tab')
-    await page.keyboard.press('Alt+Shift+ArrowRight')
-    await page.keyboard.press('Alt+Shift+ArrowLeft')
     await page.keyboard.press('Alt+ArrowRight')
     await page.keyboard.press('Alt+ArrowLeft')
+    await page.keyboard.press('Alt+Shift+ArrowRight')
+    await page.keyboard.press('Alt+Shift+ArrowLeft')
+    await page.keyboard.press('Alt+Shift+ArrowUp')
+    await page.keyboard.press('Alt+Shift+ArrowDown')
     await expect(panel.locator('.terminal-tab').nth(2)).toHaveClass(/active/)
     await expect(page.locator('.terminal-panel:visible')).toHaveCount(1)
 
@@ -1411,7 +1414,7 @@ test('terminal tab shortcuts cycle the focused tabs and wrap around', async () =
     await expect(page.locator('.terminal-panel')).toHaveCount(0)
 })
 
-test('Alt+arrows move between the active group’s panes in every direction, independent of the shell order', async () => {
+test('Alt+Shift+arrows move between the active group’s panes in every direction, independent of the shell order', async () => {
     // Four shells, three of them grouped as [1 | 3 / 2]: the visual order and the shell creation order differ.
     await page.locator('.graph-terminal-btn').click()
     const panel = page.locator('.terminal-panel:visible')
@@ -1456,34 +1459,34 @@ test('Alt+arrows move between the active group’s panes in every direction, ind
     await expect(tabOf(four).locator('.terminal-tab-split')).toHaveCount(0)
 
     // Left from the bottom-right pane reaches the tall left pane instead of cycling to another entry.
-    await page.keyboard.press('Alt+ArrowLeft')
+    await page.keyboard.press('Alt+Shift+ArrowLeft')
     await expect(activePane).toHaveText(one)
     await expect(activeTab).toHaveText('Group 1')
     // Right from the left pane picks the top-right pane on a tie, not shell 2 (bottom-right).
-    await page.keyboard.press('Alt+ArrowRight')
+    await page.keyboard.press('Alt+Shift+ArrowRight')
     await expect(activePane).toHaveText(three)
     // Stacked panes walk with Up/Down.
-    await page.keyboard.press('Alt+ArrowDown')
+    await page.keyboard.press('Alt+Shift+ArrowDown')
     await expect(activePane).toHaveText(two)
     // The tall left pane reaches both right-hand halves too.
-    await page.keyboard.press('Alt+ArrowLeft')
+    await page.keyboard.press('Alt+Shift+ArrowLeft')
     await expect(activePane).toHaveText(one)
-    await page.keyboard.press('Alt+ArrowDown')
+    await page.keyboard.press('Alt+Shift+ArrowDown')
     await expect(activePane).toHaveText(two)
-    await page.keyboard.press('Alt+ArrowUp')
+    await page.keyboard.press('Alt+Shift+ArrowUp')
     await expect(activePane).toHaveText(three)
     await expect(panes).toHaveCount(3)
 
-    // At the group's right edge Alt+→ stays in the group; Alt+Shift+→ still cycles entries.
-    await page.keyboard.press('Alt+ArrowRight')
+    // At the group's right edge Alt+Shift+→ stays in the group; Alt+→ still cycles entries.
+    await page.keyboard.press('Alt+Shift+ArrowRight')
     await expect(activePane).toHaveText(three)
     await expect(panes).toHaveCount(3)
-    await page.keyboard.press('Alt+Shift+ArrowRight')
+    await page.keyboard.press('Alt+ArrowRight')
     await expect(activeTab).toHaveText(four)
     await expect(panes).toHaveCount(1)
     await expect(panel.locator('.terminal-view:visible .xterm-helper-textarea')).toBeFocused()
     // Going back to the group restores its remembered pane and the full split.
-    await page.keyboard.press('Alt+Shift+ArrowLeft')
+    await page.keyboard.press('Alt+ArrowLeft')
     await expect(activeTab).toHaveText('Group 1')
     await expect(activePane).toHaveText(three)
     await expect(panes).toHaveCount(3)

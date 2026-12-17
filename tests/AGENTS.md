@@ -68,10 +68,10 @@ Testing rules for the two layers. Overall architecture lives in the root `AGENTS
       the whole pill being the entry's click target (label, blank pill area and a ✕ that is only
       interactive while the pill is hovered),
       the six-shell default cap (raisable in Settings → Terminal → Tabs, and lowering it never kills an
-      open shell), `Ctrl+Tab`/`Ctrl+Shift+Tab` and `Alt+Shift+←/→` cycling entries while the panel is
-      focused (wrap + outside-panel no-op), `Alt+↑↓←→` directional pane focus in the active group only
-      (including the [1 | 3 / 2] layout whose visual order differs from the shell order, and Alt+←/→
-      not switching tabs in a single pane), group-tab formation by pane-edge drops (right/left/bottom,
+      open shell), `Ctrl+Tab`/`Ctrl+Shift+Tab` and `Alt+←/→` cycling entries while the panel is
+      focused (wrap + outside-panel no-op), `Alt+Shift+↑↓←→` directional pane focus in the active group
+      only (including the [1 | 3 / 2] layout whose visual order differs from the shell order, and a
+      single-tab entry letting Alt+←/→ switch entries while Alt+Shift+arrows fall through to the shell), group-tab formation by pane-edge drops (right/left/bottom,
       joining an existing group, NEW ghost), blocked drops for the on-screen tab and group pills
       (dashed frame + pill, no ghost), the group pill split badge, two-level rename (Alt+R group,
       double-click chip, Shift+Alt+R terminal, single fallback, Esc refocus), Remove from split +

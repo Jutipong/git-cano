@@ -348,13 +348,13 @@ export function paneEdgeAt(fx: number, fy: number): PaneEdge {
     return best
 }
 
-/** Direction of the pane an Alt+Arrow press points at. */
+/** Direction of the pane an Alt+Shift+Arrow press points at. */
 export type PaneDirection = 'left' | 'right' | 'up' | 'down'
 
 /**
- * The nearest pane in `direction` (Alt+arrows). A pane that starts beyond the active pane's edge and overlaps it on the other axis wins
+ * The nearest pane in `direction` (Alt+Shift+arrows). A pane that starts beyond the active pane's edge and overlaps it on the other axis wins
  * first — nearest gap, then topmost / leftmost on a tie. When the active pane spans the whole column or row (a full-height pane on the left
- * with two stacked panes beside it), the nearest pane whose centre sits in that half still moves, so Alt+↑ / Alt+↓ keep working. Null when
+ * with two stacked panes beside it), the nearest pane whose centre sits in that half still moves, so Alt+Shift+↑ / Alt+Shift+↓ keep working. Null when
  * no pane lies that way, so callers can leave the key to the shell.
  */
 export function paneInDirection(rects: PaneRect[], activeId: string | null, direction: PaneDirection): string | null {

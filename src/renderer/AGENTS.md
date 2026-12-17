@@ -373,7 +373,7 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   palette, Toggle / focus terminal. Click Change… under macOS or Windows then press keys
   (`Esc` cancels, capture listener while recording), combos must include `Ctrl`/`Cmd` (`isValidSyncCombo`),
   conflicts with fixed combos (`Ctrl+=, -, 0` zoom, `Ctrl+W` close tab / terminal tab,
-  terminal tabs `Ctrl+T` / `Ctrl+Tab` / `Ctrl+Shift+Tab` / `Alt+Shift+←→`, split-pane focus `Alt+←→↑↓`, `Alt+R` / `Shift+Alt+R` renames, `Alt+Enter` terminal full height,
+  terminal tabs `Ctrl+T` / `Ctrl+Tab` / `Ctrl+Shift+Tab` / `Alt+←→`, split-pane focus `Alt+Shift+←→↑↓`, `Alt+R` / `Shift+Alt+R` renames, `Alt+Enter` terminal full height,
   the fixed sync aliases `Ctrl+Shift+F/L/P`) or other customized ids
   on the same platform are rejected (`isReservedCombo`). `?` and zoom stay fixed.
   Overrides live in `ui.shortcutOverrides` as `{ [id]: { mac?, win? } }` (persisted, invalid or
@@ -400,14 +400,17 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   the repo tab menu owns the per-repo kill),
   New terminal tab `Ctrl+T` (fixed, capture-phase; opens a single entry, never auto-joins a group;
   the per-repo cap — Settings → Terminal → Tabs, default 6 — is a silent no-op),
-  Next terminal tab `Ctrl+Tab` / `Alt+Shift+→` / Previous `Ctrl+Shift+Tab` / `Alt+Shift+←` (fixed,
+  Next terminal tab `Ctrl+Tab` / `Alt+→` / Previous `Ctrl+Shift+Tab` / `Alt+←` (fixed,
   capture-phase; cycle with wrap only while the keyboard is inside a terminal panel, like Ctrl+W /
-  Alt+Enter — a single tab is a silent no-op; outside the panel the combos are left untouched),
-  Move focus between split panes `Alt+↑` `Alt+↓` `Alt+←` `Alt+→` (fixed, capture-phase; only while a
-  split of two or more panes is on screen — `paneInDirection` over `layoutRects` takes the nearest pane
-  in that direction, preferring one that overlaps the active pane's band, then the nearest centre in
-  that half so a full-height left pane reaches the stacked panes beside it; only a press that moves is
-  taken, so with no pane there the shell keeps its own Alt+Arrow),
+  Alt+Enter — Ctrl+Tab keeps the key even when a single entry makes it a silent no-op, while Alt+←/→
+  are only taken when the entry really changes so a lone entry keeps readline's Alt+Arrow word motion;
+  outside the panel the combos are left untouched),
+  Move focus between split panes `Alt+Shift+↑` `Alt+Shift+↓` `Alt+Shift+←` `Alt+Shift+→` (fixed,
+  capture-phase; only while a split of two or more panes is on screen — `paneInDirection` over
+  `layoutRects` takes the nearest pane in that direction, preferring one that overlaps the active
+  pane's band, then the nearest centre in that half so a full-height left pane reaches the stacked
+  panes beside it; only a press that moves is taken, so with no pane there the shell keeps its own
+  Alt+Shift+Arrow),
   Terminal full height `Alt+Enter` (fixed, capture-phase; toggles the overlay only while the
   keyboard is inside a terminal panel; the header buttons' tooltips carry the combo),
   Fullscreen diff / preview / conflict `Alt+Enter` (same fixed combo outside the terminal panel:
@@ -434,7 +437,7 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
 - **App shortcuts run twice on purpose**: `App.vue` registers the bubble-phase `keydown` handler and
   a capture-phase twin (`onKeyDownCapture`) that runs `handleAppShortcut()` for the app-level combos
   (open repo, clone, settings, palette, terminal toggle, terminal tabs, Ctrl+Tab / Ctrl+Shift+Tab /
-  Alt+Shift+←→ / Alt+arrows in a split / Ctrl+W / Alt+Enter / Alt+R / Shift+Alt+R / Alt+F4 into a focused terminal, commit search, the fixed sync
+  Alt+←→ / Alt+Shift+arrows in a split / Ctrl+W / Alt+Enter / Alt+R / Shift+Alt+R / Alt+F4 into a focused terminal, commit search, the fixed sync
   aliases `Ctrl+Shift+F/L/P`). The capture gate routes Ctrl/Cmd **and** Alt — only the exact app
   combos act, every other Alt key still reaches the shell. xterm stops
   propagation of character keys, so without the capture listener every one of those combos dies while
@@ -442,11 +445,13 @@ under `src/renderer`. The root `AGENTS.md` holds the always-on rules
   copy never double-fires. Keep combos the shell owns (Ctrl+Arrows sync, `Esc`, plain typing) out of
   `handleAppShortcut` — they stay in the bubble handler so readline and TUIs still receive them. The
   deliberate exceptions are Ctrl+T, Ctrl+W (closes the shell's tab behind a confirm),
-  Alt+arrows (move between split panes), Alt+Enter (toggles full height), Alt+R (renames the active entry) / Shift+Alt+R (renames the active pane's terminal) and Alt+F4 (closes the panel
-  through the header ✕'s confirm) while the terminal panel is
+  Alt+←→ (switch entries), Alt+Shift+arrows (move between split panes), Alt+Enter (toggles full
+  height), Alt+R (renames the active entry) / Shift+Alt+R (renames the active pane's terminal) and
+  Alt+F4 (closes the panel through the header ✕'s confirm) while the terminal panel is
   focused: they belong to the app like in Windows Terminal, so a focused TUI never sees a press that
-  actually moves (it loses readline's delete-word for Ctrl+W, its Alt+Arrow word motion while a split
-  is on screen, and the `ESC+CR` Alt+Enter may carry for TUIs). The fixed sync aliases
+  actually moves (it loses readline's delete-word for Ctrl+W, its Alt+Arrow word motion when another
+  entry is available, its Alt+Shift+Arrow gestures while a split is on screen, and the `ESC+CR`
+  Alt+Enter may carry for TUIs). The fixed sync aliases
   `Ctrl+Shift+F/L/P` are the other deliberate exception and are not panel-scoped: they fire from a
   focused shell too, so the shell/TUI there loses its `^F`/`^P`/`^L` to fetch/pull/push.
 - **Double-Shift stays in the bubble handler**: it must not fire while typing in text fields

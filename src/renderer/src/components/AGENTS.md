@@ -705,23 +705,25 @@ Panel/modal component patterns. Loaded automatically when working under
   pass through; Cmd+V is the browser's own paste there.
 - **Terminal tab shortcuts are fixed and capture-phase**: `Ctrl+T` opens a new single shell entry
   (`newTerminalTab` in `App.vue`, reached through `handleAppShortcut`), like Windows Terminal.
-  `Ctrl+Tab` / `Alt+Shift+→` cycle to the next strip entry and `Ctrl+Shift+Tab` / `Alt+Shift+←`
+  `Ctrl+Tab` / `Alt+→` cycle to the next strip entry and `Ctrl+Shift+Tab` / `Alt+←`
   to the previous one; all wrap at either end — scoped to a focused panel (the same
   `isTerminalPanelFocused()` guard as Ctrl+W / Alt+Enter) so they never hijack the gesture outside
   the terminal; `setActiveEntry` returns a group to its remembered pane (or first leaf) and the
   panel's activeId watcher hands the keyboard to that shell, while activeEntryId scrolls the pill
   into view. They must stay in the capture handler — xterm swallows the keys — which is also why a
   shell/TUI never sees a press that moves (deliberate exception to the "keep shell combos in the
-  bubble handler" rule). `Alt+↑↓←→` move the keyboard between the panes of the active group through
-  `paneInDirection` (nearest pane in that direction, with a centre-based fallback for a full-height
-  pane; a press with no pane that way reaches the shell), independent of the strip's order and
-  handled **only while the active entry is a group**: everywhere else the app leaves Alt untouched,
-  so text fields keep Option+Arrow word motion and a single-tab shell keeps its own Alt+Arrow
-  gestures. A missing entry, a single active entry and the per-repo cap (Settings → Terminal →
-  Tabs, default 6) are silent no-ops (no toast); a hidden panel is shown first. `Alt+R` renames the
-  active entry and `Shift+Alt+R` renames the active pane's terminal (checked first; a single entry
-  falls back to the tab rename); both are fixed capture-phase combos reserved in `isReservedCombo`
-  and documented in `SHORTCUTS`.
+  bubble handler" rule). Ctrl+Tab always takes the key (a single entry is a silent no-op), while
+  Alt+←/→ only take a press that actually changes the entry: a lone entry leaves them to the shell
+  so readline/TUIs keep their Alt+Arrow word motion. `Alt+Shift+↑↓←→` move the keyboard between the
+  panes of the active group through `paneInDirection` (nearest pane in that direction, with a
+  centre-based fallback for a full-height pane; a press with no pane that way reaches the shell),
+  independent of the strip's order and handled **only while the active entry is a group**:
+  everywhere else the app leaves Alt+Shift untouched, so text fields keep Option+Shift+Arrow and a
+  single-tab shell keeps its own Alt+Shift+Arrow gestures. A missing entry, a single active entry
+  and the per-repo cap (Settings → Terminal → Tabs, default 6) are silent no-ops (no toast); a
+  hidden panel is shown first. `Alt+R` renames the active entry and `Shift+Alt+R` renames the active
+  pane's terminal (checked first; a single entry falls back to the tab rename); both are fixed
+  capture-phase combos reserved in `isReservedCombo` and documented in `SHORTCUTS`.
 - **Ctrl+W follows the keyboard**: while focus is inside a terminal panel (`isTerminalPanelFocused()`
   in `App.vue`, consulted by the capture-phase twin), Ctrl+W closes the repo's active terminal tab
   through the same confirm as its ✕ — a cancelled confirm hands focus back to the shell, so the next

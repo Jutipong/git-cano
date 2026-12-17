@@ -60,8 +60,8 @@
 
 ### Keyboard และการนำทางอื่น
 
-- [x] `Ctrl+Tab` / `Ctrl+Shift+Tab` และ `Alt+←→` วนตาม entry บนแถบ แล้ว focus pane ที่ group จำไว้ล่าสุด (ไม่มี = pane แรกตาม reading order) — `Alt+←→` แทน `Alt+Shift+←→` เดิมตามงานสลับ shortcut ด้านล่าง (ยังไม่ลงมือ)
-- [x] `Alt+Shift+↑↓←→` ย้าย focus ระหว่าง pane ภายใน group ที่ active เท่านั้น; เดี่ยว = ปล่อย key ให้ shell เหมือนเดิม — `Alt+Shift+` แทน `Alt+` เดิมตามงานสลับ shortcut ด้านล่าง (ยังไม่ลงมือ)
+- [x] `Ctrl+Tab` / `Ctrl+Shift+Tab` และ `Alt+←→` วนตาม entry บนแถบ แล้ว focus pane ที่ group จำไว้ล่าสุด (ไม่มี = pane แรกตาม reading order) — `Alt+←→` แทน `Alt+Shift+←→` เดิมตามงานสลับ shortcut ด้านล่าง
+- [x] `Alt+Shift+↑↓←→` ย้าย focus ระหว่าง pane ภายใน group ที่ active เท่านั้น; เดี่ยว = ปล่อย key ให้ shell เหมือนเดิม — `Alt+Shift+` แทน `Alt+` เดิมตามงานสลับ shortcut ด้านล่าง
 - [x] `Ctrl+T` / ปุ่ม `+` สร้าง tab เดี่ยวใหม่เสมอ ไม่เข้า group ปัจจุบันอัตโนมัติ; cap ต่อ repo ยังนับจำนวน shells
 - [x] Badge จำนวน terminal (repo tab และ graph toolbar) ยังนับจำนวน shells ไม่ใช่จำนวน entry
 
@@ -107,7 +107,7 @@ Store actions ใน `stores/terminal.ts`:
 
 - [x] `openTerminalTab` — append single entry ใหม่เป็น active
 - [x] `setActiveEntry(path, entryId)` — สลับ entry; group ใช้ `activeId` ที่จำไว้หรือ leaf แรก
-- [x] `setActiveTerminal(path, terminalId)` — ปรับเป็นหา entry จาก terminal แล้วตั้งทั้งคู่ (ใช้กับ pane `@focusin` และ Alt+Arrow)
+- [x] `setActiveTerminal(path, terminalId)` — ปรับเป็นหา entry จาก terminal แล้วตั้งทั้งคู่ (ใช้กับ pane `@focusin` และ Alt+Shift+Arrow)
 - [x] `dropTerminalPane` รองรับสอง gesture: pill ของ tab เดี่ยววางขอบ pane (สร้าง/เข้า group) และ pane chip ย้ายภายใน group
 - [x] `removeTerminalPane(path, terminalId)` — ถอดหนึ่ง pane; เหลือ leaf เดียว = ยุบ group เป็น single ใน `entryOrder`
 - [x] `dissolveTerminalGroup(path, groupId)` — "Remove from split all": แทน group entry ด้วย member entries ตาม reading order
@@ -170,39 +170,40 @@ E2E (`tests/e2e/terminal.spec.ts`, Windows) — แก้ test split เดิ�
 - [x] ปุ่ม Remove from split แยก pane ออกเป็น tab ที่ใช้ชื่อจาก chip; remove จนเหลือ 1 ยุบ group
 - [x] คลิกขวา pill ของ group → "Remove from split all" ยุบครบทุกตัวเรียงตาม layout; คลิกขวา chip → Remove from split ทีละตัว
 - [x] ปิด group ด้วย ✕: cancel ไม่ kill, confirm แล้ว shells ใน group ตายหมด badge ลดถูกต้อง, tab อื่นของ repo ไม่ถูกแตะ
-- [x] `Ctrl+Tab` วน entry, `Alt+Shift+Arrow` ย้าย pane ใน group, `Ctrl+W` ปิด pane เดียวใน group (ในรอบนี้ยังเป็น `Alt+Arrow` ย้าย pane; สลับปุ่มตามงานด้านล่าง)
+- [x] `Ctrl+Tab` วน entry, `Alt+Arrow` วน entry, `Alt+Shift+Arrow` ย้าย pane ใน group, `Ctrl+W` ปิด pane เดียวใน group
 - [x] Focus กลับ shell หลังทุก gesture ข้างต้น (group/remove/dissolve/close จากเมนู)
 
-## งานถัดไป: สลับ Alt+Arrow ↔ Alt+Shift+Arrow (ยังไม่ลงมือ)
+## สลับ Alt+Arrow ↔ Alt+Shift+Arrow (เสร็จแล้ว)
 
-ตกลงแล้ว: สลับหน้าที่ของสองชุดนี้จากพฤติกรรมด้านบน (ปัจจุบัน `Alt+←→` = ย้าย pane,
+ตกลงแล้ว: สลับหน้าที่ของสองชุดนี้จากพฤติกรรมด้านบน (เดิม `Alt+←→` = ย้าย pane,
 `Alt+Shift+←→` = สลับ tab) ให้เป็น:
 
-- [ ] `Alt+←/→` = สลับ terminal tab/entry ก่อนหน้า-ถัดไป (wrap เหมือนเดิม) เฉพาะตอน keyboard
+- [x] `Alt+←/→` = สลับ terminal tab/entry ก่อนหน้า-ถัดไป (wrap เหมือนเดิม) เฉพาะตอน keyboard
   อยู่ใน terminal panel; `Alt+↑/↓` ไม่เกี่ยว — ปล่อยให้ shell เหมือนเดิม
-- [ ] มี entry เดียว (สลับไม่ได้): `Alt+←/→` ตกไป shell เหมือนตอนไม่มี pane ให้ย้าย
+- [x] มี entry เดียว (สลับไม่ได้): `Alt+←/→` ตกไป shell เหมือนตอนไม่มี pane ให้ย้าย
   (`Ctrl+Tab` / `Ctrl+Shift+Tab` ถือพฤติกรรมเดิม — กินปุ่มแม้สลับไม่ได้)
-- [ ] `Alt+Shift+↑/↓/←/→` = ย้าย focus ระหว่าง pane/shell ใน active group เท่านั้น;
+- [x] `Alt+Shift+↑/↓/←/→` = ย้าย focus ระหว่าง pane/shell ใน active group เท่านั้น;
   ไม่มี pane ในทิศนั้น (หรือไม่ใช่ group) = ปล่อย key ให้ shell เหมือนเดิม
-- [ ] นอก terminal panel: ทั้งสองชุดไม่ทำงานเหมือนเดิม (guard `isTerminalPanelFocused()`)
+- [x] นอก terminal panel: ทั้งสองชุดไม่ทำงานเหมือนเดิม (guard `isTerminalPanelFocused()`)
 
 จุดที่แก้:
 
-- [ ] `src/renderer/src/App.vue` — สลับสองบล็อกใน `handleAppShortcut` ให้ `Ctrl+Tab` คงพฤติกรรมกินปุ่มเดิม
+- [x] `src/renderer/src/App.vue` — สลับสองบล็อกใน `handleAppShortcut` ให้ `Ctrl+Tab` คงพฤติกรรมกินปุ่มเดิม
   แยกจาก `Alt+Arrow` ที่กินเฉพาะตอนสลับได้จริง (`cycleTerminalTab` คืนค่า moved);
   `altPaneDirection()` เปลี่ยนเป็น `Shift+Alt+Arrow*` ครบ 4 ทิศ; อัปเดตคอมเมนต์หัวฟังก์ชัน
-- [ ] `src/renderer/src/utils/shortcuts.ts` — `SHORTCUTS`: tab next/prev เป็น `Alt+→/←`,
+- [x] `src/renderer/src/utils/shortcuts.ts` — `SHORTCUTS`: tab next/prev เป็น `Alt+→/←`,
   pane focus เป็น `Alt+Shift+↑↓←→` (ทั้ง mac/win); เพิ่ม `Shift+Alt+ArrowUp/Down` ใน
   `RESERVED_COMBOS` (คงของเดิมทั้งหมดไว้)
-- [ ] เอกสาร: `src/renderer/AGENTS.md` (หัวข้อ Keyboard shortcuts + capture twin),
+- [x] เอกสาร: `src/renderer/AGENTS.md` (หัวข้อ Keyboard shortcuts + capture twin),
   `src/renderer/src/components/AGENTS.md` (หัวข้อ Terminal tab shortcuts),
   `tests/AGENTS.md` (bullet ของ `terminal.spec.ts`) — สลับคำอธิบาย Alt/Alt+Shift ให้ตรง
-- [ ] Tests: `tests/e2e/terminal.spec.ts` สามจุด (cycle+pane ใน group, arrow twins +
+- [x] Tests: `tests/e2e/terminal.spec.ts` สามจุด (cycle+pane ใน group, arrow twins +
   outside-panel, pane navigation 4 ทิศ) — บล็อก group ต้องเรียงเทสต์ใหม่ ไม่ใช่แค่เปลี่ยนปุ่ม
   (เดี่ยวใน group กด `Alt+←` หลังสลับจะสลับ tab ไม่ใช่ตกไป shell); `tests/unit/shortcuts.test.ts`
   เพิ่ม assert ว่า `Shift+Alt+ArrowUp/Down` ถูก reserve
-- [ ] ไม่แตะ `paneInDirection` / `setActiveEntry` / ShortcutsModal (ดึง combo จาก `SHORTCUTS` เอง)
-- [ ] Verify ตาม commit gate: `tsc` เฉพาะ web project, unit `shortcuts.test.ts`,
+- [x] ไม่แตะ logic ของ `paneInDirection` / `setActiveEntry`; แก้แค่ข้อความ hint ใน `ShortcutsModal.vue`
+  และคอมเมนต์ใน `terminalTabs.ts` ให้ตรงพฤติกรรมใหม่ (อนุมัติแล้ว)
+- [x] Verify ตาม commit gate: `tsc` เฉพาะ web project, unit `shortcuts.test.ts`,
   `pnpm build` แล้วรัน `tests/e2e/terminal.spec.ts` ทั้งไฟล์ (spec เป็น serial ห้ามรัน test เดี่ยวด้วย `-g`)
 
 ## ข้อสมมติ / จุดที่ยังเปิดอยู่
