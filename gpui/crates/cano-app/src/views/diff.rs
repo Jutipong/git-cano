@@ -24,10 +24,8 @@ use crate::state::ui::UiSettings;
 use crate::theme::{self, Theme};
 use crate::ui::icon::icon;
 use crate::ui::text_input::TextInput;
-use crate::views::blame::{BlameModal, BlameRequest};
 use crate::views::diffplan::{self, ComparePlan, Segment, SplitPlan};
 use crate::views::highlight;
-use crate::views::history::{FileHistoryModal, HistoryRequest};
 use crate::views::preview::{FilePreview, PreviewRequest};
 
 pub const ROW_H: f32 = 20.0;
@@ -45,11 +43,12 @@ pub enum DiffSource {
 
 impl DiffSource {
     pub fn source_chip(&self) -> String {
+        let short = |hash: &str| hash.chars().take(7).collect::<String>();
         match self {
-            DiffSource::Workdir { staged: true } => "HEAD → Index".to_string(),
-            DiffSource::Workdir { staged: false } => "Index → Working tree".to_string(),
-            DiffSource::Commit { hash } => hash.chars().take(7).collect(),
-            DiffSource::Stash { hash } => format!("stash {}", hash.chars().take(7).collect::<String>()),
+            DiffSource::Workdir { staged: true } => "staged".to_string(),
+            DiffSource::Workdir { staged: false } => "working directory".to_string(),
+            DiffSource::Commit { hash } => format!("{} · commit", short(hash)),
+            DiffSource::Stash { hash } => format!("{} · stash", short(hash)),
         }
     }
     /// (old label, new label) for the split/compare pane heads.
@@ -63,15 +62,8 @@ impl DiffSource {
             }
             DiffSource::Stash { hash } => {
                 let short: String = hash.chars().take(7).collect();
-                (format!("{short}^"), short)
+                (format!("{short}^"), format!("stash {short}"))
             }
-        }
-    }
-    /// Blame revision for this source (None = the working-tree blame the core defaults to).
-    pub fn blame_rev(&self) -> Option<String> {
-        match self {
-            DiffSource::Workdir { .. } => None,
-            DiffSource::Commit { hash } | DiffSource::Stash { hash } => Some(hash.clone()),
         }
     }
 }
@@ -88,8 +80,6 @@ pub struct DiffDeps {
     pub ui: Entity<UiSettings>,
     pub feedback: Entity<Feedback>,
     pub preview: Entity<FilePreview>,
-    pub blame: Entity<BlameModal>,
-    pub history: Entity<FileHistoryModal>,
 }
 
 /// One materialized visual row for the uniform list (wrap expands source lines into sub-rows).
@@ -110,8 +100,6 @@ pub struct DiffView {
     ui: Entity<UiSettings>,
     feedback: Entity<Feedback>,
     preview: Entity<FilePreview>,
-    blame: Entity<BlameModal>,
-    history: Entity<FileHistoryModal>,
     request: Option<DiffRequest>,
     lines: Arc<[DiffLine]>,
     meta: DiffMeta,
@@ -139,7 +127,7 @@ pub struct DiffView {
 
 impl DiffView {
     pub fn new(cx: &mut Context<Self>, deps: DiffDeps) -> DiffView {
-        let find_input = cx.new(|cx| TextInput::new(cx, "Find in diff", String::new(), false));
+        let find_input = cx.new(|cx| TextInput::new(cx, "Find in diff…", String::new(), false));
         // Typing in the find box recomputes matches (the Vue `@input` handler).
         cx.observe(&find_input, |view, _, cx| {
             view.recompute_find(cx);
@@ -151,8 +139,6 @@ impl DiffView {
             ui: deps.ui,
             feedback: deps.feedback,
             preview: deps.preview,
-            blame: deps.blame,
-            history: deps.history,
             request: None,
             lines: Arc::from([]),
             meta: DiffMeta { binary: false, image: false },
@@ -545,12 +531,12 @@ impl Render for DiffView {
                 .occlude()
                 .child(card);
             wrap = if fullscreen {
-                wrap.left(px(8.0)).right(px(8.0)).top(px(8.0)).bottom(px(8.0))
+                wrap.left(px(0.0)).right(px(0.0)).top(px(0.0)).bottom(px(0.0))
             } else {
-                wrap.left(px(8.0))
+                wrap.left(px(6.0))
                     .right(px(right_offset))
-                    .top(px(56.0))
-                    .bottom(px(8.0))
+                    .top(px(6.0))
+                    .bottom(px(6.0))
             };
             wrap
         };
@@ -558,9 +544,9 @@ impl Render for DiffView {
             .size_full()
             .flex()
             .flex_col()
-            .rounded(px(12.0))
+            .rounded(px(if fullscreen { 0.0 } else { 12.0 }))
             .border_1()
-            .border_color(theme.line)
+            .border_color(theme.line_soft)
             .bg(theme.surface_1)
             .font(theme.ui_font())
             .text_size(px(13.0 * scale))
@@ -585,8 +571,9 @@ impl Render for DiffView {
                     cx.notify();
                 }
             }))
+            .overflow_hidden()
             .child(self.render_header(cx, window, &theme, &ui_snap, scale, &req))
-            .child(self.render_toolbar(cx, &theme, &ui_snap, scale))
+            .child(self.render_toolbar(cx, window, &theme, &ui_snap, scale))
             .child(self.render_body(cx, window, &theme, &ui_snap, scale, window_width));
         card_wrap(card).into_any_element()
     }
@@ -617,48 +604,111 @@ pub(crate) fn os_open(path: &std::path::Path) -> Result<(), String> {
     }
 }
 
-fn small_btn<F>(
-    cx: &mut Context<DiffView>,
-    id: String,
-    label: &str,
-    icon_name: Option<&'static str>,
-    color: Hsla,
-    active: bool,
-    theme: &Theme,
-    scale: f32,
-    on_click: F,
-) -> Stateful<Div>
-where
-    F: Fn(&mut DiffView, &ClickEvent, &mut Window, &mut Context<DiffView>) + 'static,
-{
-    let fg = if active { theme.teal } else { color };
-    let mut btn = div()
-        .id(SharedString::from(id))
-        .h(px(26.0))
-        .px(px(9.0))
+/// `.segmented` pill used by the diff header/toolbar: faint fill, hairline border, 3px gaps.
+fn diff_seg_pill(theme: &Theme) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(px(3.0))
+        .p(px(2.0))
         .rounded_full()
         .border_1()
-        .border_color(theme.line)
-        .bg(if active {
-            theme::tint(theme.teal, 0.16)
-        } else {
-            theme.surface_2
-        })
+        .border_color(theme.line_soft)
+        .bg(theme::tint(theme.surface_hover, 0.45))
+}
+
+/// 24x24 circular icon button inside a diff segmented pill.
+fn diff_icon_btn(
+    cx: &mut Context<DiffView>,
+    id: &str,
+    icon_name: &'static str,
+    active: bool,
+    danger: bool,
+    theme: &Theme,
+    on_click: impl Fn(&mut DiffView, &ClickEvent, &mut Window, &mut Context<DiffView>) + 'static,
+) -> Stateful<Div> {
+    let fg = if danger {
+        theme.red
+    } else if active {
+        theme.green
+    } else {
+        theme.text_muted
+    };
+    div()
+        .id(SharedString::from(id.to_string()))
+        .size(px(24.0))
+        .rounded_full()
         .flex()
         .items_center()
-        .gap_1()
+        .justify_center()
         .cursor_pointer()
-        .hover(move |style| style.bg(theme.surface_hover))
+        .when(active, |b| b.bg(theme::tint(theme.green, 0.14)))
+        .when(danger, |b| b.bg(theme::tint(theme.red, 0.08)))
+        .hover(move |style| {
+            if danger {
+                style.bg(theme::tint(theme.red, 0.18))
+            } else if active {
+                style.bg(theme::tint(theme.green, 0.14))
+            } else {
+                style.bg(theme.surface_hover)
+            }
+        })
         .on_click(cx.listener(on_click))
-        .text_size(px(12.0 * scale))
-        .text_color(fg);
-    if let Some(name) = icon_name {
-        btn = btn.child(icon(name, 13.0, fg));
-    }
-    if !label.is_empty() {
-        btn = btn.child(label.to_string());
-    }
-    btn
+        .child(icon(icon_name, 15.0, fg))
+}
+
+/// 24x24 pane-head action button (copy all / full width).
+fn pane_icon_btn(
+    cx: &mut Context<DiffView>,
+    id: String,
+    icon_name: &'static str,
+    active: bool,
+    theme: &Theme,
+    on_click: impl Fn(&mut DiffView, &ClickEvent, &mut Window, &mut Context<DiffView>) + 'static,
+) -> Stateful<Div> {
+    let fg = if active { theme.teal } else { theme.text_muted };
+    div()
+        .id(SharedString::from(id))
+        .size(px(24.0))
+        .rounded_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .cursor_pointer()
+        .when(active, |b| b.bg(theme::tint(theme.teal, 0.12)))
+        .hover(move |style| {
+            if active {
+                style.bg(theme::tint(theme.teal, 0.12))
+            } else {
+                style.bg(theme.surface_hover)
+            }
+        })
+        .on_click(cx.listener(on_click))
+        .child(icon(icon_name, 14.0, fg))
+}
+
+/// 24x24 arrow button for the find/change navigation pills.
+fn diff_nav_btn(
+    cx: &mut Context<DiffView>,
+    id: &str,
+    icon_name: &'static str,
+    enabled: bool,
+    theme: &Theme,
+    on_click: impl Fn(&mut DiffView, &ClickEvent, &mut Window, &mut Context<DiffView>) + 'static,
+) -> Stateful<Div> {
+    div()
+        .id(SharedString::from(id.to_string()))
+        .size(px(24.0))
+        .rounded_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .cursor_pointer()
+        .when(!enabled, |b| b.opacity(0.45))
+        .when(enabled, |b| b.hover(move |style| style.bg(theme.surface_hover)))
+        .on_click(cx.listener(on_click))
+        .child(icon(icon_name, 15.0, theme.text_muted))
 }
 
 /// Per-load analysis of a diff: one sequential tokenizer pass and the word-level marks.
@@ -715,147 +765,219 @@ impl DiffView {
         let show_stats = !self.loading && !self.meta.binary && !self.meta.image && !self.full_file;
         let (adds, dels) = self.stats();
         let mut row = div()
-            .h(px(42.0))
+            .h(px(38.0))
             .px(px(12.0))
             .flex()
             .items_center()
-            .gap_2()
+            .gap(px(8.0))
             .flex_none()
+            .bg(theme::mix(theme.surface_1, theme.surface_0, 0.72))
             .border_b_1()
             .border_color(theme.line_soft)
             .child(
                 div()
                     .flex()
                     .items_center()
-                    .min_w_0()
+                    .min_w(px(0.0))
                     .overflow_hidden()
                     .whitespace_nowrap()
-                    .child(div().text_size(px(13.0 * scale)).text_color(theme.text_muted).child(folder))
+                    .when(!folder.is_empty(), |p| {
+                        p.child(
+                            div()
+                                .text_size(px(13.0 * scale))
+                                .text_color(theme.text_muted)
+                                .child(folder),
+                        )
+                    })
                     .child(
                         div()
                             .text_size(px(13.0 * scale))
                             .font_weight(gpui::FontWeight::SEMIBOLD)
                             .text_color(theme.text)
+                            .overflow_hidden()
+                            .whitespace_nowrap()
                             .child(name),
                     ),
             )
             .child(
                 div()
                     .flex_none()
+                    .h(px(20.0))
                     .px(px(8.0))
-                    .py(px(2.0))
                     .rounded_full()
-                    .bg(theme::tint(theme.teal, 0.15))
+                    .bg(theme::tint(theme.teal, 0.14))
+                    .flex()
+                    .items_center()
                     .text_size(px(11.0 * scale))
                     .text_color(theme.teal)
                     .child(req.source.source_chip()),
             );
         if show_stats {
-            row = row
-                .child(div().text_size(px(12.0 * scale)).font(theme.mono_font()).text_color(theme.green).child(format!("+{adds}")))
-                .child(div().text_size(px(12.0 * scale)).font(theme.mono_font()).text_color(theme.red).child(format!("−{dels}")));
+            row = row.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .flex_none()
+                    .font(theme.mono_font())
+                    .text_size(px(11.0 * scale))
+                    .child(div().text_color(theme.green).child(format!("+{adds}")))
+                    .child(div().text_color(theme.red).child(format!("-{dels}"))),
+            );
+        }
+        if self.full_file {
+            row = row.child(
+                div()
+                    .flex_none()
+                    .px(px(7.0))
+                    .py(px(2.0))
+                    .rounded(px(10.0))
+                    .border_1()
+                    .border_color(theme.line)
+                    .text_size(px(10.0 * scale))
+                    .text_color(theme.text_muted)
+                    .child("full file".to_string()),
+            );
+        }
+        if self.loading {
+            row = row.child(
+                div()
+                    .flex_none()
+                    .text_size(px(11.0 * scale))
+                    .text_color(theme.text_muted)
+                    .child("loading…".to_string()),
+            );
         }
         row = row.child(div().flex_1());
-        if self.worktree_exists {
-            row = row.child(small_btn(cx, "diff-editor".to_string(), "Editor", Some("lucide/file-text"), theme.text_secondary, false, theme, scale, {
-                let repo = req.repo.clone();
-                let file = req.file.clone();
-                move |view, _ev, _w, cx| {
-                    let result = cano_core::open_in::open_file_in_editor("default", &repo, &file, os_open);
-                    if let Err(e) = result {
-                        view.feedback.update(cx, |feedback, _| feedback.notify_error(e));
-                    }
-                }
-            }));
-            if self.vscode_available {
-                row = row.child(small_btn(cx, "diff-vscode".to_string(), "VS Code", None, theme.text_secondary, false, theme, scale, {
-                    let repo = req.repo.clone();
-                    let file = req.file.clone();
-                    move |view, _ev, _w, cx| {
-                        let target = std::path::Path::new(&repo).join(&file);
-                        if let Err(e) = cano_core::open_in::open_vscode(&target.to_string_lossy(), &repo) {
-                            view.feedback.update(cx, |feedback, _| feedback.notify_error(e));
+
+        // `.diff-header-center`: editor pill, preview button, fullscreen+close pill.
+        if self.worktree_exists || self.vscode_available {
+            let mut editors = diff_seg_pill(theme);
+            if self.worktree_exists {
+                editors = editors.child(diff_icon_btn(
+                    cx,
+                    "diff-editor",
+                    "lucide/file-text",
+                    false,
+                    false,
+                    theme,
+                    {
+                        let repo = req.repo.clone();
+                        let file = req.file.clone();
+                        move |view, _ev, _w, cx| {
+                            let result = cano_core::open_in::open_file_in_editor("default", &repo, &file, os_open);
+                            if let Err(e) = result {
+                                view.feedback.update(cx, |feedback, _| feedback.notify_error(e));
+                            }
                         }
-                    }
-                }));
+                    },
+                ));
             }
+            if self.vscode_available {
+                editors = editors.child(diff_icon_btn(
+                    cx,
+                    "diff-vscode",
+                    "devicon/vscode",
+                    false,
+                    false,
+                    theme,
+                    {
+                        let repo = req.repo.clone();
+                        let file = req.file.clone();
+                        move |view, _ev, _w, cx| {
+                            let target = std::path::Path::new(&repo).join(&file);
+                            if let Err(e) = cano_core::open_in::open_vscode(&target.to_string_lossy(), &repo) {
+                                view.feedback.update(cx, |feedback, _| feedback.notify_error(e));
+                            }
+                        }
+                    },
+                ));
+            }
+            row = row.child(editors);
         }
         if is_previewable_path(&req.file) {
-            row = row.child(small_btn(cx, "diff-preview".to_string(), "Preview", None, theme.text_secondary, false, theme, scale, {
-                let request = req.clone();
-                move |view, _ev, _w, cx| {
-                    let preview_request = PreviewRequest {
-                        repo: request.repo.clone(),
-                        file: request.file.clone(),
-                        source: request.source.clone(),
-                    };
-                    view.preview.update(cx, |preview, cx| preview.open(cx, preview_request));
-                }
-            }));
+            row = row.child(
+                div()
+                    .id("diff-preview")
+                    .h(px(24.0))
+                    .px(px(9.0))
+                    .rounded_full()
+                    .border_1()
+                    .border_color(theme.line)
+                    .bg(theme.surface_2)
+                    .flex()
+                    .items_center()
+                    .gap(px(7.0))
+                    .cursor_pointer()
+                    .hover(move |style| {
+                        style
+                            .bg(theme.surface_3)
+                            .border_color(theme.text_muted)
+                            .text_color(theme.text)
+                    })
+                    .text_size(px(12.0 * scale))
+                    .text_color(theme.text_secondary)
+                    .on_click(cx.listener(|view, _ev, _w, cx| {
+                        let Some(request) = view.request.clone() else { return };
+                        let preview_request = PreviewRequest {
+                            repo: request.repo.clone(),
+                            file: request.file.clone(),
+                            source: request.source.clone(),
+                        };
+                        view.preview.update(cx, |preview, cx| preview.open(cx, preview_request));
+                    }))
+                    .child(icon("lucide/eye", 13.0, theme.text_muted))
+                    .child("Preview".to_string()),
+            );
         }
-        row = row.child(small_btn(cx, "diff-blame".to_string(), "Blame", None, theme.text_secondary, false, theme, scale, {
-            let request = req.clone();
-            move |view, _ev, _w, cx| {
-                let blame_request = BlameRequest {
-                    repo: request.repo.clone(),
-                    file: request.file.clone(),
-                    rev: request.source.blame_rev(),
-                };
-                view.blame.update(cx, |blame, cx| blame.open(cx, blame_request));
-            }
-        }));
-        row = row.child(small_btn(cx, "diff-history".to_string(), "History", Some("lucide/history"), theme.text_secondary, false, theme, scale, {
-            let request = req.clone();
-            move |view, _ev, _w, cx| {
-                let history_request = HistoryRequest {
-                    repo: request.repo.clone(),
-                    file: request.file.clone(),
-                };
-                view.history.update(cx, |history, cx| history.open(cx, history_request));
-            }
-        }));
-        row = row.child(small_btn(
+        let mut actions = diff_seg_pill(theme);
+        actions = actions.child(diff_icon_btn(
             cx,
-            "diff-fullscreen".to_string(),
-            "",
-            Some(if self.fullscreen { "lucide/minimize" } else { "lucide/maximize" }),
-            theme.text_secondary,
+            "diff-fullscreen",
+            if self.fullscreen { "lucide/minimize" } else { "lucide/maximize" },
+            false,
             false,
             theme,
-            scale,
             |view, _ev, _w, cx| view.toggle_fullscreen(cx),
         ));
-        row = row.child(small_btn(cx, "diff-close".to_string(), "", Some("lucide/x"), theme.red, false, theme, scale, |view, _ev, _w, cx| {
-            view.close(cx)
-        }));
-        row
+        actions = actions.child(diff_icon_btn(
+            cx,
+            "diff-close",
+            "lucide/x",
+            false,
+            true,
+            theme,
+            |view, _ev, _w, cx| view.close(cx),
+        ));
+        row.child(actions)
     }
 
-    fn render_toolbar(&mut self, cx: &mut Context<Self>, theme: &Theme, ui: &UiSettings, scale: f32) -> Div {
+    fn render_toolbar(&mut self, cx: &mut Context<Self>, window: &mut Window, theme: &Theme, ui: &UiSettings, scale: f32) -> Div {
         let mode = ui.diff_view_mode.clone();
-        let mut segmented = div()
-            .flex()
-            .items_center()
-            .gap(px(2.0))
-            .p(px(2.0))
-            .rounded_full()
-            .border_1()
-            .border_color(theme.line)
-            .bg(theme.surface_2);
-        for (value, label) in [("inline", "Inline"), ("split", "Split"), ("compare", "Compare")] {
+        let mut view_pill = diff_seg_pill(theme);
+        for (value, label, icon_name) in [
+            ("inline", "Inline", "lucide/rows3"),
+            ("split", "Split", "lucide/columns2"),
+            ("compare", "Compare", "lucide/git-compare-arrows"),
+        ] {
             let active = mode == value;
             let value_owned = value.to_string();
-            segmented = segmented.child(
+            let fg = if active { theme.green } else { theme.text_muted };
+            view_pill = view_pill.child(
                 div()
                     .id(SharedString::from(format!("diff-mode-{value}")))
-                    .h(px(22.0))
+                    .h(px(24.0))
                     .px(px(10.0))
                     .rounded_full()
                     .flex()
                     .items_center()
+                    .gap(px(6.0))
                     .cursor_pointer()
-                    .bg(if active { theme.surface_selected } else { theme::with_alpha(theme.surface_2, 0.0) })
-                    .hover(move |style| style.bg(theme.surface_hover))
+                    .when(active, |btn| {
+                        btn.bg(theme::tint(theme.green, 0.14))
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                    })
+                    .when(!active, |btn| btn.hover(move |style| style.text_color(theme.text)))
                     .on_click(cx.listener({
                         let value_owned = value_owned.clone();
                         move |view, _ev, _w, cx| {
@@ -867,115 +989,243 @@ impl DiffView {
                         }
                     }))
                     .text_size(px(12.0 * scale))
-                    .font_weight(if active { gpui::FontWeight::SEMIBOLD } else { gpui::FontWeight::NORMAL })
-                    .text_color(if active { theme.text } else { theme.text_secondary })
+                    .text_color(if active { theme.green } else { theme.text_muted })
+                    .child(icon(icon_name, 14.0, fg))
                     .child(label.to_string()),
             );
         }
 
-        let toggle = |cx: &mut Context<Self>, id: &str, label: &str, on: bool, action: fn(&mut UiSettings)| {
-            small_btn(cx, id.to_string(), label, None, theme.text_secondary, on, theme, scale, move |view, _ev, _w, cx| {
+        // Display options: headers, wrap, whitespace, blame lens, full file.
+        let ui_snap = self.ui.read(cx).clone();
+        let mut opts_pill = diff_seg_pill(theme);
+        opts_pill = opts_pill.child(diff_icon_btn(
+            cx,
+            "diff-tgl-headers",
+            "lucide/heading",
+            ui_snap.diff_show_headers,
+            false,
+            theme,
+            |view, _ev, _w, cx| {
                 view.ui.update(cx, |ui, _| {
-                    action(ui);
+                    ui.diff_show_headers = !ui.diff_show_headers;
                     ui.save();
                 });
                 cx.notify();
-            })
-        };
+            },
+        ));
+        opts_pill = opts_pill.child(diff_icon_btn(
+            cx,
+            "diff-tgl-wrap",
+            "lucide/wrap-text",
+            ui_snap.diff_wrap,
+            false,
+            theme,
+            |view, _ev, _w, cx| {
+                view.ui.update(cx, |ui, _| {
+                    ui.diff_wrap = !ui.diff_wrap;
+                    ui.save();
+                });
+                cx.notify();
+            },
+        ));
+        opts_pill = opts_pill.child(diff_icon_btn(
+            cx,
+            "diff-tgl-ws",
+            "lucide/space",
+            ui_snap.diff_ignore_whitespace,
+            false,
+            theme,
+            |view, _ev, _w, cx| {
+                view.ui.update(cx, |ui, _| {
+                    ui.diff_ignore_whitespace = !ui.diff_ignore_whitespace;
+                    ui.save();
+                });
+                cx.notify();
+            },
+        ));
+        opts_pill = opts_pill.child(diff_icon_btn(
+            cx,
+            "diff-tgl-blame-lens",
+            "lucide/history",
+            ui_snap.blame_lens,
+            false,
+            theme,
+            |view, _ev, _w, cx| {
+                view.ui.update(cx, |ui, _| {
+                    ui.blame_lens = !ui.blame_lens;
+                    ui.save();
+                });
+                cx.notify();
+            },
+        ));
+        opts_pill = opts_pill.child(diff_icon_btn(
+            cx,
+            "diff-tgl-full",
+            "lucide/unfold-vertical",
+            self.full_file,
+            false,
+            theme,
+            |view, _ev, _w, cx| {
+                view.full_file = !view.full_file;
+                if view.full_file && view.full_lines.is_none() {
+                    view.load_full_file(cx);
+                }
+                view.wrap_cache.clear();
+                view.scroll = UniformListScrollHandle::default();
+                view.recompute_find(cx);
+                cx.notify();
+            },
+        ));
 
-        // Change counter (cycles through change regions; targets are computed in the body build,
-        // the toolbar only needs the count, which the split plan gives for every mode).
+        // Change counter (cycles through change regions; targets are computed in the body build).
         let plan = diffplan::build_split_plan(self.active_lines());
         let total_changes = plan.change_rows.len();
-        let change_label = if total_changes == 0 {
-            "0 changes".to_string()
-        } else {
-            format!("{} / {total_changes} changes", (self.change_pos % total_changes) + 1)
-        };
+        let change_pos = self.change_pos;
+        let change_idx = if total_changes == 0 { 0 } else { (change_pos % total_changes) + 1 };
+        let change_label = format!("{change_idx}/{total_changes}");
+        let change_nav = diff_seg_pill(theme)
+            .child(diff_nav_btn(cx, "diff-change-up", "lucide/arrow-up", total_changes > 0, theme, move |view, _ev, _w, cx| {
+                if total_changes > 0 {
+                    view.change_pos = (change_pos + total_changes - 1) % total_changes;
+                    view.pending_change_scroll = true;
+                    cx.notify();
+                }
+            }))
+            .child(
+                div()
+                    .min_w(px(34.0))
+                    .px(px(6.0))
+                    .py(px(2.0))
+                    .text_center()
+                    .text_size(px(11.0 * scale))
+                    .text_color(theme.text_muted)
+                    .when(total_changes == 0, |c| c.opacity(0.45))
+                    .child(change_label),
+            )
+            .child(diff_nav_btn(cx, "diff-change-down", "lucide/arrow-down", total_changes > 0, theme, move |view, _ev, _w, cx| {
+                if total_changes > 0 {
+                    view.change_pos = (change_pos + 1) % total_changes;
+                    view.pending_change_scroll = true;
+                    cx.notify();
+                }
+            }))
+            .child(
+                div()
+                    .pr(px(8.0))
+                    .pl(px(2.0))
+                    .text_size(px(11.0 * scale))
+                    .text_color(theme.text_muted)
+                    .child("changes".to_string()),
+            );
 
-        let mut row = div()
-            .h(px(38.0))
-            .px(px(12.0))
+        // Find pill: search field + nav arrows + match counter.
+        let query = self.find_input.read(cx).value().to_string();
+        let matches = self.find_matches.len();
+        let match_label = if matches == 0 {
+            "0/0".to_string()
+        } else {
+            format!("{}/{}", (self.match_pos % matches) + 1, matches)
+        };
+        let mut search_field = div()
+            .on_key_down(cx.listener(|view, ev: &KeyDownEvent, _w, cx| {
+                if ev.keystroke.key == "enter" {
+                    let backwards = ev.keystroke.modifiers.shift;
+                    view.next_match(cx, backwards);
+                }
+            }))
             .flex()
             .items_center()
-            .gap_2()
-            .flex_none()
-            .border_b_1()
-            .border_color(theme.line_soft)
-            .child(segmented)
-            .child(toggle(cx, "diff-tgl-headers", "Headers", ui.diff_show_headers, |u| u.diff_show_headers = !u.diff_show_headers))
-            .child(toggle(cx, "diff-tgl-wrap", "Wrap", ui.diff_wrap, |u| u.diff_wrap = !u.diff_wrap))
-            .child(toggle(cx, "diff-tgl-ws", "Hide whitespace", ui.diff_ignore_whitespace, |u| {
-                u.diff_ignore_whitespace = !u.diff_ignore_whitespace;
+            .gap(px(6.0))
+            .pl(px(8.0))
+            .pr(px(8.0))
+            .child(icon("lucide/search", 15.0, theme.text_muted))
+            .child(
+                div()
+                    .w(px(130.0))
+                    .h(px(24.0))
+                    .flex()
+                    .items_center()
+                    .text_size(px(11.0 * scale))
+                    .text_color(theme.text)
+                    .child(self.find_input.clone()),
+            );
+        if !query.is_empty() {
+            search_field = search_field.child(
+                div()
+                    .id("diff-find-clear")
+                    .cursor_pointer()
+                    .text_size(px(14.0 * scale))
+                    .text_color(theme.text_muted)
+                    .hover(move |style| style.text_color(theme.text))
+                    .on_click(cx.listener(|view, _ev, _w, cx| {
+                        view.find_input.update(cx, |i, cx| i.set_value_programmatic(String::new(), cx));
+                        cx.notify();
+                    }))
+                    .child("x".to_string()),
+            );
+        }
+        search_field = search_field
+            .child(diff_nav_btn(cx, "diff-find-up", "lucide/arrow-up", matches > 0, theme, |view, _ev, _w, cx| {
+                view.next_match(cx, true);
             }))
-            .child(div().flex_1());
+            .child(
+                div()
+                    .min_w(px(34.0))
+                    .px(px(6.0))
+                    .py(px(2.0))
+                    .text_center()
+                    .text_size(px(11.0 * scale))
+                    .text_color(theme.text_muted)
+                    .when(matches == 0, |c| c.opacity(0.45))
+                    .child(match_label),
+            )
+            .child(diff_nav_btn(cx, "diff-find-down", "lucide/arrow-down", matches > 0, theme, |view, _ev, _w, cx| {
+                view.next_match(cx, false);
+            }));
+        let search_pill = diff_seg_pill(theme).child(search_field);
 
-        let full_file_on = self.full_file;
-        row = row.child(small_btn(cx, "diff-tgl-full".to_string(), "Full file", None, theme.text_secondary, full_file_on, theme, scale, |view, _ev, _w, cx| {
-            view.full_file = !view.full_file;
-            if view.full_file && view.full_lines.is_none() {
-                view.load_full_file(cx);
-            }
-            view.wrap_cache.clear();
-            view.scroll = UniformListScrollHandle::default();
-            view.recompute_find(cx);
-            cx.notify();
-        }));
-
-        let change_pos = self.change_pos;
-        row = row.child(small_btn(cx, "diff-change-counter".to_string(), &change_label, None, theme.text_secondary, false, theme, scale, move |view, _ev, _w, cx| {
-            // The scroll target needs the body's visual-row mapping; stash the advance on the view
-            // and let render_body apply it (scroll_to_item works from any frame, but the mapping
-            // only exists there). We encode the target change index into change_pos; body scrolls
-            // when it sees change_pos changed since its last frame — simpler: cycle here and jump
-            // through the stored mapping the body publishes into `pending_change_scroll`.
-            view.change_pos = if total_changes == 0 { 0 } else { (change_pos + 1) % total_changes };
-            view.pending_change_scroll = true;
-            cx.notify();
-        }));
-
-        // Find controls
-        if self.find_open {
-            let matches = self.find_matches.len();
-            let label = if matches == 0 {
-                "0 / 0".to_string()
-            } else {
-                format!("{} / {matches}", (self.match_pos % matches) + 1)
-            };
-            row = row
+        let win_w = window.bounds().size.width.as_f32();
+        let available = if self.fullscreen {
+            win_w
+        } else {
+            win_w - 6.0 - (crate::views::panel_layout::right_panel_width(window, ui) + 12.0)
+        };
+        let bar = div()
+            .flex_none()
+            .bg(theme.surface_0)
+            .border_b_1()
+            .border_color(theme.line_soft);
+        // Electron wraps the toolbar onto two rows when the diff overlay is narrow.
+        if available < 900.0 {
+            bar.flex()
+                .flex_col()
+                .gap(px(2.0))
+                .px(px(12.0))
+                .py(px(5.0))
+                .child(div().flex().items_center().gap(px(8.0)).h(px(30.0)).child(view_pill).child(opts_pill))
                 .child(
                     div()
-                        .on_key_down(cx.listener(|view, ev: &KeyDownEvent, _w, cx| {
-                            if ev.keystroke.key == "enter" {
-                                let backwards = ev.keystroke.modifiers.shift;
-                                view.next_match(cx, backwards);
-                            }
-                        }))
-                        .w(px(170.0))
-                        .h(px(26.0))
-                        .bg(theme.surface_2)
-                        .border_1()
-                        .border_color(theme.line)
-                        .rounded_full()
-                        .px(px(10.0))
                         .flex()
                         .items_center()
-                        .child(self.find_input.clone()),
+                        .justify_end()
+                        .gap(px(8.0))
+                        .h(px(30.0))
+                        .child(search_pill)
+                        .child(change_nav),
                 )
-                .child(div().text_size(px(11.0 * scale)).text_color(theme.text_muted).child(label))
-                .child(small_btn(cx, "diff-find-close".to_string(), "", Some("lucide/x"), theme.text_secondary, false, theme, scale, |view, _ev, _w, cx| {
-                    view.find_open = false;
-                    cx.notify();
-                }));
         } else {
-            row = row.child(small_btn(cx, "diff-find-open".to_string(), "", Some("lucide/search"), theme.text_secondary, false, theme, scale, |view, _ev, _w, cx| {
-                view.find_open = true;
-                let handle = view.find_input.focus_handle(cx);
-                _w.focus(&handle, cx);
-                cx.notify();
-            }));
+            bar.h(px(38.0))
+                .px(px(12.0))
+                .py(px(5.0))
+                .flex()
+                .items_center()
+                .gap(px(8.0))
+                .child(view_pill)
+                .child(opts_pill)
+                .child(div().flex_1())
+                .child(search_pill)
+                .child(change_nav)
         }
-        row
     }
 
     fn next_match(&mut self, cx: &mut Context<Self>, backwards: bool) {
@@ -1359,59 +1609,80 @@ impl DiffView {
         };
         let (old_label, new_label) = req.source.pane_labels();
         let head = |cx: &mut Context<Self>, side: &str, label: String, is_right: bool, view: &DiffView| {
+            let tag_color = if is_right {
+                theme::mix(theme.text, theme.green, 0.75)
+            } else {
+                theme::mix(theme.text, theme.red, 0.75)
+            };
+            let full = view.full_width_side == Some(is_right);
+            let copy_id = format!("diff-copy-{}", if is_right { "r" } else { "l" });
+            let full_id = format!("diff-full-{side}");
             let mut row = div()
-                .h(px(28.0))
+                .h(px(30.0))
                 .flex_1()
-                .min_w_0()
+                .min_w(px(0.0))
                 .flex()
                 .items_center()
-                .gap_2()
-                .px(px(10.0))
-                .child(div().text_size(px(10.0 * scale)).text_color(theme.text_muted).child(side.to_string()))
+                .gap(px(8.0))
+                .pl(px(16.0))
+                .pr(px(10.0))
+                .when(is_right, |h| h.border_l_1().border_color(theme.line_soft))
                 .child(
                     div()
+                        .flex_none()
+                        .text_size(px(10.0 * scale))
+                        .font_weight(gpui::FontWeight::BOLD)
+                        .text_color(tag_color)
+                        .child(side.to_string()),
+                )
+                .child(
+                    div()
+                        .min_w(px(0.0))
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .font(theme.mono_font())
                         .text_size(px(11.0 * scale))
-                        .font_weight(gpui::FontWeight::SEMIBOLD)
-                        .text_color(theme.text_secondary)
+                        .text_color(theme.text_muted)
                         .child(label),
                 )
                 .child(div().flex_1());
-            let full = view.full_width_side == Some(is_right);
-            row = row.child(small_btn(cx, format!("diff-copy-{}", if is_right { "r" } else { "l" }), "Copy all", None, theme.text_secondary, false, theme, scale, {
-                move |view, _ev, _w, cx| view.copy_all(cx, is_right)
-            }));
-            row = row.child(small_btn(
-                cx,
-                format!("diff-full-{side}"),
-                if full { "Restore" } else { "Full width" },
-                Some(if full { "lucide/minimize" } else { "lucide/maximize" }),
-                theme.text_secondary,
-                full,
-                theme,
-                scale,
-                {
-                    let is_right_owned = is_right;
-                    move |view, _ev, _w, cx| {
-                        view.full_width_side = if view.full_width_side == Some(is_right_owned) {
-                            None
-                        } else {
-                            Some(is_right_owned)
-                        };
-                        view.scroll = UniformListScrollHandle::default();
-                        cx.notify();
-                    }
-                },
-            ));
+            row = row.child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .gap(px(2.0))
+                    .child(pane_icon_btn(cx, copy_id, "lucide/copy", false, theme, move |view, _ev, _w, cx| {
+                        view.copy_all(cx, is_right);
+                    }))
+                    .child(pane_icon_btn(
+                        cx,
+                        full_id,
+                        if full { "lucide/minimize" } else { "lucide/maximize" },
+                        full,
+                        theme,
+                        move |view, _ev, _w, cx| {
+                            view.full_width_side = if view.full_width_side == Some(is_right) {
+                                None
+                            } else {
+                                Some(is_right)
+                            };
+                            view.scroll = UniformListScrollHandle::default();
+                            cx.notify();
+                        },
+                    )),
+            );
             row
         };
         let mut row = div()
-            .h(px(28.0))
+            .h(px(30.0))
             .flex()
             .items_center()
             .flex_none()
             .border_b_1()
             .border_color(theme.line_soft)
-            .bg(theme.surface_1);
+            .bg(theme::mix(theme.diff_bg, theme.surface_0, 0.60))
+            .text_size(px(11.0 * scale));
         let ribbon_w = if compare { 16.0 } else { 0.0 };
         if self.full_width_side == Some(false) {
             row = row.child(head(cx, "OLD", old_label, false, self));

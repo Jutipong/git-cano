@@ -218,8 +218,6 @@ fn main() {
                         ui: ui_entity.clone(),
                         feedback: feedback_entity.clone(),
                         preview: preview_entity.clone(),
-                        blame: blame_entity.clone(),
-                        history: history_entity.clone(),
                     },
                 )
             });

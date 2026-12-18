@@ -155,7 +155,7 @@ fn os_open(path: &std::path::Path) -> Result<(), String> {
     }
 }
 
-fn os_open_url(url: &str) -> Result<(), String> {
+pub(crate) fn os_open_url(url: &str) -> Result<(), String> {
     #[cfg(windows)]
     {
         // explorer.exe takes the URL as one argument; `cmd /c start` would run anything after a `&` in it.
@@ -200,38 +200,67 @@ impl Render for FilePreview {
             Some((dir, file)) => (format!("{dir}/"), file.to_string()),
             None => (String::new(), req.file.clone()),
         };
+        let file_label = if folder.is_empty() {
+            name.clone()
+        } else {
+            format!("{folder}{name}")
+        };
         let mut header = div()
-            .h(px(42.0))
+            .h(px(38.0))
             .px(px(12.0))
             .flex()
             .items_center()
-            .gap_2()
+            .gap(px(8.0))
             .flex_none()
+            .bg(theme::mix(theme.surface_1, theme.surface_0, 0.72))
             .border_b_1()
             .border_color(theme.line_soft)
             .child(
                 div()
-                    .flex()
-                    .items_center()
-                    .min_w_0()
+                    .flex_none()
+                    .text_size(px(13.0 * scale))
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .text_color(theme.text)
+                    .child("Preview".to_string()),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .max_w(px(420.0))
                     .overflow_hidden()
                     .whitespace_nowrap()
-                    .child(div().text_size(px(13.0 * scale)).text_color(theme.text_muted).child(folder))
-                    .child(
-                        div()
-                            .text_size(px(13.0 * scale))
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
-                            .text_color(theme.text)
-                            .child(name.clone()),
-                    ),
+                    .px(px(7.0))
+                    .py(px(2.0))
+                    .rounded(px(4.0))
+                    .bg(theme::tint(theme.teal, 0.10))
+                    .font(theme.mono_font())
+                    .text_size(px(11.0 * scale))
+                    .text_color(theme.teal)
+                    .child(file_label),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .text_size(px(11.0 * scale))
+                    .text_color(theme.text_muted)
+                    .child(format!("· {}", preview_source_label(&req.source))),
             )
             .child(div().flex_1());
+        if self.loading {
+            header = header.child(
+                div()
+                    .flex_none()
+                    .text_size(px(11.0 * scale))
+                    .text_color(theme.text_muted)
+                    .child("loading…".to_string()),
+            );
+        }
         if is_browser_path(&req.file) {
             header = header.child(
                 div()
                     .id("preview-browser")
-                    .h(px(26.0))
-                    .px(px(10.0))
+                    .h(px(24.0))
+                    .px(px(9.0))
                     .rounded_full()
                     .border_1()
                     .border_color(theme.line)
@@ -239,18 +268,28 @@ impl Render for FilePreview {
                     .flex()
                     .items_center()
                     .cursor_pointer()
-                    .hover(move |style| style.bg(theme.surface_hover))
+                    .hover(move |style| style.bg(theme.surface_3).border_color(theme.text_muted))
                     .on_click(cx.listener(|view, _ev, _w, cx| view.open_in_browser(cx)))
                     .text_size(px(12.0 * scale))
-                    .text_color(theme.text)
+                    .text_color(theme.text_secondary)
                     .child("Open in browser".to_string()),
             );
         }
-        header = header
-            .child(header_icon_btn(cx, "preview-fullscreen", if fullscreen { "lucide/minimize" } else { "lucide/maximize" }, &theme, |view, _ev, _w, cx| {
+        let actions = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(3.0))
+            .p(px(2.0))
+            .rounded_full()
+            .border_1()
+            .border_color(theme.line_soft)
+            .bg(theme::tint(theme.surface_hover, 0.45))
+            .child(header_icon_btn(cx, "preview-fullscreen", if fullscreen { "lucide/minimize" } else { "lucide/maximize" }, false, &theme, |view, _ev, _w, cx| {
                 view.toggle_fullscreen(cx)
             }))
-            .child(header_icon_btn(cx, "preview-close", "lucide/x", &theme, |view, _ev, _w, cx| view.close(cx)));
+            .child(header_icon_btn(cx, "preview-close", "lucide/x", true, &theme, |view, _ev, _w, cx| view.close(cx)));
+        header = header.child(actions);
 
         let body: AnyElement = if self.loading {
             div()
@@ -296,7 +335,8 @@ impl Render for FilePreview {
                         .min_h_0()
                         .overflow_y_scroll()
                         .px(px(20.0))
-                        .py(px(16.0))
+                        .pt(px(16.0))
+                        .pb(px(32.0))
                         .child(inner)
                         .into_any_element()
                 }
@@ -307,9 +347,10 @@ impl Render for FilePreview {
             .size_full()
             .flex()
             .flex_col()
-            .rounded(px(12.0))
+            .overflow_hidden()
+            .rounded(px(if fullscreen { 0.0 } else { 12.0 }))
             .border_1()
-            .border_color(theme.line)
+            .border_color(theme.line_soft)
             .bg(theme.surface_1)
             .font(theme.ui_font())
             .text_size(px(13.0 * scale))
@@ -324,9 +365,9 @@ impl Render for FilePreview {
             .child(body);
         let mut wrap = div().id("preview-overlay").absolute().occlude().child(card);
         wrap = if fullscreen {
-            wrap.left(px(8.0)).right(px(8.0)).top(px(8.0)).bottom(px(8.0))
+            wrap.left(px(0.0)).right(px(0.0)).top(px(0.0)).bottom(px(0.0))
         } else {
-            wrap.left(px(8.0)).right(px(right_offset)).top(px(56.0)).bottom(px(8.0))
+            wrap.left(px(6.0)).right(px(right_offset)).top(px(6.0)).bottom(px(6.0))
         };
         wrap.into_any_element()
     }
@@ -348,6 +389,7 @@ fn header_icon_btn<F>(
     cx: &mut Context<FilePreview>,
     id: &str,
     icon_name: &'static str,
+    danger: bool,
     theme: &Theme,
     on_click: F,
 ) -> Stateful<Div>
@@ -356,18 +398,33 @@ where
 {
     div()
         .id(SharedString::from(id.to_string()))
-        .size(px(26.0))
+        .size(px(24.0))
         .rounded_full()
-        .border_1()
-        .border_color(theme.line)
-        .bg(theme.surface_2)
         .flex()
         .items_center()
         .justify_center()
         .cursor_pointer()
-        .hover(move |style| style.bg(theme.surface_hover))
+        .when(danger, |b| b.bg(theme::tint(theme.red, 0.08)))
+        .hover(move |style| {
+            if danger {
+                style.bg(theme::tint(theme.red, 0.18))
+            } else {
+                style.bg(theme.surface_hover)
+            }
+        })
         .on_click(cx.listener(on_click))
-        .child(icon(icon_name, 13.0, theme.text_secondary))
+        .child(icon(icon_name, 15.0, if danger { theme.red } else { theme.text_muted }))
+}
+
+/// Preview header context text (`FilePreviewModal.vue` `sourceLabel`).
+fn preview_source_label(source: &crate::views::diff::DiffSource) -> String {
+    use crate::views::diff::DiffSource;
+    let short = |hash: &str| hash.chars().take(7).collect::<String>();
+    match source {
+        DiffSource::Commit { hash } => format!("commit {}", short(hash)),
+        DiffSource::Stash { hash } => format!("stash {}", short(hash)),
+        DiffSource::Workdir { .. } => "working tree".to_string(),
+    }
 }
 
 fn is_markdown_path(path: &str) -> bool {
@@ -621,10 +678,10 @@ fn markdown_body(
             flush_paragraph!();
             let content = trimmed.trim_start_matches('#').trim();
             let size = match level {
-                1 => 20.0,
-                2 => 17.0,
-                3 => 15.0,
-                _ => 13.0,
+                1 => 24.0,
+                2 => 20.0,
+                3 => 16.0,
+                _ => 14.0,
             };
             blocks.push(
                 div()
@@ -691,6 +748,7 @@ fn markdown_body(
                 div()
                     .w_full()
                     .flex()
+                    .items_center()
                     .pl(px(indent as f32 * 14.0 * scale))
                     .child(marker)
                     .child(
@@ -711,12 +769,20 @@ fn markdown_body(
     }
     flush_paragraph!();
     let _ = cx;
+    // `.md-preview`: max-width 860px centered in the preview body.
     div()
         .w_full()
         .flex()
-        .flex_col()
-        .gap(px(4.0))
-        .children(blocks)
+        .justify_center()
+        .child(
+            div()
+                .w_full()
+                .max_w(px(860.0))
+                .flex()
+                .flex_col()
+                .gap(px(4.0))
+                .children(blocks),
+        )
         .into_any_element()
 }
 

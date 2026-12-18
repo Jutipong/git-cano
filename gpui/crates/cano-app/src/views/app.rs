@@ -1585,13 +1585,14 @@ fn tab_color(theme: &Theme, hex: &str) -> Hsla {
 fn kbd(theme: &Theme, label: &str) -> impl IntoElement {
     div()
         .flex_none()
-        .px(px(6.0))
+        .px(px(7.0))
         .py(px(1.0))
-        .rounded(px(4.0))
-        .bg(theme.surface_2)
+        .rounded(px(theme.radius_pill))
+        .bg(theme.surface_3)
         .border_1()
-        .border_color(theme.line)
-        .text_size(px(11.0))
+        .border_color(theme.line_soft)
+        .font(theme.mono_font())
+        .text_size(px(10.0))
         .text_color(theme.text_secondary)
         .child(label.to_string())
 }
@@ -1611,45 +1612,33 @@ enum BtnKind {
 }
 
 fn button(theme: &Theme, id: &str, label: &str, kind: BtnKind) -> gpui::Stateful<Div> {
-    let (bg, fg) = match kind {
-        BtnKind::Primary => (theme.teal_dark, on_accent(theme)),
-        BtnKind::Ghost => (theme.surface_2, theme.text),
-        BtnKind::Danger => (theme.red, on_accent(theme)),
+    let (bg, fg, border) = match kind {
+        BtnKind::Primary => (theme.teal_dark, on_accent(theme), theme.teal_dark),
+        BtnKind::Ghost => (theme.surface_2, theme.text_secondary, theme.line),
+        BtnKind::Danger => (theme.red, on_accent(theme), theme.red),
     };
     div()
         .id(SharedString::from(id.to_string()))
         .h(px(28.0))
-        .px(px(14.0))
+        .px(px(12.0))
         .rounded_full()
         .bg(bg)
         .border_1()
-        .border_color(theme.line)
+        .border_color(border)
         .text_color(fg)
-        .flex()
-        .items_center()
-        .cursor_pointer()
-        .child(label.to_string())
-}
-
-fn circle_button(
-    theme: &Theme,
-    id: &str,
-    icon_name: &str,
-    icon_size: f32,
-    color: Hsla,
-) -> gpui::Stateful<Div> {
-    div()
-        .id(SharedString::from(id.to_string()))
-        .size(px(28.0))
-        .rounded_full()
-        .border_1()
-        .border_color(theme.line)
         .flex()
         .items_center()
         .justify_center()
         .cursor_pointer()
-        .hover(move |style| style.bg(theme.surface_hover))
-        .child(icon(icon_name, icon_size, color))
+        .hover(move |style| match kind {
+            BtnKind::Primary => style.bg(theme.teal).border_color(theme.teal),
+            BtnKind::Ghost => style
+                .bg(theme.surface_3)
+                .border_color(theme.text_muted)
+                .text_color(theme.text),
+            BtnKind::Danger => style.bg(theme::tint(theme.red, 0.85)),
+        })
+        .child(label.to_string())
 }
 
 fn modal_overlay(theme: &Theme, content: impl IntoElement) -> Div {
@@ -1670,20 +1659,54 @@ fn modal_overlay(theme: &Theme, content: impl IntoElement) -> Div {
 fn modal_card(theme: &Theme, title: &str, width: f32) -> Div {
     div()
         .w(px(width))
+        .max_w(px(1280.0))
+        .overflow_hidden()
         .bg(theme.surface_1)
         .border_1()
         .border_color(theme.line)
-        .rounded(px(theme.radius_card.max(8.0)))
-        .p(px(18.0))
+        .rounded(px(theme.radius_card))
+        .shadow(vec![
+            gpui::BoxShadow::new(px(0.0), px(24.0), theme.shadow).blur_radius(px(80.0)),
+        ])
         .flex()
         .flex_col()
-        .gap_3()
         .child(
             div()
-                .text_size(px(15.0))
+                .flex()
+                .items_center()
+                .gap(px(9.0))
+                .px(px(15.0))
+                .py(px(12.0))
+                .border_b_1()
+                .border_color(theme.line_soft)
+                .text_size(px(13.0))
+                .font_weight(gpui::FontWeight::SEMIBOLD)
                 .text_color(theme.text)
                 .child(title.to_string()),
         )
+}
+
+fn modal_body() -> gpui::Stateful<Div> {
+    div()
+        .id("modal-body")
+        .px(px(16.0))
+        .py(px(14.0))
+        .flex()
+        .flex_col()
+        .gap(px(12.0))
+        .max_h(px(420.0))
+        .overflow_y_scroll()
+}
+
+fn modal_actions(theme: &Theme) -> Div {
+    div()
+        .flex()
+        .justify_end()
+        .gap(px(8.0))
+        .px(px(15.0))
+        .py(px(10.0))
+        .border_t_1()
+        .border_color(theme.line_soft)
 }
 
 impl RootView {
@@ -1692,12 +1715,15 @@ impl RootView {
         (ui.font_size as f32 / 14.0) * (ui.zoom as f32 / 100.0)
     }
 
-    fn tab_bar(&self, cx: &mut Context<Self>, theme: &Theme, scale: f32) -> impl IntoElement {
+    fn tab_bar(&self, cx: &mut Context<Self>, theme: &Theme, scale: f32, window_width: f32) -> impl IntoElement {
         let workspaces = self.workspaces.read(cx);
         let active_ws = workspaces.active.clone();
         let ui = self.ui.read(cx).clone();
         let tabs: Vec<crate::state::repo::RepoTab> = self.repos.read(cx).tabs.clone();
         let active_idx = self.repos.read(cx).active;
+        let widths = compute_panel_widths(window_width, ui.sidebar_width, ui.right_panel_width);
+        let sidebar_w = if ui.sidebar_mini { 64.0 } else { widths.sidebar };
+        let right_w = widths.right;
 
         let initial = active_ws
             .chars()
@@ -1707,15 +1733,15 @@ impl RootView {
             .to_string();
         let workspace_btn = div()
             .id("workspace-btn")
-            .h(px(34.0))
-            .px(px(10.0))
+            .flex_1()
+            .min_w_0()
+            .h(px(28.0))
+            .pl(px(1.0))
+            .pr(px(10.0))
             .rounded_full()
-            .bg(theme.surface_1)
-            .border_1()
-            .border_color(theme.line)
             .flex()
             .items_center()
-            .gap_2()
+            .gap(px(8.0))
             .cursor_pointer()
             .hover(move |style| style.bg(theme.surface_hover))
             .on_click(cx.listener(|view, _ev: &ClickEvent, _w, cx| {
@@ -1725,22 +1751,44 @@ impl RootView {
             }))
             .child(
                 div()
-                    .size(px(22.0))
+                    .flex_none()
+                    .size(px(28.0))
                     .rounded_full()
-                    .bg(theme.teal)
+                    .bg(theme::tint(theme.teal, 0.18))
                     .flex()
                     .items_center()
                     .justify_center()
-                    .text_color(on_accent(theme))
-                    .text_size(px(11.0 * scale))
+                    .text_color(theme.teal)
+                    .text_size(px(13.0 * scale))
+                    .font_weight(gpui::FontWeight::BOLD)
                     .child(initial),
             )
             .child(
                 div()
-                    .text_color(theme.text_secondary)
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .truncate()
+                    .text_size(px(13.0 * scale))
+                    .text_color(theme.text)
                     .child(active_ws.clone()),
             )
             .child(icon("lucide/chevron-down", 14.0, theme.text_muted));
+        let workspace_capsule = div()
+            .flex_none()
+            .w(px(sidebar_w))
+            .h(px(34.0))
+            .rounded_full()
+            .bg(theme.surface_2)
+            .border_1()
+            .border_color(theme.line_soft)
+            .flex()
+            .items_center()
+            .gap(px(2.0))
+            .pl(px(2.0))
+            .pr(px(4.0))
+            .child(workspace_btn);
 
         let mut tab_row = div()
             .id("repo-tab-scroll")
@@ -1748,38 +1796,54 @@ impl RootView {
             .min_w_0()
             .flex()
             .items_center()
-            .gap_1()
-            .overflow_x_scroll();
+            .gap(px(6.0))
+            .overflow_x_scroll()
+            .pr(px(16.0));
         for (idx, tab) in tabs.iter().enumerate() {
             let is_active = Some(idx) == active_idx;
             let close_path = tab.path.clone();
             let tab_color_hex = ui.repo_tab_colors.get(&tab.path).cloned();
             let (menu_path, menu_name) = (tab.path.clone(), tab.name.clone());
+            let tone = tab_color_hex
+                .as_ref()
+                .map(|hex| tab_color(theme, hex))
+                .unwrap_or(theme.teal);
             let mut tab_div = div()
                 .id(SharedString::from(format!("repo-tab-{idx}")))
-                .h(px(34.0))
-                .px(px(10.0))
+                .flex_none()
+                .max_w(px(240.0))
+                .min_w_0()
+                .h(px(32.0))
+                .pl(px(12.0))
+                .pr(px(6.5))
                 .rounded_full()
+                .border(px(1.5))
+                .border_color(if is_active {
+                    tone
+                } else {
+                    theme::with_alpha(tone, 0.0)
+                })
                 .flex()
                 .items_center()
-                .gap_2()
+                .gap(px(6.0))
                 .cursor_pointer()
                 .bg(if is_active {
-                    theme.surface_selected
+                    theme::tint(tone, 0.06)
                 } else {
-                    theme::with_alpha(theme.surface_0, 0.0)
+                    theme::with_alpha(theme.surface_hover, 0.0)
                 })
                 .hover(move |style| {
                     if is_active {
                         style
                     } else {
-                        style.bg(theme.surface_hover)
+                        style.bg(theme::with_alpha(theme.surface_hover, 0.6))
                     }
                 })
+                .text_size(px(13.0 * scale))
                 .text_color(if is_active {
                     theme.text
                 } else {
-                    theme.text_secondary
+                    theme.text_muted
                 })
                 .on_click(cx.listener(move |view, _ev: &ClickEvent, _w, cx| {
                     view.open_menu_open = false;
@@ -1799,53 +1863,73 @@ impl RootView {
             );
             if let Some(hex) = &tab_color_hex {
                 let c = tab_color(theme, hex);
-                tab_div = tab_div.child(div().size(px(8.0)).rounded_full().bg(c));
+                tab_div = tab_div.child(
+                    div()
+                        .flex_none()
+                        .size(px(12.0))
+                        .rounded_full()
+                        .bg(theme::tint(theme.text, 0.18))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(div().size(px(8.0)).rounded_full().bg(c)),
+                );
             }
-            tab_div = tab_div.child(div().child(tab.name.clone())).child(
-                div()
-                    .id(SharedString::from(format!("repo-tab-close-{idx}")))
-                    .size(px(20.0))
-                    .rounded_full()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .cursor_pointer()
-                    .hover(move |style| style.bg(theme.surface_3))
-                    .on_click(cx.listener(move |view, _ev: &ClickEvent, _w, cx| {
-                        cx.stop_propagation();
-                        let name = view
-                            .repos
-                            .read(cx)
-                            .tabs
-                            .iter()
-                            .find(|t| t.path == close_path)
-                            .map(|t| t.name.clone())
-                            .unwrap_or_default();
-                        view.feedback.update(cx, |feedback, _| {
-                            feedback.ask_confirm(
-                                format!("Close repository \"{name}\"?"),
-                                "Close",
-                                ConfirmAction::CloseRepoTab(close_path.clone()),
-                            )
-                        });
-                        cx.notify();
-                    }))
-                    .child(icon("lucide/x", 12.0, theme.text_muted)),
-            );
+            tab_div = tab_div
+                .child(
+                    div()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .truncate()
+                        .child(tab.name.clone()),
+                )
+                .child(
+                    div()
+                        .id(SharedString::from(format!("repo-tab-close-{idx}")))
+                        .flex_none()
+                        .size(px(20.0))
+                        .rounded_full()
+                        .bg(theme::tint(theme.text, 0.08))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .cursor_pointer()
+                        .hover(move |style| style.bg(theme::tint(theme.red, 0.18)))
+                        .on_click(cx.listener(move |view, _ev: &ClickEvent, _w, cx| {
+                            cx.stop_propagation();
+                            let name = view
+                                .repos
+                                .read(cx)
+                                .tabs
+                                .iter()
+                                .find(|t| t.path == close_path)
+                                .map(|t| t.name.clone())
+                                .unwrap_or_default();
+                            view.feedback.update(cx, |feedback, _| {
+                                feedback.ask_confirm(
+                                    format!("Close repository \"{name}\"?"),
+                                    "Close",
+                                    ConfirmAction::CloseRepoTab(close_path.clone()),
+                                )
+                            });
+                            cx.notify();
+                        }))
+                        .child(icon("lucide/x", 12.0, theme.text)),
+                );
             tab_row = tab_row.child(tab_div);
         }
 
         let open_btn = div()
             .id("open-repo-btn")
+            .flex_none()
             .size(px(28.0))
             .rounded_full()
-            .border_1()
-            .border_color(theme.line)
             .flex()
             .items_center()
             .justify_center()
             .cursor_pointer()
-            .hover(move |style| style.bg(theme.surface_hover))
+            .hover(move |style| style.bg(theme::tint(theme.green, 0.14)))
             .on_click(cx.listener(|view, _ev: &ClickEvent, _w, cx| {
                 view.open_menu_open = !view.open_menu_open;
                 view.workspace_menu_open = false;
@@ -1870,21 +1954,25 @@ impl RootView {
                             label: &'static str,
                             count: u32,
                             color: Hsla,
-                            hover_only: bool,
                             push: bool| {
-            let _ = hover_only;
+            let label_color = if count > 0 { color } else { theme.text_secondary };
             let mut seg = div()
                 .id(SharedString::from(id.to_string()))
-                .h(px(28.0))
-                .px(px(10.0))
+                .flex_1()
+                .min_w_0()
+                .h_full()
                 .rounded_full()
                 .flex()
                 .items_center()
-                .gap_1()
+                .justify_center()
+                .gap(px(6.0))
+                .pl(px(4.0))
+                .pr(px(6.0))
                 .cursor_pointer()
                 .hover(move |style| style.bg(theme::tint(color, 0.14)))
                 .child(
                     div()
+                        .flex_none()
                         .size(px(22.0))
                         .rounded_full()
                         .bg(theme::tint(color, 0.18))
@@ -1895,15 +1983,22 @@ impl RootView {
                 )
                 .child(
                     div()
-                        .text_size(px(12.0 * scale))
-                        .text_color(if count > 0 { color } else { theme.text_secondary })
+                        .min_w_0()
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .truncate()
+                        .text_size(px(11.0 * scale))
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .text_color(label_color)
                         .child(label.to_string()),
                 );
             if count > 0 {
                 seg = seg.child(
                     div()
+                        .flex_none()
                         .text_size(px(11.0 * scale))
-                        .text_color(color)
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .text_color(theme::with_alpha(label_color, 0.85))
                         .child(count.to_string()),
                 );
             }
@@ -1917,35 +2012,59 @@ impl RootView {
         };
         let mut sync_pill = div()
             .id("tab-sync-actions")
+            .flex_1()
+            .min_w_0()
             .h(px(38.0))
-            .px(px(6.0))
+            .p(px(4.0))
             .rounded_full()
+            .bg(theme.surface_2)
             .border_1()
-            .border_color(theme.line)
+            .border_color(theme.line_soft)
             .flex()
             .items_center()
-            .gap_1()
-            .flex_none();
+            .gap(px(2.0));
         if has_repo {
             sync_pill = sync_pill
-                .child(sync_segment(cx, "sync-push", "lucide/arrow-up", "Push", ahead, theme.green, true, true))
-                .child(div().w(px(1.0)).h(px(20.0)).bg(theme.line_soft))
-                .child(sync_segment(cx, "sync-pull", "lucide/arrow-down", "Pull", behind, theme.blue, true, false));
+                .child(sync_segment(cx, "sync-push", "lucide/arrow-up", "Push", ahead, theme.green, true))
+                .child(div().flex_none().w(px(1.0)).h(px(16.0)).bg(theme.line_soft))
+                .child(sync_segment(cx, "sync-pull", "lucide/arrow-down", "Pull", behind, theme.blue, false));
         }
-
-        div()
-            .id("tab-bar")
-            .h(px(48.0))
-            .px(px(8.0))
+        let tab_group = div()
+            .flex_1()
+            .min_w_0()
+            .h(px(34.0))
             .flex()
             .items_center()
-            .gap_2()
-            .bg(theme.canvas)
-            .border_b_1()
-            .border_color(theme.line_soft)
-            .child(workspace_btn)
             .child(tab_row)
-            .child(open_btn)
+            .child(
+                div()
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .gap(px(2.0))
+                    .pl(px(2.0))
+                    .child(div().w(px(1.0)).h(px(14.0)).bg(theme.line_soft).mr(px(4.0)))
+                    .child(open_btn)
+                    .child(
+                        div()
+                            .id("open-in-btn")
+                            .flex_none()
+                            .size(px(28.0))
+                            .rounded_full()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .cursor_pointer()
+                            .hover(move |style| style.bg(theme::tint(theme.teal, 0.14)))
+                            .child(icon("lucide/square-arrow-out-up-right", 14.0, theme.teal)),
+                    ),
+            );
+        let sync_actions = div()
+            .flex_none()
+            .w(px(right_w))
+            .flex()
+            .items_center()
+            .gap(px(8.0))
             .child(sync_pill)
             .child(
                 div()
@@ -1953,14 +2072,16 @@ impl RootView {
                     .size(px(32.0))
                     .rounded_full()
                     .border_1()
-                    .border_color(theme.line)
+                    .border_color(theme::tint(theme.orange, 0.30))
                     .bg(theme::tint(theme.orange, 0.14))
                     .flex_none()
                     .flex()
                     .items_center()
                     .justify_center()
                     .cursor_pointer()
-                    .hover(move |style| style.bg(theme.surface_hover))
+                    .hover(move |style| {
+                        style.bg(theme::tint(theme.orange, 0.22)).border_color(theme::tint(theme.orange, 0.45))
+                    })
                     .on_click(cx.listener(|view, _ev: &ClickEvent, _w, cx| view.sync_fetch(cx)))
                     .child(icon("lucide/refresh-cw", 15.0, theme.orange)),
             )
@@ -1970,26 +2091,35 @@ impl RootView {
                     .size(px(32.0))
                     .rounded_full()
                     .border_1()
-                    .border_color(theme.line)
+                    .border_color(theme::tint(theme.purple, 0.30))
                     .bg(theme::tint(theme.purple, 0.14))
                     .flex_none()
                     .flex()
                     .items_center()
                     .justify_center()
                     .cursor_pointer()
-                    .hover(move |style| style.bg(theme.surface_hover))
+                    .hover(move |style| {
+                        style.bg(theme::tint(theme.purple, 0.22)).border_color(theme::tint(theme.purple, 0.45))
+                    })
                     .on_click(cx.listener(|view, _ev: &ClickEvent, window, cx| {
                         view.open_stash_prompt(window, cx)
                     }))
                     .child(icon("lucide/archive", 15.0, theme.purple)),
-            )
-            .child(circle_button(
-                theme,
-                "open-in-btn",
-                "lucide/square-arrow-out-up-right",
-                14.0,
-                theme.teal,
-            ))
+            );
+
+        div()
+            .id("tab-bar")
+            .h(px(48.0))
+            .w_full()
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(px(0.0))
+            .child(workspace_capsule)
+            .child(div().flex_none().w(px(6.0)))
+            .child(tab_group)
+            .child(div().flex_none().w(px(6.0)))
+            .child(sync_actions)
     }
 
     /// Repo tab right-click menu (RepoTabContextMenu.vue): tab colour swatches, clear, kill the repo's terminals.
@@ -2337,17 +2467,22 @@ impl RootView {
                     clone: bool| {
             div()
                 .id(SharedString::from(id.to_string()))
-                .w(px(280.0))
+                .w(px(260.0))
                 .p(px(16.0))
-                .rounded(px(theme.radius_card.max(8.0)))
+                .rounded(px(theme.radius_card))
                 .bg(theme.surface_1)
                 .border_1()
-                .border_color(theme.line)
+                .border_color(theme.line_soft)
                 .flex()
+                .flex_col()
                 .items_start()
-                .gap_3()
+                .gap(px(10.0))
                 .cursor_pointer()
-                .hover(move |style| style.bg(theme.surface_hover))
+                .hover(move |style| {
+                    style
+                        .bg(theme::mix(theme.surface_1, theme.teal, 0.06))
+                        .border_color(theme::tint(theme.teal, 0.45))
+                })
                 .on_click(cx.listener(move |view, _ev: &ClickEvent, window, cx| {
                     if clone {
                         view.on_clone_repo(&CloneRepo, window, cx);
@@ -2355,23 +2490,32 @@ impl RootView {
                         view.on_open_repo(&OpenRepo, window, cx);
                     }
                 }))
-                .child(icon(icon_name, 20.0, theme.text))
                 .child(
                     div()
-                        .flex_1()
-                        .min_w_0()
+                        .size(px(40.0))
+                        .rounded_full()
+                        .bg(theme::tint(theme.teal, 0.14))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(icon(icon_name, 20.0, theme.teal)),
+                )
+                .child(
+                    div()
                         .flex()
                         .flex_col()
-                        .gap(px(2.0))
+                        .gap(px(3.0))
                         .child(
                             div()
                                 .text_size(px(13.0 * scale))
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
                                 .text_color(theme.text)
                                 .child(title.to_string()),
                         )
                         .child(
                             div()
-                                .text_size(px(12.0 * scale))
+                                .text_size(px(11.0 * scale))
+                                .line_height(px(16.0 * scale))
                                 .text_color(theme.text_muted)
                                 .child(sub.to_string()),
                         ),
@@ -2385,16 +2529,23 @@ impl RootView {
             .flex_col()
             .items_center()
             .justify_center()
-            .gap_4()
-            .child(img(LOGO_PATH).w(px(72.0)).h(px(72.0)))
+            .gap(px(10.0))
+            .p(px(24.0))
             .child(
                 div()
-                    .text_size(px(18.0 * scale))
+                    .mb(px(6.0))
+                    .child(img(LOGO_PATH).w(px(72.0)).h(px(72.0)).rounded(px(14.0))),
+            )
+            .child(
+                div()
+                    .text_size(px(16.0 * scale))
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
                     .text_color(theme.text)
                     .child("Welcome to Git Cano".to_string()),
             )
             .child(
                 div()
+                    .mb(px(10.0))
                     .text_size(px(13.0 * scale))
                     .text_color(theme.text_muted)
                     .child("Open a repository to see its graph, changes and branches.".to_string()),
@@ -2402,7 +2553,7 @@ impl RootView {
             .child(
                 div()
                     .flex()
-                    .gap_3()
+                    .gap(px(12.0))
                     .child(card(
                         cx,
                         "empty-open",
@@ -2426,26 +2577,53 @@ impl RootView {
                 div()
                     .flex()
                     .items_center()
-                    .gap_2()
+                    .gap(px(8.0))
+                    .mt(px(10.0))
                     .child(
                         div()
-                            .text_size(px(12.0 * scale))
+                            .text_size(px(10.0 * scale))
+                            .font_weight(gpui::FontWeight::BOLD)
                             .text_color(theme.text_muted)
-                            .child("Workspace".to_string()),
+                            .child("WORKSPACE".to_string()),
                     )
                     .child(
                         div()
-                            .text_size(px(13.0 * scale))
-                            .text_color(theme.text_secondary)
-                            .child(ws_name),
+                            .id("empty-workspace-btn")
+                            .h(px(32.0))
+                            .px(px(10.0))
+                            .rounded_full()
+                            .bg(theme::tint(theme.teal, 0.10))
+                            .border_1()
+                            .border_color(theme::tint(theme.teal, 0.35))
+                            .flex()
+                            .items_center()
+                            .gap(px(5.0))
+                            .cursor_pointer()
+                            .hover(move |style| {
+                                style.bg(theme::tint(theme.teal, 0.18)).border_color(theme.teal)
+                            })
+                            .on_click(cx.listener(|view, _ev: &ClickEvent, _w, cx| {
+                                view.workspace_menu_open = !view.workspace_menu_open;
+                                view.open_menu_open = false;
+                                cx.notify();
+                            }))
+                            .child(
+                                div()
+                                    .text_size(px(12.0 * scale))
+                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                    .text_color(theme.text)
+                                    .child(ws_name),
+                            )
+                            .child(icon("lucide/chevron-down", 14.0, theme.text_muted)),
                     ),
             )
             .child(
                 div()
+                    .mt(px(10.0))
                     .flex()
                     .items_center()
-                    .gap_2()
-                    .text_size(px(12.0 * scale))
+                    .gap(px(8.0))
+                    .text_size(px(11.0 * scale))
                     .text_color(theme.text_muted)
                     .child("Press".to_string())
                     .child(kbd(theme, &palette_combo))
@@ -2462,11 +2640,15 @@ impl RootView {
     /// explicit pixel width derived from the window bounds and the two known panel widths.
     fn shell_columns(&self, cx: &mut Context<Self>, theme: &Theme, _scale: f32, window_width: f32) -> impl IntoElement {
         let ui = self.ui.read(cx);
+        let inner_width = (window_width - 12.0).max(0.0);
         let widths = compute_panel_widths(window_width, ui.sidebar_width, ui.right_panel_width);
         let sidebar_w = if ui.sidebar_mini { 64.0 } else { widths.sidebar };
         let right_w = widths.right;
-        let graph_w = (window_width - sidebar_w - right_w).max(200.0);
+        let graph_w = (inner_width - sidebar_w - right_w - 12.0).max(200.0);
         let show_sidebar_splitter = !ui.sidebar_mini;
+        let card_shadow = vec![
+            gpui::BoxShadow::new(px(0.0), px(3.0), theme.shadow).blur_radius(px(14.0)),
+        ];
         // A drag starts from the width on screen (it may be squeezed below the stored one in a narrow window).
         let splitter = |cx: &mut Context<Self>, side: PanelSide, x: f32, start_width: f32| {
             div()
@@ -2477,10 +2659,11 @@ impl RootView {
                 .absolute()
                 .top_0()
                 .bottom_0()
-                .left(px(x - 2.0))
-                .w(px(5.0))
+                .left(px(x))
+                .w(px(6.0))
+                .rounded(px(5.0))
                 .cursor_col_resize()
-                .hover(move |style| style.bg(theme::with_alpha(theme.teal, 0.75)))
+                .hover(move |style| style.bg(theme::tint(theme.teal, 0.35)))
                 .on_mouse_down(
                     gpui::MouseButton::Left,
                     cx.listener(move |view, ev: &gpui::MouseDownEvent, _w, cx| {
@@ -2492,7 +2675,7 @@ impl RootView {
                 )
         };
         let sidebar_splitter = show_sidebar_splitter.then(|| splitter(cx, PanelSide::Sidebar, sidebar_w, sidebar_w));
-        let right_splitter = splitter(cx, PanelSide::Right, sidebar_w + graph_w, right_w);
+        let right_splitter = splitter(cx, PanelSide::Right, sidebar_w + 6.0 + graph_w, right_w);
         // While dragging, a window-wide layer keeps receiving moves and the release even off the 5px handle.
         let drag_layer = self.panel_resize.is_some().then(|| {
             div()
@@ -2533,6 +2716,7 @@ impl RootView {
             .flex_1()
             .min_h_0()
             .w_full()
+            .mt(px(6.0))
             .flex()
             .child(
                 div()
@@ -2540,25 +2724,39 @@ impl RootView {
                     .w(px(sidebar_w))
                     .h_full()
                     .bg(theme.surface_0)
-                    .border_r_1()
+                    .border_1()
                     .border_color(theme.line_soft)
+                    .rounded(px(theme.radius_card))
+                    .overflow_hidden()
+                    .shadow(card_shadow.clone())
                     .child(self.sidebar.clone()),
             )
+            .child(div().flex_none().w(px(6.0)).h_full())
             .child(
                 div()
                     .flex_none()
                     .w(px(graph_w))
                     .h_full()
+                    .bg(theme.surface_1)
+                    .border_1()
+                    .border_color(theme.line_soft)
+                    .rounded(px(theme.radius_card))
+                    .overflow_hidden()
+                    .shadow(card_shadow.clone())
                     .child(self.graph.clone()),
             )
+            .child(div().flex_none().w(px(6.0)).h_full())
             .child(
                 div()
                     .flex_none()
                     .w(px(right_w))
                     .h_full()
-                    .bg(theme.canvas)
-                    .border_l_1()
+                    .bg(theme.surface_1)
+                    .border_1()
                     .border_color(theme.line_soft)
+                    .rounded(px(theme.radius_card))
+                    .overflow_hidden()
+                    .shadow(card_shadow)
                     .child(self.changes.clone()),
             )
             .children(sidebar_splitter)
@@ -2573,12 +2771,12 @@ impl RootView {
         scale: f32,
     ) -> impl IntoElement {
         let toasts = self.feedback.read(cx).toasts.clone();
-        let mut column = div().flex().flex_col().items_center().gap_2();
+        let mut column = div().flex().flex_col().items_center().gap(px(10.0));
         for toast in &toasts {
             let accent = match toast.kind {
                 ToastKind::Success => theme.green,
-                ToastKind::Warning => theme.yellow,
-                ToastKind::Info => theme.blue,
+                ToastKind::Warning => theme.orange,
+                ToastKind::Info => theme.teal,
                 ToastKind::Fetch => theme.orange,
                 ToastKind::Pull => theme.blue,
                 ToastKind::Push => theme.green,
@@ -2588,55 +2786,61 @@ impl RootView {
             let action_label = toast.action_label.clone();
             let mut row = div()
                 .id(SharedString::from(format!("toast-{id}")))
-                .h(px(36.0))
-                .px(px(12.0))
-                .rounded_full()
-                .bg(if matches!(theme.name, crate::theme::ThemeName::Dark) {
-                    theme.glass_bg
-                } else {
-                    theme.surface_2
-                })
+                .min_h(px(38.0))
+                .p(px(4.0))
+                .rounded(px(20.0))
+                .bg(theme.toast_bg)
                 .border_1()
-                .border_color(theme.line)
+                .border_color(theme.toast_border)
+                .shadow(vec![
+                    gpui::BoxShadow::new(px(0.0), px(12.0), theme.shadow).blur_radius(px(40.0)),
+                ])
                 .flex()
                 .items_center()
-                .gap_2()
+                .gap(px(2.0))
                 .child(
                     div()
-                        .flex()
-                        .items_center()
-                        .gap_1()
-                        .px(px(8.0))
-                        .py(px(2.0))
+                        .flex_none()
+                        .h(px(28.0))
+                        .px(px(11.0))
                         .rounded_full()
                         .bg(theme::tint(accent, 0.14))
+                        .flex()
+                        .items_center()
+                        .gap(px(6.0))
                         .child(icon(toast.kind.icon(), 13.0, accent))
                         .child(
                             div()
-                                .text_size(px(11.0 * scale))
+                                .text_size(px(12.0 * scale))
+                                .font_weight(gpui::FontWeight::BOLD)
                                 .text_color(accent)
                                 .child(toast.kind.label().to_string()),
                         ),
                 )
                 .child(
                     div()
-                        .text_size(px(13.0 * scale))
+                        .px(px(10.0))
+                        .text_size(px(12.0 * scale))
+                        .line_height(px(17.0 * scale))
                         .text_color(theme.text)
                         .child(toast.message.clone()),
                 );
             if let Some(label) = action_label {
                 let toast_id = id;
                 row = row
-                    .child(div().w(px(1.0)).h(px(18.0)).bg(theme.line))
+                    .child(div().flex_none().w(px(1.0)).h(px(16.0)).bg(theme.line_soft))
                     .child(
                         div()
                             .id(SharedString::from(format!("toast-action-{id}")))
-                            .px(px(8.0))
-                            .py(px(2.0))
+                            .h(px(28.0))
+                            .px(px(11.0))
                             .rounded_full()
+                            .flex()
+                            .items_center()
                             .cursor_pointer()
                             .text_color(accent)
-                            .hover(move |style| style.bg(theme.surface_hover))
+                            .font_weight(gpui::FontWeight::BOLD)
+                            .hover(move |style| style.bg(theme::tint(accent, 0.14)))
                             .on_click(cx.listener(move |view, _ev: &ClickEvent, _w, cx| {
                                 let pin = view
                                     .feedback
@@ -2654,26 +2858,31 @@ impl RootView {
             row = row.child(
                 div()
                     .id(SharedString::from(format!("toast-close-{id}")))
-                    .size(px(24.0))
+                    .flex_none()
+                    .size(px(28.0))
                     .rounded_full()
                     .flex()
                     .items_center()
                     .justify_center()
                     .cursor_pointer()
-                    .hover(move |style| style.bg(theme.surface_hover))
+                    .hover(move |style| style.bg(theme::tint(theme.red, 0.16)))
                     .on_click(cx.listener(move |view, _ev: &ClickEvent, _w, cx| {
                         view.feedback.update(cx, |feedback, _| feedback.dismiss(id));
                         cx.notify();
                     }))
-                    .child(icon("lucide/x", 13.0, theme.text_muted)),
+                    .child(icon(
+                        "lucide/x",
+                        13.0,
+                        theme::with_alpha(theme.text_muted, 0.4),
+                    )),
             );
             column = column.child(row);
         }
         div()
             .absolute()
+            .top(px(10.0))
             .left_0()
             .right_0()
-            .bottom(px(16.0))
             .flex()
             .justify_center()
             .child(column)
@@ -2723,19 +2932,20 @@ impl RootView {
             }
             None => ("Error".to_string(), String::new()),
         };
-        let mut card = modal_card(theme, &title, 520.0);
+        let mut card = modal_card(theme, &title, 480.0);
         if !body.is_empty() {
             card = card.child(
-                div()
-                    .id("error-body-scroll")
-                    .max_h(px(300.0))
-                    .overflow_y_scroll()
-                    .text_size(px(13.0 * scale))
-                    .text_color(theme.text_secondary)
-                    .child(body),
+                modal_body().child(
+                    div()
+                        .id("error-body-scroll")
+                        .text_size(px(13.0 * scale))
+                        .line_height(px(20.0 * scale))
+                        .text_color(theme.text_secondary)
+                        .child(body),
+                ),
             );
         }
-        card = card.child(div().flex().justify_end().gap_2().child(
+        card = card.child(modal_actions(theme).child(
             button(theme, "error-close", "Close", BtnKind::Primary).on_click(cx.listener(
                 |view, _ev: &ClickEvent, _w, cx| {
                     view.feedback
@@ -2749,19 +2959,19 @@ impl RootView {
 
     fn confirm_modal(&self, cx: &mut Context<Self>, theme: &Theme, scale: f32) -> Option<Div> {
         let request = self.feedback.read(cx).confirm.clone()?;
-        let card = modal_card(theme, "Confirm", 420.0)
+        let card = modal_card(theme, "Confirm", 480.0)
             .key_context("ConfirmDialog")
             .child(
-                div()
-                    .text_size(px(13.0 * scale))
-                    .text_color(theme.text_secondary)
-                    .child(request.message.clone()),
+                modal_body().child(
+                    div()
+                        .text_size(px(13.0 * scale))
+                        .line_height(px(20.0 * scale))
+                        .text_color(theme.text_secondary)
+                        .child(request.message.clone()),
+                ),
             )
             .child(
-                div()
-                    .flex()
-                    .justify_end()
-                    .gap_2()
+                modal_actions(theme)
                     .child(
                         button(theme, "confirm-cancel", "Cancel", BtnKind::Ghost).on_click(
                             cx.listener(|view, _ev: &ClickEvent, _w, cx| {
@@ -2787,9 +2997,9 @@ impl RootView {
             .h(px(height))
             .bg(theme.surface_1)
             .border_1()
-            .border_color(theme.line)
-            .rounded(px(8.0))
-            .px(px(10.0))
+            .border_color(theme.line_soft)
+            .rounded(px(theme.radius_pill))
+            .px(px(12.0))
             .flex()
             .items_center()
             .child(input)
@@ -2799,14 +3009,11 @@ impl RootView {
         let request = self.feedback.read(cx).prompt.clone()?;
         let label = request.label.clone();
         let confirm_label = request.confirm_label.clone();
-        let card = modal_card(theme, &label, 420.0)
+        let card = modal_card(theme, &label, 400.0)
             .key_context("PromptDialog")
-            .child(self.text_field(theme, self.prompt_input.clone(), 32.0))
+            .child(modal_body().child(self.text_field(theme, self.prompt_input.clone(), 28.0)))
             .child(
-                div()
-                    .flex()
-                    .justify_end()
-                    .gap_2()
+                modal_actions(theme)
                     .child(
                         button(theme, "prompt-cancel", "Cancel", BtnKind::Ghost).on_click(
                             cx.listener(|view, _ev: &ClickEvent, _w, cx| {
@@ -2841,55 +3048,70 @@ impl RootView {
             .as_ref()
             .map(|p| p.to_string_lossy().into_owned())
             .unwrap_or_else(|| "Choose a destination folder".to_string());
-        let card = modal_card(theme, "Clone repository", 520.0)
+        let card = modal_card(theme, "Clone repository", 400.0)
             .child(
-                div()
-                    .text_size(px(12.0 * scale))
-                    .text_color(theme.text_muted)
-                    .child("Repository URL".to_string()),
-            )
-            .child(self.text_field(theme, self.clone_url.clone(), 32.0))
-            .child(
-                div()
-                    .text_size(px(12.0 * scale))
-                    .text_color(theme.text_muted)
-                    .child("Destination".to_string()),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
+                modal_body()
                     .child(
                         div()
-                            .flex_1()
-                            .text_size(px(13.0 * scale))
-                            .text_color(theme.text_secondary)
-                            .child(dest_label),
+                            .flex()
+                            .flex_col()
+                            .gap(px(6.0))
+                            .child(
+                                div()
+                                    .text_size(px(11.0 * scale))
+                                    .text_color(theme.text_muted)
+                                    .child("Repository URL".to_string()),
+                            )
+                            .child(self.text_field(theme, self.clone_url.clone(), 28.0)),
                     )
                     .child(
-                        button(theme, "clone-browse", "Browse…", BtnKind::Ghost).on_click(
-                            cx.listener(|view, _ev: &ClickEvent, _w, cx| {
-                                view.pick_clone_dest(cx);
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(6.0))
+                            .child(
+                                div()
+                                    .text_size(px(11.0 * scale))
+                                    .text_color(theme.text_muted)
+                                    .child("Destination".to_string()),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(8.0))
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .min_w_0()
+                                            .overflow_hidden()
+                                            .whitespace_nowrap()
+                                            .truncate()
+                                            .text_size(px(12.0 * scale))
+                                            .text_color(theme.text_secondary)
+                                            .child(dest_label),
+                                    )
+                                    .child(
+                                        button(theme, "clone-browse", "Browse…", BtnKind::Ghost)
+                                            .on_click(cx.listener(|view, _ev: &ClickEvent, _w, cx| {
+                                                view.pick_clone_dest(cx);
+                                            })),
+                                    ),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.0 * scale))
+                            .text_color(theme.text_muted)
+                            .child(if folder.is_empty() {
+                                "Folder name follows the URL".to_string()
+                            } else {
+                                format!("Will clone into: {folder}")
                             }),
-                        ),
                     ),
             )
             .child(
-                div()
-                    .text_size(px(12.0 * scale))
-                    .text_color(theme.text_muted)
-                    .child(if folder.is_empty() {
-                        "Folder name follows the URL".to_string()
-                    } else {
-                        format!("Will clone into: {folder}")
-                    }),
-            )
-            .child(
-                div()
-                    .flex()
-                    .justify_end()
-                    .gap_2()
+                modal_actions(theme)
                     .child(
                         button(theme, "clone-cancel", "Cancel", BtnKind::Ghost).on_click(
                             cx.listener(|view, _ev: &ClickEvent, _w, cx| {
@@ -2909,11 +3131,9 @@ impl RootView {
                             },
                             BtnKind::Primary,
                         )
-                        .on_click(cx.listener(
-                            |view, _ev: &ClickEvent, _w, cx| {
-                                view.do_clone(cx);
-                            },
-                        )),
+                        .on_click(cx.listener(|view, _ev: &ClickEvent, _w, cx| {
+                            view.do_clone(cx);
+                        })),
                     ),
             );
         Some(modal_overlay(theme, card))
@@ -2946,15 +3166,24 @@ impl RootView {
             let mut group_div = div()
                 .flex()
                 .flex_col()
-                .gap(px(6.0))
+                .gap(px(2.0))
+                .p(px(4.0))
+                .pb(px(8.0))
+                .bg(theme.surface_0)
+                .border_1()
+                .border_color(theme.line_soft)
+                .rounded(px(theme.radius_card))
                 .child(
                     div()
                         .flex()
                         .items_center()
-                        .gap_2()
+                        .gap(px(8.0))
+                        .h(px(38.0))
+                        .px(px(12.0))
                         .child(
                             div()
-                                .size(px(22.0))
+                                .flex_none()
+                                .size(px(26.0))
                                 .rounded_full()
                                 .bg(theme::tint(accent, 0.16))
                                 .flex()
@@ -2968,12 +3197,13 @@ impl RootView {
                                         "views" => "lucide/maximize",
                                         _ => "lucide/cog",
                                     },
-                                    12.0,
+                                    13.0,
                                     accent,
                                 )),
                         )
                         .child(
                             div()
+                                .flex_1()
                                 .text_size(px(13.0 * scale))
                                 .font_weight(gpui::FontWeight::SEMIBOLD)
                                 .text_color(theme.text)
@@ -3113,10 +3343,22 @@ impl RootView {
             .text_size(px(11.0 * scale))
             .text_color(theme.text_secondary)
             .child(platform_label.to_string());
-        let card = modal_card(theme, "Keyboard shortcuts", 640.0)
-            .child(div().flex().justify_end().child(platform_pill))
-            .child(body)
-            .child(footer);
+        let card = modal_card(theme, "Keyboard shortcuts", 840.0)
+            .child(
+                div()
+                    .px(px(24.0))
+                    .py(px(16.0))
+                    .flex()
+                    .flex_col()
+                    .gap(px(12.0))
+                    .child(div().flex().justify_end().child(platform_pill))
+                    .child(body),
+            )
+            .child(
+                modal_actions(theme)
+                    .items_center()
+                    .child(footer),
+            );
         modal_overlay(theme, card)
     }
 }
@@ -3159,6 +3401,7 @@ impl Render for RootView {
             .size_full()
             .flex()
             .flex_col()
+            .p(px(6.0))
             .bg(theme.canvas)
             .text_color(theme.text)
             .font(theme.ui_font())
@@ -3266,14 +3509,15 @@ impl Render for RootView {
                 }),
             )
             .on_action(cx.listener(Self::on_terminal_rename))
-            .on_action(cx.listener(Self::on_terminal_close_panel))
-            .child(self.tab_bar(cx, &theme, scale));
+            .on_action(cx.listener(Self::on_terminal_close_panel));
 
-        root = if has_repos {
-            root.child(self.shell_columns(cx, &theme, scale, window_width))
+        if has_repos {
+            root = root
+                .child(self.tab_bar(cx, &theme, scale, window_width))
+                .child(self.shell_columns(cx, &theme, scale, window_width));
         } else {
-            root.child(self.empty_state(cx, &theme, scale))
-        };
+            root = root.child(self.empty_state(cx, &theme, scale));
+        }
 
         // Terminal panel (Phase 6): docked strip floats over sidebar+graph
         // (full width adds the Changes column); expanded overlays under the
@@ -3297,10 +3541,10 @@ impl Render for RootView {
                     if full {
                         wrap.left(px(6.0)).right(px(6.0)).top(px(6.0)).bottom(px(6.0))
                     } else {
-                        wrap.left(px(8.0))
+                        wrap.left(px(6.0))
                             .right(px(right_panel_w + 12.0))
-                            .top(px(56.0))
-                            .bottom(px(8.0))
+                            .top(px(60.0))
+                            .bottom(px(6.0))
                     }
                 } else if full {
                     wrap.left(px(6.0)).right(px(6.0)).bottom(px(6.0)).h(px(height))
@@ -3318,19 +3562,24 @@ impl Render for RootView {
             root = root.child(
                 div()
                     .absolute()
+                    .occlude()
                     .left_0()
                     .right_0()
-                    .bottom(px(16.0))
+                    .top_0()
+                    .bottom_0()
+                    .bg(theme::with_alpha(theme.canvas, 0.5))
                     .flex()
+                    .items_center()
                     .justify_center()
                     .child(
                         div()
-                            .px(px(14.0))
-                            .py(px(8.0))
+                            .px(px(22.0))
+                            .py(px(11.0))
                             .rounded_full()
-                            .bg(theme.surface_2)
+                            .bg(theme::mix(theme.surface_2, theme.teal, 0.04))
                             .border_1()
                             .border_color(theme.line)
+                            .text_size(px(14.0 * scale))
                             .text_color(theme.text_secondary)
                             .child("Loading repository…".to_string()),
                     ),

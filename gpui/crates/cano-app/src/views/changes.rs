@@ -389,7 +389,7 @@ impl FileMenuInfo {
 #[derive(Clone)]
 pub struct StashView {
     pub hash: String,
-    pub index: u32,
+    pub date: String,
     pub message: String,
     pub repo: String,
 }
@@ -447,7 +447,7 @@ pub struct ChangesPanel {
 impl ChangesPanel {
     pub fn new(cx: &mut Context<Self>, deps: ChangesDeps) -> ChangesPanel {
         let summary = cx.new(|cx| {
-            let mut input = TextInput::new(cx, "", String::new(), true);
+            let mut input = TextInput::new(cx, "No commit message", String::new(), true);
             input.read_only = true;
             input
         });
@@ -517,6 +517,15 @@ impl ChangesPanel {
             self.stash_view = None;
             self.stash_files = Arc::from([]);
         }
+        let summary = self.summary.clone();
+        if let Some(stash) = self.stash_view.clone() {
+            let key = format!("stash:{}:{}", stash.repo, stash.hash);
+            if self.summary_for.as_ref() != Some(&key) {
+                self.summary_for = Some(key);
+                summary.update(cx, |input, cx| input.set_value_programmatic(stash.message, cx));
+            }
+            return;
+        }
         let (hash, message) = {
             let repos = self.repos.read(cx);
             let Some(hash) = repos.graph.selected_hash.clone() else {
@@ -530,7 +539,6 @@ impl ChangesPanel {
                 (hash, message)
             }
         };
-        let summary = self.summary.clone();
         match message {
             // Details still loading: show an empty box, and only remember a hash once its message is in, so the
             // message lands when the details arrive (remembering it here left the box empty for good).
@@ -1707,6 +1715,7 @@ impl ChangesPanel {
             _ => false,
         };
         self.stash_view = view.clone();
+        self.sync_summary(cx);
         if reload {
             self.stash_files = Arc::from([]);
             if let Some(stash) = view {
@@ -1778,13 +1787,16 @@ impl IfEmpty for String {
 // Small shared buttons
 // ---------------------------------------------------------------------------
 
-fn header_icon_button<F>(
+/// One button in the `.file-view-controls` segmented pill (29x26, pill radius, 15px glyph).
+fn file_mode_button<F>(
     cx: &mut Context<ChangesPanel>,
     id: String,
+    group: &'static str,
     icon_name: &'static str,
-    color: Hsla,
-    active: bool,
-    theme: &Theme,
+    icon_color: Hsla,
+    hover_icon_color: Hsla,
+    bg: Hsla,
+    hover_bg: Hsla,
     on_click: F,
 ) -> gpui::Stateful<Div>
 where
@@ -1792,18 +1804,44 @@ where
 {
     div()
         .id(SharedString::from(id))
-        .size(px(26.0))
+        .group(group)
+        .w(px(29.0))
+        .h(px(26.0))
         .rounded_full()
-        .border_1()
-        .border_color(theme.line)
-        .bg(if active { theme.surface_selected } else { theme::with_alpha(theme.surface_1, 0.0) })
         .flex()
         .items_center()
         .justify_center()
         .cursor_pointer()
-        .hover(move |style| style.bg(theme.surface_hover))
+        .when(bg.a > 0.001, |el| el.bg(bg))
+        .hover(move |style| style.bg(hover_bg))
         .on_click(cx.listener(on_click))
-        .child(icon(icon_name, 14.0, color))
+        .child(
+            icon(icon_name, 15.0, icon_color)
+                .group_hover(group, move |style| style.text_color(hover_icon_color)),
+        )
+}
+
+/// `.file-controls-divider`: 1x20 hairline between the view-control buttons.
+fn file_controls_divider(theme: &Theme) -> Div {
+    div()
+        .flex_none()
+        .w(px(1.0))
+        .h(px(20.0))
+        .mx(px(6.0))
+        .bg(theme.line_soft)
+}
+
+/// `.file-view-controls`: surface-2 pill with 3px padding holding the header's mode buttons.
+fn file_view_controls(theme: &Theme) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .h(px(32.0))
+        .p(px(3.0))
+        .rounded_full()
+        .bg(theme.surface_2)
+        .border_1()
+        .border_color(theme.line_soft)
 }
 
 fn row_icon_button<F>(
@@ -1818,7 +1856,7 @@ where
 {
     div()
         .id(SharedString::from(id))
-        .size(px(22.0))
+        .size(px(24.0))
         .rounded_full()
         .flex_none()
         .flex()
@@ -1827,7 +1865,7 @@ where
         .cursor_pointer()
         .hover(move |style| style.bg(theme::tint(color, 0.15)))
         .on_click(cx.listener(on_click))
-        .child(icon(icon_name, 13.0, color))
+        .child(icon(icon_name, 14.0, color))
 }
 
 fn link_button<F>(
@@ -1845,14 +1883,77 @@ where
         .id(SharedString::from(id))
         .px(px(6.0))
         .py(px(2.0))
-        .rounded_full()
+        .rounded(px(4.0))
         .cursor_pointer()
-        .text_size(px(12.0 * scale))
-        .font_weight(gpui::FontWeight::SEMIBOLD)
+        .text_size(px(11.0 * scale))
         .text_color(color)
-        .hover(move |style| style.bg(theme::tint(color, 0.14)))
         .on_click(cx.listener(on_click))
         .child(label.to_string())
+}
+
+/// `.group-empty`: 11px muted hint row under a group header.
+fn group_empty(theme: &Theme, scale: f32, text: &str) -> AnyElement {
+    div()
+        .px(px(13.0))
+        .pt(px(5.0))
+        .pb(px(9.0))
+        .text_size(px(11.0 * scale))
+        .text_color(theme.text_muted)
+        .child(text.to_string())
+        .into_any_element()
+}
+
+/// `.commit-file-stats` in a details group header: mono 10px semibold `+N` / `-N`.
+fn commit_totals(theme: &Theme, scale: f32, additions: u64, deletions: u64) -> AnyElement {
+    let mut stats = div()
+        .flex()
+        .items_center()
+        .gap(px(5.0))
+        .font(theme.mono_font())
+        .text_size(px(10.0 * scale))
+        .font_weight(gpui::FontWeight::SEMIBOLD);
+    if additions > 0 {
+        stats = stats.child(
+            div()
+                .text_color(theme.green)
+                .child(format!("+{}", group_thousands(additions))),
+        );
+    }
+    if deletions > 0 {
+        stats = stats.child(
+            div()
+                .text_color(theme.red)
+                .child(format!("-{}", group_thousands(deletions))),
+        );
+    }
+    stats.into_any_element()
+}
+
+/// Per-file `.commit-file-stats` tail in commit/stash details.
+fn file_stats_tail(theme: &Theme, scale: f32, additions: u64, deletions: u64) -> AnyElement {
+    let mut stats = div()
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap(px(5.0))
+        .font(theme.mono_font())
+        .text_size(px(10.0 * scale))
+        .font_weight(gpui::FontWeight::SEMIBOLD);
+    if additions > 0 {
+        stats = stats.child(
+            div()
+                .text_color(theme.green)
+                .child(format!("+{}", group_thousands(additions))),
+        );
+    }
+    if deletions > 0 {
+        stats = stats.child(
+            div()
+                .text_color(theme.red)
+                .child(format!("-{}", group_thousands(deletions))),
+        );
+    }
+    stats.into_any_element()
 }
 
 impl Render for ChangesPanel {
@@ -1890,6 +1991,7 @@ impl ChangesPanel {
         group: Option<&str>,
         dirs: &[String],
         flat: bool,
+        divider: bool,
         actions: Vec<AnyElement>,
     ) -> gpui::Stateful<Div> {
         let can_toggle = group.is_some() && !flat && !dirs.is_empty();
@@ -1897,12 +1999,16 @@ impl ChangesPanel {
             && dirs.iter().all(|p| self.collapsed_set(group.unwrap()).contains(&format!("{}:{p}", group.unwrap())));
         let mut header = div()
             .id(SharedString::from(format!("chg-group-{title}")))
+            .group("chg-group-hdr")
             .h(px(30.0))
-            .px(px(12.0))
+            .pl(px(15.0))
+            .pr(px(8.0))
             .flex()
             .items_center()
-            .gap_1()
-            .flex_none();
+            .flex_none()
+            .when(divider, |h| {
+                h.mt(px(6.0)).border_t_1().border_color(theme.line_soft)
+            });
         if can_toggle {
             let group_name = group.unwrap().to_string();
             let dirs_owned = dirs.to_vec();
@@ -1911,18 +2017,23 @@ impl ChangesPanel {
                 cx.notify();
             }));
         }
+        let mut left = div().flex_1().min_w_0().flex().items_center().gap(px(5.0));
         if can_toggle {
             let group_name = group.unwrap().to_string();
             let dirs_owned = dirs.to_vec();
-            header = header.child(
+            left = left.child(
                 div()
                     .id(SharedString::from(format!("chg-collapse-all-{title}")))
-                    .size(px(18.0))
+                    .size(px(22.0))
+                    .ml(px(-4.0))
+                    .mr(px(2.0))
                     .rounded_full()
+                    .flex_none()
                     .flex()
                     .items_center()
                     .justify_center()
                     .cursor_pointer()
+                    .hover(move |style| style.bg(theme.surface_hover))
                     .on_click(cx.listener(move |view, _ev, _w, cx| {
                         cx.stop_propagation();
                         view.toggle_all_dirs(&group_name, &dirs_owned);
@@ -1934,29 +2045,41 @@ impl ChangesPanel {
                         } else {
                             "lucide/chevrons-down-up"
                         },
-                        12.0,
+                        13.0,
                         if all_collapsed { theme.green } else { theme.text_muted },
                     )),
             );
         }
-        header = header
+        left = left
             .child(
                 div()
-                    .text_size(px(11.0 * scale))
+                    .text_size(px(10.0 * scale))
                     .font_weight(gpui::FontWeight::BOLD)
                     .text_color(theme.text_muted)
-                    .child(title.to_uppercase()),
+                    .child(title.to_uppercase())
+                    .group_hover("chg-group-hdr", move |style| style.text_color(theme.text_secondary)),
             )
             .child(div().flex_1())
             .child(
                 div()
-                    .text_size(px(11.0 * scale))
+                    .pr(px(4.0))
+                    .text_size(px(10.0 * scale))
+                    .font_weight(gpui::FontWeight::MEDIUM)
                     .text_color(theme.text_muted)
                     .child(count.to_string()),
-            )
-            .children(actions)
-            .border_b_1()
-            .border_color(theme.line_soft);
+            );
+        header = header.child(left);
+        if !actions.is_empty() {
+            header = header.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .flex_none()
+                    .ml(px(4.0))
+                    .children(actions),
+            );
+        }
         header
     }
 
@@ -1978,13 +2101,14 @@ impl ChangesPanel {
             .id(SharedString::from(format!("chg-dir-{group}-{}", row.path)))
             .group(ROW_GROUP)
             .h(px(26.0))
+            .my(px(1.0))
             .mx(px(6.0))
-            .pl(px(6.0 + row.depth as f32 * 14.0))
-            .pr(px(6.0))
-            .rounded(px(6.0))
+            .pl(px(12.0 + row.depth as f32 * 14.0))
+            .pr(px(10.0))
+            .rounded_full()
             .flex()
             .items_center()
-            .gap_1()
+            .gap(px(6.0))
             .cursor_pointer()
             .hover(move |style| style.bg(theme.surface_hover))
             .on_click(cx.listener(move |view, _ev, _w, cx| {
@@ -2016,24 +2140,43 @@ impl ChangesPanel {
                 13.0,
                 theme.text_muted,
             ))
-            .child(icon("lucide/folder", 14.0, theme.text_muted))
+            .child(icon("lucide/folder", 14.0, theme::with_alpha(theme.teal, 0.75)))
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
-                    .overflow_hidden()
-                    .whitespace_nowrap()
-                    .text_size(px(12.0 * scale))
-                    .text_color(theme.text_secondary)
-                    .child(row.name.clone()),
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_size(px(12.0 * scale))
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .text_color(theme.text_secondary)
+                            .child(row.name.clone()),
+                    )
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_size(px(10.0 * scale))
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .text_color(theme.text_muted)
+                            .child(row.count.to_string()),
+                    ),
             )
             .child(
                 div()
-                    .text_size(px(11.0 * scale))
-                    .text_color(theme.text_muted)
-                    .child(row.count.to_string()),
+                    .flex()
+                    .items_center()
+                    .gap(px(2.0))
+                    .ml(px(2.0))
+                    .children(actions)
+                    .invisible()
+                    .group_hover(ROW_GROUP, |style| style.visible()),
             )
-            .child(div().flex().items_center().gap_1().children(actions).invisible().group_hover(ROW_GROUP, |style| style.visible()))
     }
 
     fn file_row(
@@ -2066,25 +2209,24 @@ impl ChangesPanel {
         let tail = div()
             .flex()
             .items_center()
-            .gap_1()
+            .gap(px(2.0))
             .children(tail)
             .when(hover_actions, |actions| actions.invisible().group_hover(ROW_GROUP, |style| style.visible()));
         div()
             .id(SharedString::from(format!("{id_prefix}-{}", row.path)))
             .h(px(26.0))
+            .my(px(1.0))
             .mx(px(6.0))
-            .pl(px(6.0 + row.depth as f32 * 14.0))
-            .pr(px(6.0))
-            .rounded(px(6.0))
+            .pl(px(12.0 + row.depth as f32 * 14.0))
+            .pr(px(10.0))
+            .rounded_full()
             .group(ROW_GROUP)
-            .border_l_2()
-            .border_color(if selected { theme.teal } else { theme::with_alpha(theme.teal, 0.0) })
-            .when(selected, |row| row.bg(theme.surface_selected))
+            .when(selected, |row| row.bg(theme::mix(theme.surface_1, theme.teal, 0.14)))
             .flex()
             .items_center()
-            .gap_1()
+            .gap(px(8.0))
             .cursor_pointer()
-            .hover(move |style| style.bg(theme.surface_hover))
+            .when(!selected, |row| row.hover(move |style| style.bg(theme.surface_hover)))
             .on_click(cx.listener(move |view, _ev, _w, cx| {
                 view.open_diff(cx, &click_path, &click);
             }))
@@ -2097,7 +2239,7 @@ impl ChangesPanel {
             )
             .child(
                 div()
-                    .w(px(16.0))
+                    .w(px(19.0))
                     .flex_none()
                     .text_center()
                     .text_size(px(11.0 * scale))
@@ -2112,13 +2254,13 @@ impl ChangesPanel {
                     .min_w_0()
                     .overflow_hidden()
                     .whitespace_nowrap()
-                    .text_size(px(12.0 * scale))
+                    .text_size(px(13.0 * scale))
                     .text_color(if deleted {
                         theme.red
                     } else if dimmed {
                         theme.text_muted
                     } else {
-                        theme.text_secondary
+                        theme.text
                     })
                     .child(row.name.clone()),
             )
@@ -2141,14 +2283,15 @@ impl ChangesPanel {
                 let expanded = self.ignored_children.contains_key(entry);
                 let row = div()
                     .id(SharedString::from(format!("chg-ignored-dir-{entry}")))
-                    .h(px(24.0))
+                    .h(px(26.0))
+                    .my(px(1.0))
                     .mx(px(6.0))
-                    .pl(px(6.0 + depth as f32 * 14.0))
-                    .pr(px(6.0))
-                    .rounded(px(6.0))
+                    .pl(px(12.0 + depth as f32 * 14.0))
+                    .pr(px(10.0))
+                    .rounded_full()
                     .flex()
                     .items_center()
-                    .gap_1()
+                    .gap(px(6.0))
                     .cursor_pointer()
                     .hover(move |style| style.bg(theme.surface_hover))
                     .on_click(cx.listener(move |view, _ev, _w, cx| {
@@ -2168,10 +2311,10 @@ impl ChangesPanel {
                         } else {
                             "lucide/chevron-right"
                         },
-                        12.0,
+                        13.0,
                         theme.text_muted,
                     ))
-                    .child(icon("lucide/folder", 13.0, theme.text_muted))
+                    .child(icon("lucide/folder", 14.0, theme::with_alpha(theme.teal, 0.75)))
                     .child(
                         div()
                             .flex_1()
@@ -2179,7 +2322,8 @@ impl ChangesPanel {
                             .overflow_hidden()
                             .whitespace_nowrap()
                             .text_size(px(12.0 * scale))
-                            .text_color(theme.text_muted)
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .text_color(theme.text_secondary)
                             .child(name.rsplit('/').next().unwrap_or(name).to_string()),
                     );
                 out.push(row.into_any_element());
@@ -2193,11 +2337,12 @@ impl ChangesPanel {
                 out.push(
                     div()
                         .id(SharedString::from(format!("chg-ignored-file-{entry}")))
-                        .h(px(24.0))
+                        .h(px(26.0))
+                        .my(px(1.0))
                         .mx(px(6.0))
-                        .pl(px(24.0 + depth as f32 * 14.0))
-                        .pr(px(6.0))
-                        .rounded(px(6.0))
+                        .pl(px(12.0 + depth as f32 * 14.0))
+                        .pr(px(10.0))
+                        .rounded_full()
                         .flex()
                         .items_center()
                         .cursor_pointer()
@@ -2209,8 +2354,9 @@ impl ChangesPanel {
                                 view.open_file_menu(window, cx, info, ev.position.x.as_f32(), ev.position.y.as_f32());
                             }),
                         )
-                        .text_size(px(12.0 * scale))
+                        .text_size(px(13.0 * scale))
                         .text_color(theme.text_muted)
+                        .opacity(0.45)
                         .child(name)
                         .into_any_element(),
                 );
@@ -2234,33 +2380,17 @@ impl ChangesPanel {
         } else {
             "lucide/folder-tree"
         };
-        let header = div()
-            .h(px(36.0))
-            .px(px(12.0))
-            .flex()
-            .items_center()
-            .gap_1()
-            .flex_none()
-            .border_b_1()
-            .border_color(theme.line_soft)
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_1()
-                    .text_size(px(13.0 * scale))
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .text_color(theme.text)
-                    .child("Changes".to_string()),
-            )
-            .child(div().flex_1())
-            .child(header_icon_button(
+        let active_tint = theme::tint(theme.green, 0.18);
+        let controls = file_view_controls(theme)
+            .child(file_mode_button(
                 cx,
                 "chg-toggle-view".to_string(),
+                "chg-fmc-view",
                 view_icon,
-                theme.text_secondary,
-                false,
-                theme,
+                theme.text_muted,
+                theme.text,
+                theme::with_alpha(theme.surface_2, 0.0),
+                theme.surface_hover,
                 |view, _ev, _w, cx| {
                     view.ui.update(cx, |ui, _| {
                         ui.file_view_mode = if ui.file_view_mode == "tree" {
@@ -2273,13 +2403,16 @@ impl ChangesPanel {
                     cx.notify();
                 },
             ))
-            .child(header_icon_button(
+            .child(file_controls_divider(theme))
+            .child(file_mode_button(
                 cx,
                 "chg-toggle-scope".to_string(),
+                "chg-fmc-scope",
                 "lucide/list-tree",
-                if mode_all { theme.teal } else { theme.text_secondary },
-                mode_all,
-                theme,
+                if mode_all { theme.green } else { theme.text_muted },
+                if mode_all { theme.green } else { theme.text },
+                if mode_all { active_tint } else { theme::with_alpha(theme.surface_2, 0.0) },
+                if mode_all { active_tint } else { theme.surface_hover },
                 |view, _ev, _w, cx| {
                     view.ui.update(cx, |ui, _| {
                         ui.file_filter_mode = if ui.file_filter_mode == "all" {
@@ -2297,7 +2430,8 @@ impl ChangesPanel {
                     cx.notify();
                 },
             ))
-            .child(header_icon_button(
+            .child(file_controls_divider(theme))
+            .child(file_mode_button(
                 cx,
                 if self.show_ignored {
                     "chg-hide-ignored"
@@ -2305,18 +2439,16 @@ impl ChangesPanel {
                     "chg-show-ignored"
                 }
                 .to_string(),
+                "chg-fmc-ignore",
                 if self.show_ignored {
                     "lucide/eye"
                 } else {
                     "lucide/eye-off"
                 },
-                if self.show_ignored {
-                    theme.teal
-                } else {
-                    theme.text_secondary
-                },
-                self.show_ignored,
-                theme,
+                if self.show_ignored { theme.green } else { theme.text_muted },
+                if self.show_ignored { theme.green } else { theme.text },
+                if self.show_ignored { active_tint } else { theme::with_alpha(theme.surface_2, 0.0) },
+                if self.show_ignored { active_tint } else { theme.surface_hover },
                 |view, _ev, _w, cx| {
                     view.show_ignored = !view.show_ignored;
                     if view.show_ignored {
@@ -2327,17 +2459,46 @@ impl ChangesPanel {
                     cx.notify();
                 },
             ))
-            .child(header_icon_button(
+            .child(file_controls_divider(theme))
+            .child(file_mode_button(
                 cx,
                 "chg-refresh".to_string(),
+                "chg-fmc-refresh",
                 "lucide/refresh-cw",
-                theme.text_secondary,
-                false,
-                theme,
+                theme.orange,
+                theme.orange,
+                theme::with_alpha(theme.surface_2, 0.0),
+                theme::tint(theme.orange, 0.15),
                 |view, _ev, _w, cx| view.refresh_panel(cx),
             ));
+        let header = div()
+            .h(px(38.0))
+            .px(px(12.0))
+            .flex()
+            .items_center()
+            .flex_none()
+            .bg(theme::mix(theme.surface_1, theme.surface_0, 0.72))
+            .border_b_1()
+            .border_color(theme.line_soft)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.0))
+                    .child(icon("lucide/file-diff", 16.0, theme.teal))
+                    .child(
+                        div()
+                            .text_size(px(12.0 * scale))
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .text_color(theme.text)
+                            .child("Changes".to_string()),
+                    ),
+            )
+            .child(div().flex_1())
+            .child(controls);
 
         let mut body: Vec<AnyElement> = Vec::new();
+        let mut any_group = false;
         if mode_all {
             let files: Vec<String> = self
                 .all_files_for
@@ -2351,19 +2512,11 @@ impl ChangesPanel {
                 dir_paths(&build_tree(&files), &mut dirs);
             }
             body.push(
-                self.group_header(cx, theme, scale, "All files", files.len(), Some("all"), &dirs, flat, Vec::new())
+                self.group_header(cx, theme, scale, "All files", files.len(), Some("all"), &dirs, flat, false, Vec::new())
                     .into_any_element(),
             );
             if files.is_empty() {
-                body.push(
-                    div()
-                        .px(px(12.0))
-                        .py(px(8.0))
-                        .text_size(px(12.0 * scale))
-                        .text_color(theme.text_muted)
-                        .child("No files".to_string())
-                        .into_any_element(),
-                );
+                body.push(group_empty(theme, scale, "No files"));
             }
             let entry_map: HashMap<String, FileEntry> = status
                 .as_ref()
@@ -2413,10 +2566,12 @@ impl ChangesPanel {
                         None,
                         &[],
                         true,
+                        any_group,
                         vec![mark_all_btn.into_any_element()],
                     )
                     .into_any_element(),
                 );
+                any_group = true;
                 for file in &groups.conflicted {
                     let row = FlatRow {
                         is_dir: false,
@@ -2426,18 +2581,27 @@ impl ChangesPanel {
                         count: 0,
                     };
                     let resolve_path = file.path.clone();
-                    let resolve_btn = link_button(
-                        cx,
-                        format!("chg-resolve-{}", file.path),
-                        "Resolve",
-                        theme.teal,
-                        scale,
-                        move |view, _ev, _w, cx| {
+                    let resolve_btn = div()
+                        .id(SharedString::from(format!("chg-resolve-{}", file.path)))
+                        .px(px(9.0))
+                        .py(px(3.0))
+                        .rounded_full()
+                        .border_1()
+                        .border_color(theme::tint(theme.orange, 0.45))
+                        .flex()
+                        .items_center()
+                        .gap(px(4.0))
+                        .cursor_pointer()
+                        .text_size(px(10.0 * scale))
+                        .text_color(theme.orange)
+                        .hover(move |style| style.bg(theme::tint(theme.orange, 0.14)).border_color(theme.orange))
+                        .on_click(cx.listener(move |view, _ev, _w, cx| {
                             cx.stop_propagation();
                             let p = resolve_path.clone();
                             view.mark_resolved(cx, vec![p.clone()], format!("{p}: resolved"));
-                        },
-                    );
+                        }))
+                        .child(icon("lucide/check", 12.0, theme.orange))
+                        .child("Resolve".to_string());
                     body.push(
                         self.file_row(cx, theme, scale, "chg-conflict", &row, "U", false, vec![resolve_btn.into_any_element()], RowClick::Conflict)
                             .into_any_element(),
@@ -2467,10 +2631,12 @@ impl ChangesPanel {
                         Some("staged"),
                         &dirs,
                         flat,
+                        any_group,
                         vec![unstage_all_btn.into_any_element()],
                     )
                     .into_any_element(),
                 );
+                any_group = true;
                 let staged_entries = groups.staged.clone();
                 for row in make_rows(&staged_paths, "staged", &self.collapsed, flat) {
                     if row.is_dir {
@@ -2551,6 +2717,7 @@ impl ChangesPanel {
                     Some("unstaged"),
                     &dirs,
                     flat,
+                    any_group,
                     unstaged_actions,
                 )
                 .into_any_element(),
@@ -2561,15 +2728,7 @@ impl ChangesPanel {
                 } else {
                     "No unstaged changes"
                 };
-                body.push(
-                    div()
-                        .px(px(12.0))
-                        .py(px(8.0))
-                        .text_size(px(12.0 * scale))
-                        .text_color(theme.text_muted)
-                        .child(text.to_string())
-                        .into_any_element(),
-                );
+                body.push(group_empty(theme, scale, text));
             }
             for row in make_rows(&unstaged_paths, "unstaged", &self.collapsed, flat) {
                 if row.is_dir {
@@ -2642,106 +2801,29 @@ impl ChangesPanel {
             .id("workdir-files")
             .flex_1()
             .min_h_0()
+            .pt(px(6.0))
             .overflow_y_scroll()
             .flex()
             .flex_col()
             .children(body);
-
-        // Merge / rebase / cherry-pick in progress → Continue/Abort banner (FilePanel header).
-        let flow_state = self.active_dir(cx).map(|dir| repo_state(&dir));
-        let flow_label = flow_state.as_ref().and_then(|state| {
-            if state.merging {
-                Some("Merge in progress".to_string())
-            } else if state.rebasing {
-                Some("Rebase in progress".to_string())
-            } else if state.cherry_picking {
-                Some("Cherry-pick in progress".to_string())
-            } else {
-                None
-            }
-        });
 
         let mut root = div()
             .size_full()
             .min_h_0()
             .flex()
             .flex_col()
-            .bg(theme.canvas)
+            .bg(theme.surface_1)
             .font(theme.ui_font())
             .text_size(px(13.0 * scale))
             .text_color(theme.text)
-            .child(header);
-        if let Some(label) = flow_label {
-            root = root.child(
-                div()
-                    .h(px(36.0))
-                    .px(px(12.0))
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .flex_none()
-                    .bg(theme::tint(theme.yellow, 0.12))
-                    .border_b_1()
-                    .border_color(theme.line_soft)
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .overflow_hidden()
-                            .whitespace_nowrap()
-                            .text_size(px(12.0 * scale))
-                            .text_color(theme.yellow)
-                            .child(label),
-                    )
-                    .child(
-                        div()
-                            .id("chg-flow-continue")
-                            .h(px(24.0))
-                            .px(px(10.0))
-                            .rounded_full()
-                            .bg(theme.teal)
-                            .flex()
-                            .items_center()
-                            .cursor_pointer()
-                            .text_size(px(12.0 * scale))
-                            .text_color(on_accent())
-                            .on_click(cx.listener(|view, _ev, _w, cx| view.continue_flow(cx)))
-                            .child("Continue".to_string()),
-                    )
-                    .child(
-                        div()
-                            .id("chg-flow-abort")
-                            .h(px(24.0))
-                            .px(px(10.0))
-                            .rounded_full()
-                            .border_1()
-                            .border_color(theme.line)
-                            .flex()
-                            .items_center()
-                            .cursor_pointer()
-                            .text_size(px(12.0 * scale))
-                            .text_color(theme.red)
-                            .hover(move |style| style.bg(theme.surface_hover))
-                            .on_click(cx.listener(|view, _ev, _w, cx| view.abort_flow(cx)))
-                            .child("Abort".to_string()),
-                    ),
-            );
-        }
-        root = root.child(files_scroll);
+            .child(header)
+            .child(files_scroll);
 
         if self.show_ignored && !mode_all {
             let ignored_height = ui.ignored_height;
             let mut ignored_rows: Vec<AnyElement> = Vec::new();
             if self.ignored_loading {
-                ignored_rows.push(
-                    div()
-                        .px(px(12.0))
-                        .py(px(6.0))
-                        .text_size(px(12.0 * scale))
-                        .text_color(theme.text_muted)
-                        .child("Loading…".to_string())
-                        .into_any_element(),
-                );
+                ignored_rows.push(group_empty(theme, scale, "Loading…"));
             } else {
                 let top: Vec<String> = self.ignored.to_vec();
                 self.ignored_rows(cx, theme, scale, &top, 0, &mut ignored_rows);
@@ -2754,22 +2836,33 @@ impl ChangesPanel {
                     .child(
                         div()
                             .h(px(30.0))
-                            .px(px(12.0))
+                            .pl(px(15.0))
+                            .pr(px(8.0))
                             .flex()
                             .items_center()
+                            .gap(px(5.0))
                             .border_b_1()
                             .border_color(theme.line_soft)
-                            .text_size(px(11.0 * scale))
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
-                            .text_color(theme.text_muted)
-                            .child(format!(
-                                "Ignored{}",
-                                if self.ignored_loading {
-                                    String::new()
-                                } else {
-                                    format!(" {}", self.ignored.len())
-                                }
-                            )),
+                            .child(
+                                div()
+                                    .text_size(px(10.0 * scale))
+                                    .font_weight(gpui::FontWeight::BOLD)
+                                    .text_color(theme.text_muted)
+                                    .child("Ignored".to_string()),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(10.0 * scale))
+                                    .font_weight(gpui::FontWeight::MEDIUM)
+                                    .text_color(theme.text_muted)
+                                    .child(
+                                        if self.ignored_loading {
+                                            String::new()
+                                        } else {
+                                            self.ignored.len().to_string()
+                                        },
+                                    ),
+                            ),
                     )
                     .child(
                         div()
@@ -2806,167 +2899,432 @@ impl ChangesPanel {
         };
         let staged_empty = groups.staged.is_empty();
         let commit_disabled = self.pending || message_text.trim().is_empty() || staged_empty;
-        let in_conflict_flow = merging
-            || self
-                .active_dir(cx)
-                .map(|dir| {
-                    let state = repo_state(&dir);
-                    state.rebasing || state.cherry_picking
-                })
-                .unwrap_or(false);
-        let rebasing_no_conflicts = self
-            .active_dir(cx)
-            .map(|dir| repo_state(&dir).rebasing)
-            .unwrap_or(false)
-            && groups.conflicted.is_empty();
+        let flow = self.active_dir(cx).map(|dir| repo_state(&dir));
+        let is_merging = merging || flow.as_ref().map(|s| s.merging).unwrap_or(false);
+        let is_rebasing = flow.as_ref().map(|s| s.rebasing).unwrap_or(false);
+        let is_cherry = flow.as_ref().map(|s| s.cherry_picking).unwrap_or(false);
+        let in_conflict_flow = is_merging || is_rebasing || is_cherry;
+        let rebasing_no_conflicts = is_rebasing && groups.conflicted.is_empty();
         let can_generate = self.can_generate(cx, in_conflict_flow);
         let summary_height = ui.summary_height;
 
-        let mut actions = div().flex().items_center().gap_2();
-        let commit_btn = div()
-            .id("chg-commit")
-            .h(px(28.0))
-            .px(px(14.0))
-            .rounded_full()
+        // `.commit-box`: 12px padding, 8px gap, surface-0 at 62% over the panel, hairline top.
+        let mut box_el = div()
+            .relative()
+            .flex_none()
+            .border_t_1()
+            .border_color(theme.line_soft)
+            .bg(theme::tint(theme.surface_0, 0.62))
+            .p(px(12.0))
             .flex()
-            .items_center()
-            .gap_1()
-            .cursor_pointer()
-            .bg(if commit_disabled {
+            .flex_col()
+            .gap(px(8.0));
+
+        if in_conflict_flow {
+            let can_continue = groups.conflicted.is_empty() && !self.pending;
+            let continue_label = if self.pending {
+                if is_merging && !is_cherry {
+                    "Merging."
+                } else {
+                    "Continuing."
+                }
+            } else if is_rebasing {
+                "Continue rebase"
+            } else if is_cherry {
+                "Continue cherry-pick"
+            } else {
+                "Continue merge"
+            };
+            let abort_label = if is_rebasing {
+                "Abort rebase"
+            } else if is_cherry {
+                "Abort cherry-pick"
+            } else {
+                "Abort merge"
+            };
+            let continue_bg = if can_continue {
+                theme::mix(theme::hsla(0x000000ff), theme.green, 0.82)
+            } else {
                 theme.surface_2
+            };
+            let continue_fg = if can_continue { on_accent() } else { theme.text_secondary };
+            let continue_border = if can_continue {
+                theme::with_alpha(theme.green, 0.0)
             } else {
-                theme.teal_dark
-            })
-            .text_color(if commit_disabled {
-                theme.text_muted
-            } else {
-                on_accent()
-            })
-            .text_size(px(12.0 * scale))
-            .font_weight(gpui::FontWeight::SEMIBOLD)
-            .hover(move |style| style.bg(theme.surface_hover))
-            .on_click(cx.listener(|view, _ev, _w, cx| view.do_commit(cx, false)))
-            .child(icon("lucide/check", 13.0, if commit_disabled {
-                theme.text_muted
-            } else {
-                on_accent()
-            }))
-            .child(if self.pending {
-                "Committing…".to_string()
-            } else {
-                "Commit".to_string()
-            });
-        actions = actions.child(commit_btn);
-        let push_btn = div()
-            .id("chg-commit-push")
-            .h(px(28.0))
-            .px(px(14.0))
-            .rounded_full()
-            .border_1()
-            .border_color(theme.line)
-            .flex()
-            .items_center()
-            .gap_1()
-            .cursor_pointer()
-            .bg(theme.surface_1)
-            .text_color(if commit_disabled {
-                theme.text_muted
-            } else {
-                theme.text
-            })
-            .text_size(px(12.0 * scale))
-            .font_weight(gpui::FontWeight::SEMIBOLD)
-            .hover(move |style| style.bg(theme.surface_hover))
-            .on_click(cx.listener(|view, _ev, _w, cx| view.do_commit(cx, true)))
-            .child(icon("lucide/arrow-up", 13.0, if commit_disabled {
-                theme.text_muted
+                theme.line
+            };
+            let continue_btn = div()
+                .id("chg-flow-continue")
+                .flex_1()
+                .min_w(px(0.0))
+                .h(px(32.0))
+                .px(px(12.0))
+                .rounded_full()
+                .border_1()
+                .border_color(continue_border)
+                .bg(continue_bg)
+                .flex()
+                .items_center()
+                .justify_center()
+                .gap(px(7.0))
+                .cursor_pointer()
+                .text_size(px(12.0 * scale))
+                .font_weight(gpui::FontWeight::SEMIBOLD)
+                .text_color(continue_fg)
+                .when(can_continue, |btn| {
+                    btn.hover(move |style| style.bg(theme.green).border_color(theme::with_alpha(theme.green, 0.0)))
+                })
+                .on_click(cx.listener(|view, _ev, _w, cx| {
+                    if !view.pending {
+                        view.continue_flow(cx);
+                    }
+                }))
+                .child(icon("lucide/check", 14.0, continue_fg))
+                .child(continue_label.to_string());
+            let abort_btn = div()
+                .id("chg-flow-abort")
+                .flex_1()
+                .min_w(px(0.0))
+                .h(px(32.0))
+                .px(px(12.0))
+                .rounded_full()
+                .border_1()
+                .border_color(theme::tint(theme.red, 0.4))
+                .flex()
+                .items_center()
+                .justify_center()
+                .gap(px(7.0))
+                .cursor_pointer()
+                .text_size(px(12.0 * scale))
+                .font_weight(gpui::FontWeight::SEMIBOLD)
+                .text_color(theme.red)
+                .hover(move |style| style.bg(theme::tint(theme.red, 0.12)).border_color(theme.red))
+                .on_click(cx.listener(|view, _ev, _w, cx| {
+                    if !view.pending {
+                        view.abort_flow(cx);
+                    }
+                }))
+                .child(icon("lucide/x", 14.0, theme.red))
+                .child(abort_label.to_string());
+            box_el = box_el.child(
+                div()
+                    .flex()
+                    .items_stretch()
+                    .justify_center()
+                    .gap(px(8.0))
+                    .p(px(10.0))
+                    .px(px(12.0))
+                    .child(continue_btn)
+                    .child(abort_btn),
+            );
+            if !rebasing_no_conflicts {
+                return box_el;
+            }
+        }
+
+        // `.cb-toolbar`: MESSAGE label + subject counter.
+        box_el = box_el.child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.0))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.0))
+                        .text_size(px(10.0 * scale))
+                        .font_weight(gpui::FontWeight::BOLD)
+                        .text_color(theme.text_muted)
+                        .child(icon("mage/message-dots", 12.0, theme.text_muted))
+                        .child("MESSAGE".to_string()),
+                )
+                .when(!message_text.is_empty(), |row| {
+                    row.child(div().flex_1()).child(
+                        div()
+                            .text_size(px(10.0 * scale))
+                            .text_color(counter_color)
+                            .child(format!("{first_line_len} / 72")),
+                    )
+                }),
+        );
+
+        // `.commit-box textarea`: surface-0 field, line border, 5px radius, 8x9 padding.
+        box_el = box_el.child(
+            div()
+                .on_key_down(cx.listener(|view, ev: &KeyDownEvent, _w, cx| {
+                    let mods = ev.keystroke.modifiers;
+                    if ev.keystroke.key == "enter" && (mods.control || mods.platform) {
+                        cx.stop_propagation();
+                        view.do_commit(cx, false);
+                    }
+                }))
+                .h(px(summary_height))
+                .bg(theme.surface_0)
+                .border_1()
+                .border_color(theme.line)
+                .rounded(px(5.0))
+                .p(px(8.0))
+                .child(self.message.clone()),
+        );
+
+        // `.summary-counter`: AI model name + inline auto-commit mode.
+        let accent_for_mode = |mode: &str| -> Hsla {
+            if mode == "commit-push" {
+                theme.red
+            } else if mode == "commit" {
+                theme.orange
             } else {
                 theme.green
-            }))
-            .child("Commit & Push".to_string());
-        actions = actions.child(push_btn);
+            }
+        };
+        if self.ai_configured() {
+            let mode_now = ui.ai_commit_mode.clone();
+            let mode_accent = accent_for_mode(&mode_now);
+            let mut model_row = div()
+                .flex()
+                .items_center()
+                .gap(px(8.0))
+                .w_full()
+                .min_w(px(0.0))
+                .text_size(px(11.0 * scale))
+                .text_color(theme.text_muted)
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.0))
+                        .min_w(px(0.0))
+                        .flex_1()
+                        .opacity(0.9)
+                        .child(icon("lucide/sparkles", 12.0, theme::with_alpha(theme.teal, 0.8)))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w(px(0.0))
+                                .overflow_hidden()
+                                .whitespace_nowrap()
+                                .child(self.ai_model_label()),
+                        ),
+                );
+            if mode_now != "off" {
+                let label = if mode_now == "commit-push" {
+                    "Auto Commit & Push"
+                } else {
+                    "Auto Commit"
+                };
+                model_row = model_row.child(
+                    div()
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .gap(px(5.0))
+                        .child(div().flex_none().size(px(6.0)).rounded_full().bg(mode_accent))
+                        .child(
+                            div()
+                                .text_size(px(11.0 * scale))
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .text_color(mode_accent)
+                                .child(label.to_string()),
+                        ),
+                );
+            }
+            if self.generating {
+                model_row = model_row.child(
+                    div()
+                        .flex_none()
+                        .text_size(px(11.0 * scale))
+                        .text_color(theme.text_muted)
+                        .child("Generating…".to_string()),
+                );
+            }
+            box_el = box_el.child(div().flex().items_center().px(px(3.0)).child(model_row));
+        }
+
+        // `.commit-actions`: commit-group pill + optional AI group.
+        let commit_fg = if commit_disabled {
+            theme::with_alpha(theme.green, 0.45)
+        } else {
+            theme.green
+        };
+        let push_fg = if commit_disabled {
+            theme::with_alpha(theme.red, 0.45)
+        } else {
+            theme.red
+        };
+        let commit_btn = div()
+            .id("chg-commit")
+            .flex_1()
+            .min_w(px(0.0))
+            .h(px(28.0))
+            .px(px(12.0))
+            .rounded_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .gap(px(6.0))
+            .overflow_hidden()
+            .cursor_pointer()
+            .text_size(px(12.5 * scale))
+            .font_weight(gpui::FontWeight::SEMIBOLD)
+            .text_color(commit_fg)
+            .when(!commit_disabled, |btn| {
+                btn.hover(move |style| style.bg(theme::tint(theme.green, 0.15)))
+            })
+            .on_click(cx.listener(|view, _ev, _w, cx| view.do_commit(cx, false)))
+            .child(icon("lucide/check", 14.0, commit_fg))
+            .child(
+                if self.pending {
+                    "Committing."
+                } else {
+                    "Commit"
+                }
+                .to_string(),
+            );
+        let push_btn = div()
+            .id("chg-commit-push")
+            .flex_1()
+            .min_w(px(0.0))
+            .h(px(28.0))
+            .px(px(12.0))
+            .rounded_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .gap(px(6.0))
+            .overflow_hidden()
+            .cursor_pointer()
+            .text_size(px(12.5 * scale))
+            .font_weight(gpui::FontWeight::SEMIBOLD)
+            .text_color(push_fg)
+            .when(!commit_disabled, |btn| {
+                btn.hover(move |style| style.bg(theme::tint(theme.red, 0.14)))
+            })
+            .on_click(cx.listener(|view, _ev, _w, cx| view.do_commit(cx, true)))
+            .child(icon("lucide/arrow-up", 14.0, push_fg))
+            .child(
+                if self.pending {
+                    "Committing."
+                } else {
+                    "Commit & Push"
+                }
+                .to_string(),
+            );
+        let mut group = div()
+            .flex_1()
+            .min_w(px(0.0))
+            .min_h(px(34.0))
+            .p(px(2.0))
+            .px(px(3.0))
+            .rounded_full()
+            .bg(theme.surface_2)
+            .border_1()
+            .border_color(theme.line_soft)
+            .flex()
+            .items_center()
+            .gap(px(2.0))
+            .child(commit_btn)
+            .child(div().flex_none().w(px(1.0)).h(px(14.0)).bg(theme.line_soft))
+            .child(push_btn);
         if rebasing_no_conflicts {
-            actions = actions.child(
+            group = group.child(
                 div()
                     .id("chg-amend")
+                    .flex_none()
                     .h(px(28.0))
-                    .px(px(14.0))
+                    .px(px(12.0))
                     .rounded_full()
-                    .border_1()
-                    .border_color(theme.line)
                     .flex()
                     .items_center()
-                    .gap_1()
+                    .gap(px(6.0))
                     .cursor_pointer()
-                    .bg(theme.surface_1)
-                    .text_color(theme.text)
                     .text_size(px(12.0 * scale))
                     .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .hover(move |style| style.bg(theme.surface_hover))
+                    .text_color(theme.text_secondary)
+                    .hover(move |style| style.bg(theme.surface_3))
                     .on_click(cx.listener(|view, _ev, _w, cx| view.do_amend(cx)))
-                    .child(icon("lucide/rotate-ccw", 13.0, theme.text_secondary))
+                    .child(icon("lucide/rotate-ccw", 14.0, theme.text_secondary))
                     .child("Amend".to_string()),
             );
         }
+        let mut actions_row = div()
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .mt(px(2.0))
+            .child(group);
 
-        let mut ai_group = div().flex().items_center().gap_1().relative();
         if self.ai_configured() {
+            let mode_now = ui.ai_commit_mode.clone();
+            let accent = accent_for_mode(&mode_now);
             let ai_disabled = !can_generate && !self.generating;
-            let ai_btn = div()
+            let ai_border_base = if self.ai_menu_open {
+                theme::mix(theme.line_soft, accent, 0.70)
+            } else {
+                theme::mix(theme.line_soft, accent, 0.45)
+            };
+            let robot_btn = div()
                 .id("chg-ai")
-                .size(px(28.0))
+                .h(px(26.0))
+                .px(px(14.0))
                 .rounded_full()
-                .border_1()
-                .border_color(theme.line)
                 .flex()
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
-                .bg(theme.surface_1)
-                .hover(move |style| style.bg(theme.surface_hover))
+                .when(!ai_disabled, |btn| {
+                    btn.hover(move |style| style.bg(theme::tint(accent, 0.18)))
+                })
                 .on_click(cx.listener(|view, _ev, _w, cx| view.generate(cx)))
                 .child(if self.generating {
                     icon("lucide/x", 14.0, theme.red)
                 } else {
-                    icon(
-                        "lucide/bot",
-                        16.0,
-                        if ai_disabled { theme.text_muted } else { theme.teal },
-                    )
+                    icon("fluent-emoji-flat/robot", 18.0, accent)
                 });
-            ai_group = ai_group.child(ai_btn);
-            ai_group = ai_group.child(
-                div()
-                    .id("chg-ai-caret")
-                    .size(px(20.0))
-                    .rounded_full()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .cursor_pointer()
-                    .hover(move |style| style.bg(theme.surface_hover))
-                    .on_click(cx.listener(|view, _ev, _w, cx| {
-                        view.ai_menu_open = !view.ai_menu_open;
-                        cx.notify();
-                    }))
-                    .child(icon("lucide/chevron-down", 12.0, theme.text_secondary)),
-            );
+            let caret_btn = div()
+                .id("chg-ai-caret")
+                .size(px(20.0))
+                .rounded_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor_pointer()
+                .hover(move |style| style.bg(theme::tint(accent, 0.18)))
+                .on_click(cx.listener(|view, _ev, _w, cx| {
+                    view.ai_menu_open = !view.ai_menu_open;
+                    cx.notify();
+                }))
+                .child(icon("lucide/chevron-down", 12.0, accent));
+            let mut ai_group = div()
+                .relative()
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(px(2.0))
+                .p(px(3.0))
+                .px(px(4.0))
+                .rounded_full()
+                .bg(theme::mix(theme.surface_2, accent, 0.10))
+                .border_1()
+                .border_color(ai_border_base)
+                .when(ai_disabled, |g| g.opacity(0.55))
+                .child(robot_btn)
+                .child(caret_btn);
             if self.ai_menu_open {
-                let mode_now = ui.ai_commit_mode.clone();
                 let mut menu = div()
                     .absolute()
                     .occlude()
-                    .bottom(px(34.0))
+                    .bottom(px(40.0))
                     .right_0()
-                    .min_w(px(190.0))
-                    .p(px(4.0))
-                    .rounded(px(10.0))
+                    .min_w(px(168.0))
+                    .p(px(5.0))
+                    .rounded(px(theme.radius_card))
                     .border_1()
-                    .border_color(theme.line)
-                    .bg(theme.surface_1)
+                    .border_color(theme.line_soft)
+                    .bg(theme.surface_2)
+                    .shadow(vec![gpui::BoxShadow::new(px(0.0), px(18.0), theme.shadow).blur_radius(px(50.0))])
                     .flex()
-                    .flex_col()
-                    .gap(px(1.0));
+                    .flex_col();
                 for (value, label) in [
                     ("off", "Generate Only"),
                     ("commit", "Auto Commit"),
@@ -2978,12 +3336,16 @@ impl ChangesPanel {
                         div()
                             .id(SharedString::from(format!("chg-ai-mode-{value}")))
                             .h(px(28.0))
-                            .px(px(8.0))
-                            .rounded(px(7.0))
+                            .px(px(10.0))
+                            .py(px(7.0))
+                            .rounded_full()
                             .flex()
                             .items_center()
-                            .gap_1()
+                            .gap(px(8.0))
                             .cursor_pointer()
+                            .text_size(px(11.5 * scale))
+                            .text_color(if active { accent } else { theme.text_secondary })
+                            .when(active, |item| item.bg(theme::tint(accent, 0.12)))
                             .hover(move |style| style.bg(theme.surface_hover))
                             .on_click(cx.listener({
                                 let value_owned = value_owned.clone();
@@ -2998,119 +3360,189 @@ impl ChangesPanel {
                                 }
                             }))
                             .child(if active {
-                                icon("lucide/check", 13.0, theme.teal)
+                                icon("lucide/check", 13.0, accent).into_any_element()
                             } else {
-                                icon("lucide/dot", 13.0, theme.text_muted)
-                            })
-                            .child(
                                 div()
-                                    .text_size(px(12.0 * scale))
-                                    .text_color(if active { theme.teal } else { theme.text_secondary })
-                                    .child(label.to_string()),
-                            ),
+                                    .flex_none()
+                                    .size(px(6.0))
+                                    .rounded_full()
+                                    .border_1()
+                                    .border_color(theme.text_muted)
+                                    .into_any_element()
+                            })
+                            .child(label.to_string()),
                     );
                 }
                 ai_group = ai_group.child(menu);
             }
+            actions_row = actions_row.child(ai_group);
         }
 
+        box_el.child(actions_row)
+    }
+
+    fn details_header(
+        &self,
+        cx: &mut Context<Self>,
+        theme: &Theme,
+        scale: f32,
+        title: &str,
+        close_id: &'static str,
+        on_close: impl Fn(&mut ChangesPanel, &ClickEvent, &mut Window, &mut Context<ChangesPanel>) + 'static,
+    ) -> Div {
+        let flat = self.ui.read(cx).file_view_mode == "flat";
+        let view_icon = if flat {
+            "lucide/folder-tree"
+        } else {
+            "lucide/list"
+        };
+        let tree_btn = file_mode_button(
+            cx,
+            format!("{close_id}-view"),
+            "chg-fmc-view-d",
+            view_icon,
+            theme.text_muted,
+            theme.text,
+            theme::with_alpha(theme.surface_2, 0.0),
+            theme.surface_hover,
+            |view, _ev, _w, cx| {
+                view.ui.update(cx, |ui, _| {
+                    ui.file_view_mode = if ui.file_view_mode == "tree" {
+                        "flat".to_string()
+                    } else {
+                        "tree".to_string()
+                    };
+                    ui.save();
+                });
+                cx.notify();
+            },
+        );
+        let close_btn = file_mode_button(
+            cx,
+            close_id.to_string(),
+            "chg-fmc-close-d",
+            "lucide/x",
+            theme.red,
+            theme.red,
+            theme::with_alpha(theme.surface_2, 0.0),
+            theme::tint(theme.red, 0.14),
+            on_close,
+        );
         div()
-            .flex_none()
-            .border_t_1()
-            .border_color(theme.line_soft)
+            .h(px(38.0))
             .px(px(12.0))
-            .pt(px(6.0))
-            .pb(px(10.0))
             .flex()
-            .flex_col()
-            .gap(px(6.0))
+            .items_center()
+            .flex_none()
+            .bg(theme::mix(theme.surface_0, theme.green, 0.26))
+            .border_b_1()
+            .border_color(theme::tint(theme.green, 0.45))
             .child(
                 div()
                     .flex()
                     .items_center()
-                    .gap_1()
-                    .child(icon("lucide/message-square", 12.0, theme.text_muted))
+                    .gap(px(8.0))
+                    .child(icon("icon-park-outline/change", 16.0, theme.green))
                     .child(
                         div()
-                            .text_size(px(11.0 * scale))
+                            .text_size(px(12.0 * scale))
                             .font_weight(gpui::FontWeight::SEMIBOLD)
-                            .text_color(theme.text_muted)
-                            .child("Message".to_string()),
-                    )
-                    .child(div().flex_1())
-                    .child(
-                        div()
-                            .text_size(px(11.0 * scale))
-                            .text_color(counter_color)
-                            .child(if message_text.is_empty() {
-                                String::new()
-                            } else {
-                                format!("{first_line_len} / 72")
-                            }),
+                            .text_color(theme.green)
+                            .child(title.to_string()),
                     ),
             )
+            .child(div().flex_1())
+            .child(
+                file_view_controls(theme)
+                    .child(tree_btn)
+                    .child(file_controls_divider(theme))
+                    .child(close_btn),
+            )
+    }
+
+    /// Read-only `.commit-box` of commit/stash details: meta pill row + dashed readonly message box.
+    fn details_commit_box(
+        &self,
+        cx: &mut Context<Self>,
+        theme: &Theme,
+        scale: f32,
+        summary_height: f32,
+        meta: Option<String>,
+        hash: String,
+    ) -> Div {
+        let mut meta_row = div().flex().items_center().justify_between().gap(px(8.0));
+        if let Some(text) = meta.filter(|t| !t.is_empty()) {
+            meta_row = meta_row.child(
+                div()
+                    .px(px(8.0))
+                    .py(px(2.0))
+                    .rounded_full()
+                    .bg(theme.surface_2)
+                    .border_1()
+                    .border_color(theme.line_soft)
+                    .text_size(px(10.5 * scale))
+                    .text_color(theme.text_secondary)
+                    .child(text),
+            );
+        }
+        if !hash.is_empty() {
+            let full_hash = hash.clone();
+            let feedback = self.feedback.clone();
+            let short: String = hash.chars().take(7).collect();
+            meta_row = meta_row.child(
+                div()
+                    .id("commit-hash-chip")
+                    .flex()
+                    .items_center()
+                    .gap(px(4.0))
+                    .px(px(8.0))
+                    .py(px(2.0))
+                    .rounded_full()
+                    .bg(theme.surface_2)
+                    .border_1()
+                    .border_color(theme.line_soft)
+                    .font(theme.mono_font())
+                    .text_size(px(10.5 * scale))
+                    .text_color(theme.text_secondary)
+                    .cursor_pointer()
+                    .hover(move |style| {
+                        style
+                            .bg(theme::tint(theme.teal, 0.08))
+                            .border_color(theme.teal)
+                            .text_color(theme.text)
+                    })
+                    .on_click(cx.listener(move |_view, _ev, _w, cx| {
+                        cx.write_to_clipboard(gpui::ClipboardItem::new_string(full_hash.clone()));
+                        let _ = feedback.update(cx, |feedback, _| {
+                            feedback.notify("Hash copied", Some(ToastKind::Success));
+                        });
+                    }))
+                    .child(icon("lucide/copy", 10.0, theme.text_secondary))
+                    .child(short),
+            );
+        }
+        div()
+            .flex_none()
+            .border_t_1()
+            .border_color(theme.line_soft)
+            .bg(theme::tint(theme.surface_0, 0.62))
+            .p(px(12.0))
+            .flex()
+            .flex_col()
+            .gap(px(8.0))
+            .child(meta_row)
             .child(
                 div()
-                    .on_key_down(cx.listener(|view, ev: &KeyDownEvent, _w, cx| {
-                        let mods = ev.keystroke.modifiers;
-                        if ev.keystroke.key == "enter" && (mods.control || mods.platform) {
-                            cx.stop_propagation();
-                            view.do_commit(cx, false);
-                        }
-                    }))
                     .h(px(summary_height))
-                    .bg(theme.surface_1)
+                    .bg(theme::with_alpha(theme.surface_1, 0.0))
                     .border_1()
+                    .border_dashed()
                     .border_color(theme.line)
-                    .rounded(px(8.0))
+                    .rounded(px(5.0))
                     .p(px(8.0))
-                    .child(self.message.clone()),
-            )
-            .child(
-                {
-                    let mut row = div().flex().items_center().gap_2().child(actions).child(div().flex_1());
-                    if self.ai_configured() {
-                        row = row.child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap_1()
-                                .text_size(px(11.0 * scale))
-                                .text_color(theme.text_muted)
-                                .child(icon("lucide/sparkles", 12.0, theme.teal))
-                                .child(self.ai_model_label()),
-                        );
-                        if ui.ai_commit_mode != "off" {
-                            let (dot_color, label) = if ui.ai_commit_mode == "commit-push" {
-                                (theme.orange, "Auto Commit & Push")
-                            } else {
-                                (theme.green, "Auto Commit")
-                            };
-                            row = row.child(
-                                div()
-                                    .size(px(7.0))
-                                    .rounded_full()
-                                    .bg(dot_color)
-                                    .flex_none(),
-                            );
-                            row = row.child(
-                                div()
-                                    .text_size(px(11.0 * scale))
-                                    .text_color(dot_color)
-                                    .child(label.to_string()),
-                            );
-                        }
-                        if self.generating {
-                            row = row.child(
-                                div()
-                                    .text_size(px(11.0 * scale))
-                                    .text_color(theme.text_muted)
-                                    .child("Generating…".to_string()),
-                            );
-                        }
-                    }
-                    row.child(ai_group)
-                },
+                    .text_size(px(13.0 * scale))
+                    .text_color(theme.text_secondary)
+                    .child(self.summary.clone()),
             )
     }
 
@@ -3119,133 +3551,44 @@ impl ChangesPanel {
             return div();
         };
         let flat = ui.file_view_mode == "flat";
-        let tint_bg = theme::tint(theme.purple, 0.07);
-        let mut root = div()
+        let summary_height = ui.summary_height;
+        let root = div()
             .size_full()
             .min_h_0()
             .flex()
             .flex_col()
-            .bg(theme.canvas)
+            .bg(theme.surface_1)
             .font(theme.ui_font())
             .text_size(px(13.0 * scale))
             .text_color(theme.text)
-            .child(
-                div()
-                    .h(px(36.0))
-                    .px(px(12.0))
-                    .flex()
-                    .items_center()
-                    .gap_1()
-                    .flex_none()
-                    .bg(tint_bg)
-                    .border_b_1()
-                    .border_color(theme.line_soft)
-                    .child(
-                        div()
-                            .text_size(px(13.0 * scale))
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
-                            .text_color(theme.text)
-                            .child(format!("Stash @{{{}}}", stash.index)),
-                    )
-                    .child(div().flex_1())
-                    .child(
-                        div()
-                            .id("chg-close-stash")
-                            .size(px(24.0))
-                            .rounded_full()
-                            .border_1()
-                            .border_color(theme.line)
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .cursor_pointer()
-                            .hover(move |style| style.bg(theme.surface_hover))
-                            .on_click(cx.listener(|view, _ev, _w, cx| {
-                                view.stash_view = None;
-                                view.stash_files = Arc::from([]);
-                                cx.notify();
-                            }))
-                            .child(icon("lucide/x", 13.0, theme.red)),
-                    ),
-            )
-            .child(
-                div()
-                    .bg(tint_bg)
-                    .px(px(12.0))
-                    .pt(px(8.0))
-                    .pb(px(8.0))
-                    .flex()
-                    .flex_col()
-                    .gap_2()
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .text_size(px(12.0 * scale))
-                            .text_color(theme.text_muted)
-                            .child(crate::views::sidebar::normalize_stash_message(&stash.message))
-                            .child(
-                                div()
-                                    .px(px(6.0))
-                                    .py(px(1.0))
-                                    .rounded_full()
-                                    .bg(theme::tint(theme.yellow, 0.18))
-                                    .text_color(theme.yellow)
-                                    .font(theme.mono_font())
-                                    .child(stash.hash.chars().take(7).collect::<String>()),
-                            ),
-                    ),
-            );
+            .child(self.details_header(cx, theme, scale, "Stash Changes", "chg-close-stash", |view, _ev, _w, cx| {
+                view.stash_view = None;
+                view.stash_files = Arc::from([]);
+                cx.notify();
+            }));
         let files = self.stash_files.clone();
         let file_map: HashMap<String, cano_core::git::diff::CommitFile> =
             files.iter().map(|f| (f.path.clone(), f.clone())).collect();
         let paths: Vec<String> = files.iter().map(|f| f.path.clone()).collect();
-        root = root.child(
-            self.group_header(
-                cx,
-                theme,
-                scale,
-                "Changed files",
-                files.len(),
-                Some("stash"),
-                &[],
-                flat,
-                Vec::new(),
-            )
-            .into_any_element(),
-        );
+        let mut dirs = Vec::new();
+        if !flat {
+            dir_paths(&build_tree(&paths), &mut dirs);
+        }
+        let additions: u64 = files.iter().map(|f| f.additions as u64).sum();
+        let deletions: u64 = files.iter().map(|f| f.deletions as u64).sum();
+        let mut header_trailing: Vec<AnyElement> = Vec::new();
+        if additions > 0 || deletions > 0 {
+            header_trailing.push(commit_totals(theme, scale, additions, deletions));
+        }
         let mut body: Vec<AnyElement> = Vec::new();
         if self.stash_loading && files.is_empty() {
-            body.push(
-                div()
-                    .px(px(12.0))
-                    .py(px(6.0))
-                    .text_size(px(12.0 * scale))
-                    .text_color(theme.text_muted)
-                    .child("Loading stash files…".to_string())
-                    .into_any_element(),
-            );
+            body.push(group_empty(theme, scale, "Loading stash files…"));
         }
         for row in make_rows(&paths, "stash", &self.collapsed, flat) {
             if row.is_dir {
                 body.push(self.dir_row(cx, theme, scale, "stash", &row, Vec::new()).into_any_element());
             } else if let Some(file) = file_map.get(&row.path) {
-                let tail = div()
-                    .flex_none()
-                    .flex()
-                    .gap_1()
-                    .text_size(px(11.0 * scale))
-                    .child(if file.additions > 0 {
-                        div().text_color(theme.green).child(format!("+{}", group_thousands(file.additions as u64))).into_any_element()
-                    } else {
-                        div().into_any_element()
-                    })
-                    .child(if file.deletions > 0 {
-                        div().text_color(theme.red).child(format!("−{}", group_thousands(file.deletions as u64))).into_any_element()
-                    } else {
-                        div().into_any_element()
-                    });
+                let tail = file_stats_tail(theme, scale, file.additions, file.deletions);
                 body.push(
                     self.file_row(
                         cx,
@@ -3255,7 +3598,7 @@ impl ChangesPanel {
                         &row,
                         &file.status,
                         file.status == "D",
-                        vec![tail.into_any_element()],
+                        vec![tail],
                         RowClick::Stash { hash: stash.hash.clone() },
                     )
                     .into_any_element(),
@@ -3263,217 +3606,131 @@ impl ChangesPanel {
             }
         }
         if files.is_empty() && !self.stash_loading {
-            body.push(
-                div()
-                    .px(px(12.0))
-                    .py(px(6.0))
-                    .text_size(px(12.0 * scale))
-                    .text_color(theme.text_muted)
-                    .child("This stash changed no files".to_string())
-                    .into_any_element(),
-            );
+            body.push(group_empty(theme, scale, "No changed files"));
         }
-        root.child(div().id("stash-files").flex_1().min_h_0().overflow_y_scroll().child(div().flex().flex_col().children(body)))
+        root.child(
+            div()
+                .id("stash-files")
+                .flex_1()
+                .min_h_0()
+                .pt(px(6.0))
+                .bg(theme::mix(theme.surface_1, theme.green, 0.08))
+                .overflow_y_scroll()
+                .flex()
+                .flex_col()
+                .child(
+                    self.group_header(
+                        cx,
+                        theme,
+                        scale,
+                        "Changed files",
+                        files.len(),
+                        Some("stash"),
+                        &dirs,
+                        flat,
+                        false,
+                        header_trailing,
+                    ),
+                )
+                .children(body),
+        )
+        .child(self.details_commit_box(
+            cx,
+            theme,
+            scale,
+            summary_height,
+            Some(format_commit_date(&stash.date)),
+            stash.hash.clone(),
+        ))
     }
 
     fn render_commit_mode(&mut self, cx: &mut Context<Self>, theme: &Theme, ui: &UiSettings, scale: f32) -> Div {
         let summary_height = ui.summary_height;
         let details = self.selected_details(cx);
         let flat = ui.file_view_mode == "flat";
-        let feedback = self.feedback.clone();
-
-        let mut root = div()
+        let root = div()
             .size_full()
             .min_h_0()
             .flex()
             .flex_col()
-            .bg(theme.canvas)
+            .bg(theme.surface_1)
             .font(theme.ui_font())
             .text_size(px(13.0 * scale))
-            .text_color(theme.text);
-
-        // Green-tinted header zone (the Vue commit-mode look, simplified): title + close-to-workdir.
-        let header_bg = theme::tint(theme.green, 0.07);
-        root = root.child(
-            div()
-                .h(px(36.0))
-                .px(px(12.0))
-                .flex()
-                .items_center()
-                .gap_1()
-                .flex_none()
-                .bg(header_bg)
-                .border_b_1()
-                .border_color(theme.line_soft)
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap_1()
-                        .text_size(px(13.0 * scale))
-                        .font_weight(gpui::FontWeight::SEMIBOLD)
-                        .text_color(theme.text)
-                        .child("Committed History".to_string()),
-                )
-                .child(div().flex_1())
-                .child(
-                    div()
-                        .id("chg-close-commit")
-                        .size(px(24.0))
-                        .rounded_full()
-                        .border_1()
-                        .border_color(theme.line)
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .cursor_pointer()
-                        .hover(move |style| style.bg(theme.surface_hover))
-                        .on_click(cx.listener(|view, _ev, _w, cx| {
-                            view.repos.update(cx, |repos, _| repos.graph.selected_hash = None);
-                            cx.notify();
-                        }))
-                        .child(icon("lucide/x", 13.0, theme.red)),
-                ),
-        );
-
+            .text_color(theme.text)
+            .child(self.details_header(cx, theme, scale, "Committed History", "chg-close-commit", |view, _ev, _w, cx| {
+                view.repos.update(cx, |repos, _| repos.graph.selected_hash = None);
+                cx.notify();
+            }));
         let Some(details) = details else {
-            return root.child(
-                div()
-                    .px(px(12.0))
-                    .py(px(8.0))
-                    .text_size(px(12.0 * scale))
-                    .text_color(theme.text_muted)
-                    .child("Loading commit…".to_string()),
-            );
+            return root.child(group_empty(theme, scale, "Loading commit…"));
         };
-
         let full_hash = details.hash.clone();
         let file_map: HashMap<String, cano_core::git::diff::CommitFile> =
             details.files.iter().map(|f| (f.path.clone(), f.clone())).collect();
         let paths: Vec<String> = details.files.iter().map(|f| f.path.clone()).collect();
+        let mut dirs = Vec::new();
+        if !flat {
+            dir_paths(&build_tree(&paths), &mut dirs);
+        }
+        let additions: u64 = details.files.iter().map(|f| f.additions as u64).sum();
+        let deletions: u64 = details.files.iter().map(|f| f.deletions as u64).sum();
+        let mut header_trailing: Vec<AnyElement> = Vec::new();
+        if additions > 0 || deletions > 0 {
+            header_trailing.push(commit_totals(theme, scale, additions, deletions));
+        }
         let mut file_rows: Vec<AnyElement> = Vec::new();
         for row in make_rows(&paths, "commit", &self.collapsed, flat) {
             if row.is_dir {
                 file_rows.push(self.dir_row(cx, theme, scale, "commit", &row, Vec::new()).into_any_element());
             } else if let Some(file) = file_map.get(&row.path) {
-                let feedback2 = feedback.clone();
-                let path_label = file.path.clone();
-                let tail = div()
-                    .flex_none()
-                    .flex()
-                    .gap_1()
-                    .text_size(px(11.0 * scale))
-                    .child(if file.additions > 0 {
-                        div().text_color(theme.green).child(format!("+{}", group_thousands(file.additions as u64))).into_any_element()
-                    } else {
-                        div().into_any_element()
-                    })
-                    .child(if file.deletions > 0 {
-                        div().text_color(theme.red).child(format!("−{}", group_thousands(file.deletions as u64))).into_any_element()
-                    } else {
-                        div().into_any_element()
-                    });
-                let file_row = self.file_row(cx, theme, scale, "chg-commit-file", &row, &file.status, file.status == "D", vec![tail.into_any_element()], RowClick::Commit { hash: details.hash.clone() });
-                let _ = &feedback2;
-                let _ = &path_label;
-                file_rows.push(file_row.into_any_element());
+                let tail = file_stats_tail(theme, scale, file.additions, file.deletions);
+                file_rows.push(
+                    self.file_row(
+                        cx,
+                        theme,
+                        scale,
+                        "chg-commit-file",
+                        &row,
+                        &file.status,
+                        file.status == "D",
+                        vec![tail],
+                        RowClick::Commit { hash: details.hash.clone() },
+                    )
+                    .into_any_element(),
+                );
             }
         }
         if details.files.is_empty() {
-            file_rows.push(
-                div()
-                    .px(px(12.0))
-                    .py(px(6.0))
-                    .text_size(px(12.0 * scale))
-                    .text_color(theme.text_muted)
-                    .child("No files changed".to_string())
-                    .into_any_element(),
-            );
+            file_rows.push(group_empty(theme, scale, "No changed files"));
         }
-
+        let meta = format!("{} · {}", details.author, format_commit_date(&details.date));
         root.child(
-            div()
-                .bg(header_bg)
-                .px(px(12.0))
-                .pt(px(8.0))
-                .pb(px(8.0))
-                .flex()
-                .flex_col()
-                .gap_2()
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap_2()
-                        .text_size(px(12.0 * scale))
-                        .text_color(theme.text_muted)
-                        .child(div().child(format!("{} · {}", details.author, format_commit_date(&details.date))))
-                        .child(
-                            div()
-                                .id("commit-hash-chip")
-                                .px(px(6.0))
-                                .py(px(1.0))
-                                .rounded_full()
-                                .bg(theme::tint(theme.yellow, 0.18))
-                                .text_color(theme.yellow)
-                                .font(theme.mono_font())
-                                .cursor_pointer()
-                                .on_click(cx.listener({
-                                    let feedback = feedback.clone();
-                                    let full_hash = full_hash.clone();
-                                    move |_view, _ev, _w, cx| {
-                                        cx.write_to_clipboard(gpui::ClipboardItem::new_string(full_hash.clone()));
-                                        let _ = feedback.update(cx, |feedback, _| {
-                                            feedback.notify("Hash copied", Some(ToastKind::Success));
-                                        });
-                                    }
-                                }))
-                                .child(details.hash.chars().take(7).collect::<String>()),
-                        ),
-                )
-                .child(
-                    div()
-                        .h(px(summary_height))
-                        .bg(theme.surface_1)
-                        .border_1()
-                        .border_color(theme.line)
-                        .rounded(px(8.0))
-                        .p(px(8.0))
-                        .child(self.summary.clone()),
-                ),
-        )
-        .child(
-            self.group_header(
-                cx,
-                theme,
-                scale,
-                "Changed files",
-                details.files.len(),
-                Some("commit"),
-                &{
-                    let mut dirs = Vec::new();
-                    if !flat {
-                        dir_paths(&build_tree(&paths), &mut dirs);
-                    }
-                    dirs
-                },
-                flat,
-                Vec::new(),
-            )
-            .into_any_element(),
-        )
-        .child(
             div()
                 .id("commit-files")
                 .flex_1()
                 .min_h_0()
-                .px(px(6.0))
-                .pt(px(4.0))
+                .pt(px(6.0))
+                .bg(theme::mix(theme.surface_1, theme.green, 0.08))
+                .overflow_y_scroll()
                 .flex()
                 .flex_col()
-                .overflow_y_scroll()
+                .child(
+                    self.group_header(
+                        cx,
+                        theme,
+                        scale,
+                        "Changed files",
+                        details.files.len(),
+                        Some("commit"),
+                        &dirs,
+                        flat,
+                        false,
+                        header_trailing,
+                    ),
+                )
                 .children(file_rows),
         )
+        .child(self.details_commit_box(cx, theme, scale, summary_height, Some(meta), full_hash))
     }
 
     fn selected_details(&self, cx: &Context<Self>) -> Option<Arc<CommitDetails>> {

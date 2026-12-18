@@ -666,18 +666,27 @@ fn seg_button(
     scale: f32,
     action: PickAction,
 ) -> Stateful<Div> {
+    let active_bg = theme::tint(theme.green, 0.14);
     div()
         .id(SharedString::from(id))
-        .h(px(26.0))
+        .h(px(24.0))
+        .min_w(px(36.0))
         .px(px(10.0))
         .rounded_full()
         .flex()
         .items_center()
+        .justify_center()
         .cursor_pointer()
-        .bg(if active { theme.teal } else { theme::hsla(0) })
-        .hover(move |style| style.bg(theme.surface_hover))
-        .text_size(px(12.0 * scale))
-        .text_color(if active { theme::hsla(crate::theme::tokens::scale::ON_ACCENT) } else { theme.text_secondary })
+        .when(active, |btn| btn.bg(active_bg).font_weight(gpui::FontWeight::SEMIBOLD))
+        .hover(move |style| {
+            if active {
+                style.bg(active_bg).text_color(theme.green)
+            } else {
+                style.text_color(theme.text)
+            }
+        })
+        .text_size(px(13.0 * scale))
+        .text_color(if active { theme.green } else { theme.text_muted })
         .on_click(cx.listener(move |_view, _ev: &ClickEvent, window, cx| {
             action(window, cx);
         }))
@@ -696,12 +705,12 @@ pub(crate) fn segmented(
     let mut row = div()
         .flex()
         .items_center()
-        .gap(px(2.0))
+        .gap(px(3.0))
         .p(px(2.0))
         .rounded_full()
         .border_1()
-        .border_color(theme.line)
-        .bg(theme.surface_2);
+        .border_color(theme.line_soft)
+        .bg(theme::tint(theme.surface_hover, 0.45));
     for (value, label) in options {
         let action = on_pick.clone();
         let value_c = value.clone();
@@ -727,12 +736,12 @@ pub(crate) fn switch<T: 'static>(
 ) -> Stateful<Div> {
     div()
         .id(SharedString::from(id.to_string()))
-        .w(px(38.0))
-        .h(px(22.0))
+        .w(px(36.0))
+        .h(px(20.0))
         .rounded_full()
         .border_1()
-        .border_color(if value { theme.teal } else { theme.line })
-        .bg(if value { theme.teal } else { theme.surface_3 })
+        .border_color(if value { theme.green } else { theme.line })
+        .bg(if value { theme.green } else { theme.surface_hover })
         .flex()
         .items_center()
         .px(px(2.0))
@@ -742,9 +751,9 @@ pub(crate) fn switch<T: 'static>(
         }))
         .child(
             div()
-                .size(px(16.0))
+                .size(px(14.0))
                 .rounded_full()
-                .bg(theme::hsla(crate::theme::tokens::scale::ON_ACCENT))
+                .bg(if value { theme.canvas } else { theme.text_secondary })
                 .ml(if value { px(16.0) } else { px(0.0) }),
         )
 }
@@ -756,16 +765,17 @@ pub(crate) fn settings_row(
     hint: Option<&str>,
     control: impl IntoElement,
 ) -> Div {
-    let mut text = div().flex_1().min_w_0().flex().flex_col().gap(px(1.0)).child(
+    let mut text = div().flex_1().min_w_0().flex().flex_col().gap(px(2.0)).child(
         div()
-            .text_size(px(13.0 * scale))
+            .text_size(px(12.0 * scale))
+            .font_weight(gpui::FontWeight::MEDIUM)
             .text_color(theme.text)
             .child(label.to_string()),
     );
     if let Some(hint) = hint {
         text = text.child(
             div()
-                .text_size(px(11.0 * scale))
+                .text_size(px(13.0 * scale))
                 .text_color(theme.text_muted)
                 .child(hint.to_string()),
         );
@@ -773,9 +783,10 @@ pub(crate) fn settings_row(
     div()
         .flex()
         .items_center()
-        .gap_3()
-        .px(px(14.0))
-        .py(px(10.0))
+        .gap(px(16.0))
+        .min_h(px(52.0))
+        .px(px(16.0))
+        .py(px(12.0))
         .child(text)
         .child(div().flex_none().child(control))
 }
@@ -784,13 +795,14 @@ pub(crate) fn settings_group<T: IntoElement>(theme: &Theme, scale: f32, title: &
     let mut card = div()
         .rounded(px(theme.radius_card.max(8.0)))
         .border_1()
-        .border_color(theme.line)
-        .bg(theme.surface_1)
+        .border_color(theme.line_soft)
+        .bg(theme::tint(theme.surface_2, 0.55))
         .flex()
-        .flex_col();
+        .flex_col()
+        .overflow_hidden();
     for (i, row) in rows.into_iter().enumerate() {
         if i > 0 {
-            card = card.child(div().ml(px(14.0)).mr(px(14.0)).h(px(1.0)).bg(theme.line_soft));
+            card = card.child(div().h(px(1.0)).w_full().bg(theme.line_soft));
         }
         card = card.child(row.into_any_element());
     }
@@ -800,6 +812,7 @@ pub(crate) fn settings_group<T: IntoElement>(theme: &Theme, scale: f32, title: &
         .gap(px(6.0))
         .child(
             div()
+                .ml(px(4.0))
                 .text_size(px(11.0 * scale))
                 .font_weight(gpui::FontWeight::SEMIBOLD)
                 .text_color(theme.text_muted)
@@ -820,20 +833,27 @@ pub(crate) fn pill_button(
     div()
         .id(SharedString::from(id.to_string()))
         .h(px(28.0))
-        .px(px(14.0))
+        .px(px(12.0))
         .rounded_full()
         .border_1()
-        .border_color(theme.line)
-        .bg(if primary { theme.teal } else { theme.surface_2 })
+        .border_color(if primary { theme.teal_dark } else { theme.line })
+        .bg(if primary { theme.teal_dark } else { theme.surface_2 })
         .flex()
         .items_center()
         .cursor_pointer()
-        .hover(move |style| style.bg(theme.surface_hover))
-        .text_size(px(12.0 * scale))
+        .hover(move |style| {
+            if primary {
+                style.bg(theme.teal).border_color(theme.teal)
+            } else {
+                style.bg(theme.surface_3).border_color(theme.text_muted).text_color(theme.text)
+            }
+        })
+        .text_size(px(12.5 * scale))
+        .when(primary, |btn| btn.font_weight(gpui::FontWeight::SEMIBOLD))
         .text_color(if primary {
             theme::hsla(crate::theme::tokens::scale::ON_ACCENT)
         } else {
-            theme.text
+            theme.text_secondary
         })
         .on_click(cx.listener(move |_view, _ev: &ClickEvent, window, cx| {
             action(window, cx);
@@ -911,39 +931,20 @@ impl SettingsModal {
             _ => None,
         };
         let status_line = status_text(&update_status);
-        let on_changelog = self.on_show_changelog.clone();
-        let whats_new_btn = pill_button(
-            cx,
-            "settings-whats-new",
-            "What's new",
-            false,
-            theme,
-            scale,
-            Rc::new(move |window, cx| {
-                if let Some(callback) = &on_changelog {
-                    callback(window, cx);
-                }
-            }),
-        );
         let updates = settings_row(
             theme,
             scale,
-            &format!("Version {}", env!("CARGO_PKG_VERSION")),
-            Some(status_line.as_deref().unwrap_or("Check GitHub Releases for a newer version")),
-            div().flex().items_center().gap_2().child(whats_new_btn).child(check_btn).children(update_action),
+            "Check GitHub Releases for a newer version",
+            Some(
+                status_line
+                    .as_deref()
+                    .unwrap_or("The installed Windows app downloads and installs here; macOS downloads manually."),
+            ),
+            div().flex().items_center().gap_2().child(check_btn).children(update_action),
         );
         let freq_options: Vec<(String, String)> = [0, 1, 2, 4, 6, 12, 24]
             .iter()
-            .map(|h| {
-                (
-                    h.to_string(),
-                    if *h == 0 {
-                        "Manual".to_string()
-                    } else {
-                        format!("{h}h")
-                    },
-                )
-            })
+            .map(|h| (h.to_string(), if *h == 0 { "Off".to_string() } else { format!("{h}h") }))
             .collect();
         let entity = cx.entity();
         let freq = segmented(
@@ -966,14 +967,14 @@ impl SettingsModal {
             "UPDATES",
             vec![
                 updates,
-                settings_row(theme, scale, "Check automatically", Some("Off = manual check only."), freq),
+                settings_row(theme, scale, "Check for updates every", Some("Off = manual check only."), freq),
             ],
         );
 
-        // Refresh
+        // Refresh (minutes, matching Electron; the stored option values are unchanged)
         let refresh_options: Vec<(String, String)> = [3, 5, 10, 15, 20, 24, 30]
             .iter()
-            .map(|s| (s.to_string(), format!("{s}s")))
+            .map(|m| (m.to_string(), format!("{m}m")))
             .collect();
         let entity = cx.entity();
         let refresh = segmented(
@@ -1049,7 +1050,7 @@ impl SettingsModal {
             theme,
             scale,
             "Watch working tree for changes",
-            Some("Repository tabs refresh automatically when files change on disk."),
+            Some("Updates the Changes panel as files change on disk, including edits from other apps and agents. Takes effect immediately; turn off on very large repositories."),
             watcher_switch,
         )];
         if cfg!(windows) {
@@ -1126,18 +1127,24 @@ impl SettingsModal {
                 });
             }),
         );
-        let family_hint = if ui.ui_font_family == "OpenMono Nerd" {
-            Some("OpenMono Nerd is not installed — the interface falls back to the default font.")
+        let family_hint: &str = if ui.ui_font_family == "OpenMono Nerd" {
+            "Interface text only — the terminal keeps its own font in Settings → Terminal. OpenMono Nerd is not installed - the interface falls back to the default font."
         } else {
-            None
+            "Interface text only — the terminal keeps its own font in Settings → Terminal."
         };
         let text_group = settings_group(
             theme,
             scale,
             "TEXT",
             vec![
-                settings_row(theme, scale, "Font size", None, font_seg),
-                settings_row(theme, scale, "Font family", family_hint, family_seg),
+                settings_row(
+                    theme,
+                    scale,
+                    "Font size",
+                    Some("Interface text. Zoom stays on Ctrl + − and Ctrl+wheel."),
+                    font_seg,
+                ),
+                settings_row(theme, scale, "Font family", Some(family_hint), family_seg),
             ],
         );
         let theme_note = settings_group(
@@ -1163,8 +1170,8 @@ impl SettingsModal {
             .flex()
             .flex_col()
             .gap(px(16.0))
-            .child(text_group)
             .child(theme_note)
+            .child(text_group)
     }
 
     fn tab_body(&mut self, cx: &mut Context<Self>, theme: &Theme, scale: f32) -> Div {
@@ -2062,7 +2069,7 @@ impl SettingsModal {
             .py(px(8.0))
             .border_b_1()
             .border_color(theme.line_soft)
-            .child(div().flex_1().text_size(px(11.0 * scale)).font_weight(gpui::FontWeight::SEMIBOLD).text_color(theme.text_muted).child("SHORTCUT".to_string()))
+            .child(div().flex_1().text_size(px(11.0 * scale)).font_weight(gpui::FontWeight::SEMIBOLD).text_color(theme.text_muted).child("ACTION".to_string()))
             .child(div().w(px(150.0)).text_size(px(11.0 * scale)).font_weight(gpui::FontWeight::SEMIBOLD).text_color(theme.text_muted).child("MACOS".to_string()))
             .child(div().w(px(150.0)).text_size(px(11.0 * scale)).font_weight(gpui::FontWeight::SEMIBOLD).text_color(theme.text_muted).child("WINDOWS".to_string()));
         let mut rows = vec![header_row];
@@ -2226,15 +2233,24 @@ impl SettingsModal {
         let feedback = self.feedback.clone();
         div()
             .id("settings-reset")
-            .h(px(26.0))
-            .px(px(10.0))
+            .group("settings-reset")
+            .h(px(28.0))
+            .px(px(12.0))
             .rounded_full()
+            .border_1()
+            .border_color(theme::with_alpha(theme.red, 0.0))
             .flex()
             .items_center()
+            .gap(px(7.0))
             .cursor_pointer()
-            .hover(move |style| style.bg(theme::tint(theme.red, 0.14)))
-            .text_size(px(12.0 * scale))
-            .text_color(theme.text_secondary)
+            .hover(move |style| {
+                style
+                    .bg(theme::tint(theme.red, 0.12))
+                    .border_color(theme::tint(theme.red, 0.35))
+                    .text_color(theme.red)
+            })
+            .text_size(px(12.5 * scale))
+            .text_color(theme.text_muted)
             .on_click(cx.listener(move |_view, _ev: &ClickEvent, _w, cx| {
                 let _ = feedback.update(cx, |fb, cx| {
                     fb.ask_confirm(
@@ -2245,6 +2261,10 @@ impl SettingsModal {
                     cx.notify();
                 });
             }))
+            .child(
+                icon("lucide/rotate-ccw", 13.0, theme.text_muted)
+                    .group_hover("settings-reset", move |style| style.text_color(theme.red)),
+            )
             .child(format!("Reset {}", tab.label().to_lowercase()))
     }
 }
@@ -2266,8 +2286,10 @@ impl Render for SettingsModal {
             .flex_none()
             .flex()
             .flex_col()
-            .gap(px(2.0))
-            .p(px(10.0))
+            .gap(px(4.0))
+            .px(px(8.0))
+            .py(px(12.0))
+            .bg(theme.surface_0)
             .border_r_1()
             .border_color(theme.line_soft)
             .track_focus(&self.focus_handle.clone())
@@ -2294,8 +2316,33 @@ impl Render for SettingsModal {
                 cx.stop_propagation();
                 view.tab = SettingsTabKind::ALL[next];
                 cx.notify();
-            }));
-        for tab in SettingsTabKind::ALL {
+            }))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.0))
+                    .px(px(8.0))
+                    .pt(px(2.0))
+                    .pb(px(12.0))
+                    .child(icon("lucide/sliders-horizontal", 16.0, theme.teal))
+                    .child(
+                        div()
+                            .text_size(px(14.0 * scale))
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .text_color(theme.text)
+                            .child("Settings".to_string()),
+                    ),
+            );
+        let tab_icons: [(SettingsTabKind, &'static str); 6] = [
+            (SettingsTabKind::General, "lucide/sliders-horizontal"),
+            (SettingsTabKind::Appearance, "lucide/palette"),
+            (SettingsTabKind::Remotes, "lucide/globe"),
+            (SettingsTabKind::Ai, "lucide/sparkles"),
+            (SettingsTabKind::Terminal, "lucide/terminal"),
+            (SettingsTabKind::Shortcuts, "lucide/keyboard"),
+        ];
+        for (tab, tab_icon) in tab_icons {
             let active = tab == self.tab;
             nav = nav.child(
                 div()
@@ -2305,36 +2352,56 @@ impl Render for SettingsModal {
                     .rounded_full()
                     .flex()
                     .items_center()
+                    .gap(px(10.0))
                     .cursor_pointer()
                     .bg(if active { theme.surface_selected } else { theme::hsla(0) })
-                    .hover(move |style| style.bg(theme.surface_hover))
-                    .text_size(px(13.0 * scale))
+                    .when(!active, |item| item.hover(move |style| style.bg(theme.surface_hover)))
+                    .text_size(px(12.0 * scale))
+                    .when(active, |item| item.font_weight(gpui::FontWeight::SEMIBOLD))
                     .text_color(if active { theme.text } else { theme.text_secondary })
                     .on_click(cx.listener(move |view, _ev: &ClickEvent, _w, cx| {
                         view.switch_tab(tab, cx);
                     }))
+                    .child(icon(tab_icon, 16.0, if active { theme.teal } else { theme.text_secondary }))
                     .child(tab.label().to_string()),
             );
         }
+        let on_changelog_nav = self.on_show_changelog.clone();
         nav = nav
             .child(div().flex_1())
             .child(
                 div()
-                    .px(px(10.0))
-                    .py(px(6.0))
+                    .flex()
+                    .flex_col()
+                    .items_start()
+                    .gap(px(2.0))
+                    .p(px(8.0))
                     .text_size(px(11.0 * scale))
                     .text_color(theme.text_muted)
-                    .child(format!("Version {}", env!("CARGO_PKG_VERSION"))),
+                    .child(format!("Git Cano v{}", env!("CARGO_PKG_VERSION")))
+                    .child(
+                        div()
+                            .id("settings-nav-whats-new")
+                            .cursor_pointer()
+                            .text_color(theme.teal)
+                            .hover(move |style| style.text_color(theme.blue))
+                            .on_click(move |_ev, window, cx| {
+                                if let Some(cb) = &on_changelog_nav {
+                                    cb(window, cx);
+                                }
+                            })
+                            .child("What's new"),
+                    ),
             );
 
         let entity_close = cx.entity();
         let header = div()
             .flex()
             .items_start()
-            .gap_3()
-            .px(px(20.0))
+            .gap(px(8.0))
+            .px(px(24.0))
             .pt(px(16.0))
-            .pb(px(10.0))
+            .pb(px(12.0))
             .child(
                 div()
                     .flex_1()
@@ -2344,14 +2411,14 @@ impl Render for SettingsModal {
                     .gap(px(2.0))
                     .child(
                         div()
-                            .text_size(px(16.0 * scale))
+                            .text_size(px(18.0 * scale))
                             .font_weight(gpui::FontWeight::SEMIBOLD)
                             .text_color(theme.text)
-                            .child("Settings".to_string()),
+                            .child(self.tab.label().to_string()),
                     )
                     .child(
                         div()
-                            .text_size(px(12.0 * scale))
+                            .text_size(px(13.0 * scale))
                             .text_color(theme.text_muted)
                             .child(self.tab.description().to_string()),
                     ),
@@ -2361,17 +2428,16 @@ impl Render for SettingsModal {
                     .id("settings-close")
                     .size(px(28.0))
                     .rounded_full()
-                    .border_1()
-                    .border_color(theme.line)
+                    .bg(theme::tint(theme.red, 0.08))
                     .flex()
                     .items_center()
                     .justify_center()
                     .cursor_pointer()
-                    .hover(move |style| style.bg(theme.surface_hover))
+                    .hover(move |style| style.bg(theme::tint(theme.red, 0.18)))
                     .on_click(cx.listener(move |view, _ev: &ClickEvent, _w, cx| {
                         view.close(cx);
                     }))
-                    .child(icon("lucide/x", 14.0, theme.text_secondary)),
+                    .child(icon("lucide/x", 14.0, theme.red)),
             );
         let _ = entity_close;
 
@@ -2380,7 +2446,7 @@ impl Render for SettingsModal {
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
-            .px(px(20.0))
+            .px(px(24.0))
             .pb(px(16.0))
             .child(self.tab_body(cx, &theme, scale));
 
@@ -2410,16 +2476,22 @@ impl Render for SettingsModal {
         let footer = div()
             .flex()
             .items_center()
-            .gap_2()
-            .px(px(20.0))
+            .gap(px(8.0))
+            .min_h(px(52.0))
+            .px(px(24.0))
             .py(px(10.0))
+            .bg(theme.surface_1)
             .border_t_1()
             .border_color(theme.line_soft)
             .child(
                 div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
                     .flex_1()
-                    .text_size(px(11.0 * scale))
+                    .text_size(px(13.0 * scale))
                     .text_color(theme.text_muted)
+                    .child(icon("lucide/check", 13.0, theme.text_muted))
                     .child(if self.tab == SettingsTabKind::Ai {
                         "Save keeps this dialog open".to_string()
                     } else {
@@ -2442,13 +2514,17 @@ impl Render for SettingsModal {
             .w(px(card_w))
             .h(px(card_h))
             .flex()
+            .overflow_hidden()
             .rounded(px(theme.radius_card.max(12.0)))
             .border_1()
-            .border_color(theme.line)
+            .border_color(theme.line_soft)
             .bg(theme.surface_1)
             .font(theme.ui_font())
             .text_size(px(13.0 * scale))
             .text_color(theme.text)
+            .shadow(vec![
+                gpui::BoxShadow::new(px(0.0), px(24.0), theme.shadow).blur_radius(px(80.0)),
+            ])
             .child(nav)
             .child(content);
 

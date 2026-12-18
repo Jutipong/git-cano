@@ -496,13 +496,16 @@ fn menu_card(snap: &std::rc::Rc<MenuSnap>, cx: &mut Context<ContextMenu>) -> Sta
         .w(px(state.width))
         .flex()
         .flex_col()
-        .rounded(px(12.0))
+        .rounded(px(theme.radius_card.max(12.0)))
         .border_1()
-        .border_color(theme.line)
-        .bg(theme.surface_1)
+        .border_color(theme.line_soft)
+        .bg(theme.surface_2)
         .font(theme.ui_font())
         .text_size(px(13.0 * scale))
         .text_color(theme.text)
+        .shadow(vec![
+            gpui::BoxShadow::new(px(0.0), px(18.0), theme.shadow).blur_radius(px(50.0)),
+        ])
         .py(px(4.0))
         .on_key_down(cx.listener(|view, ev, window, cx| view.on_key_down(ev, window, cx)));
 
@@ -728,10 +731,13 @@ fn submenu_panel(snap: &std::rc::Rc<MenuSnap>, item: &MenuItem, cx: &mut Context
         .w(px(236.0))
         .flex()
         .flex_col()
-        .rounded(px(12.0))
+        .rounded(px(theme.radius_card.max(12.0)))
         .border_1()
-        .border_color(theme.line)
-        .bg(theme.surface_1)
+        .border_color(theme.line_soft)
+        .bg(theme.surface_2)
+        .shadow(vec![
+            gpui::BoxShadow::new(px(0.0), px(18.0), theme.shadow).blur_radius(px(50.0)),
+        ])
         .py(px(4.0));
     panel = if snap.flip_submenu {
         panel.right(px(snap.state.width + 4.0))

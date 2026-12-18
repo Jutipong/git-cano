@@ -16,12 +16,52 @@ use crate::state::terminal::{TerminalTab, TerminalsStore};
 use crate::theme::{self, Theme};
 use crate::ui::icon::icon;
 
+/// `.segmented` pill used in the terminal header (8px button gap, hairline border, faint fill).
+fn term_seg_pill(theme: &Theme) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(px(8.0))
+        .p(px(2.0))
+        .rounded_full()
+        .border_1()
+        .border_color(theme.line_soft)
+        .bg(theme::tint(theme.surface_hover, 0.45))
+}
+
+/// 24x24 icon button for the terminal header actions pill.
 fn header_btn<F>(
     cx: &mut Context<TerminalsStore>,
     id: String,
     icon_name: &'static str,
     color: Hsla,
-    active: bool,
+    bg: Hsla,
+    hover_bg: Hsla,
+    on_click: F,
+) -> Stateful<Div>
+where
+    F: Fn(&mut TerminalsStore, &ClickEvent, &mut Window, &mut Context<TerminalsStore>) + 'static,
+{
+    div()
+        .id(SharedString::from(id))
+        .size(px(24.0))
+        .rounded_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .cursor_pointer()
+        .when(bg.a > 0.001, |b| b.bg(bg))
+        .hover(move |style| style.bg(hover_bg))
+        .on_click(cx.listener(on_click))
+        .child(icon(icon_name, 15.0, color))
+}
+
+/// 24x24 "A-"/"A+" text button for the terminal font stepper pill.
+fn font_btn<F>(
+    cx: &mut Context<TerminalsStore>,
+    id: String,
+    label: &'static str,
     theme: &Theme,
     on_click: F,
 ) -> Stateful<Div>
@@ -30,18 +70,19 @@ where
 {
     div()
         .id(SharedString::from(id))
-        .size(px(26.0))
+        .size(px(24.0))
         .rounded_full()
-        .border_1()
-        .border_color(theme.line)
-        .bg(if active { theme::tint(theme.teal, 0.18) } else { theme.surface_2 })
         .flex()
         .items_center()
         .justify_center()
         .cursor_pointer()
         .hover(move |style| style.bg(theme.surface_hover))
         .on_click(cx.listener(on_click))
-        .child(icon(icon_name, 14.0, color))
+        .font(theme.mono_font())
+        .text_size(px(12.0))
+        .font_weight(gpui::FontWeight::SEMIBOLD)
+        .text_color(theme.text_muted)
+        .child(label)
 }
 
 impl TerminalsStore {
@@ -91,8 +132,8 @@ impl Render for TerminalsStore {
             active: active_id,
         };
 
-        // Header: tab pills (scrollable) + actions.
-        let mut tabs_row = div().id("term-tabs").flex_1().min_w_0().flex().items_center().gap_1().overflow_x_scroll().px(px(2.0));
+        // Header: tab pills (scrollable) + branch chip, font stepper pill and actions pill.
+        let mut tabs_row = div().id("term-tabs").flex_1().min_w_0().flex().items_center().gap(px(4.0)).overflow_x_scroll();
         for tab in &state.tabs {
             let is_active = state.active.as_deref() == Some(tab.id.as_str());
             let label = self.tab_label(tab, cx);
@@ -100,23 +141,28 @@ impl Render for TerminalsStore {
             let tab_id = tab.id.clone();
             let close_id = tab.id.clone();
             let close_repo = repo.clone();
+            let active_bg = theme::tint(theme.teal, 0.10);
             let mut pill = div()
                 .id(SharedString::from(format!("term-tab-{}", tab.id)))
+                .group("term-tab")
                 .h(px(30.0))
-                .px(px(10.0))
+                .min_w(px(120.0))
+                .pl(px(11.0))
+                .pr(px(5.0))
                 .rounded_full()
-                .flex()
-                .items_center()
-                .gap_1()
-                .flex_none()
-                .cursor_pointer()
-                .bg(if is_active {
-                    theme.surface_selected
+                .border_1()
+                .border_color(if is_active {
+                    theme::tint(theme.teal, 0.35)
                 } else {
                     theme::with_alpha(theme.surface_0, 0.0)
                 })
-                .hover(move |style| style.bg(theme.surface_hover))
-                .text_color(if is_active { theme.text } else { theme.text_secondary })
+                .when(is_active, |p| p.bg(active_bg).font_weight(gpui::FontWeight::SEMIBOLD))
+                .when(!is_active, |p| p.hover(move |style| style.bg(theme.surface_hover)))
+                .flex()
+                .items_center()
+                .flex_none()
+                .cursor_pointer()
+                .text_color(if is_active { theme.text } else { theme.text_muted })
                 .on_click(cx.listener(move |view, _ev, window, cx| {
                     if view.is_double_click(&tab_id) {
                         if let Some(t) = view.peek(&repo_c).and_then(|s| s.tabs.iter().find(|t| t.id == tab_id).cloned()) {
@@ -129,18 +175,24 @@ impl Render for TerminalsStore {
                 .child(
                     div()
                         .text_size(px(12.0 * scale))
+                        .overflow_hidden()
+                        .whitespace_nowrap()
                         .child(label),
                 )
                 .child(
                     div()
                         .id(SharedString::from(format!("term-tab-close-{}", tab.id)))
+                        .group("term-close")
                         .size(px(18.0))
+                        .ml(px(6.0))
+                        .mr(px(5.0))
                         .rounded_full()
                         .flex()
                         .items_center()
                         .justify_center()
                         .cursor_pointer()
-                        .hover(move |style| style.bg(theme.surface_3))
+                        .when(!is_active, |c| c.invisible().group_hover("term-tab", |style| style.visible()))
+                        .hover(move |style| style.bg(theme::tint(theme.red, 0.14)))
                         .on_click(cx.listener(move |view, _ev, _w, cx| {
                             cx.stop_propagation();
                             view.feedback.update(cx, |fb, cx| {
@@ -156,7 +208,10 @@ impl Render for TerminalsStore {
                             });
                             cx.notify();
                         }))
-                        .child(icon("lucide/x", 11.0, theme.text_muted)),
+                        .child(
+                            icon("lucide/x", 13.0, theme.text_muted)
+                                .group_hover("term-close", move |style| style.text_color(theme.red)),
+                        ),
                 );
             let _ = &mut pill;
             tabs_row = tabs_row.child(pill);
@@ -168,84 +223,134 @@ impl Render for TerminalsStore {
         tabs_row = tabs_row.child(
             div()
                 .id("term-new-tab")
-                .size(px(28.0))
+                .group("term-add")
+                .size(px(30.0))
                 .rounded_full()
                 .flex_none()
                 .flex()
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
+                .when(at_cap, |b| b.opacity(0.35))
                 .hover(move |style| style.bg(theme.surface_hover))
                 .on_click(cx.listener(move |view, _ev, window, cx| {
                     view.create_tab(cx, window, &repo_plus);
                 }))
-                .child(icon("lucide/plus", 14.0, if at_cap { theme.text_muted } else { theme.green })),
+                .child(
+                    icon("lucide/plus", 15.0, theme.text_muted)
+                        .group_hover("term-add", move |style| style.text_color(theme.green)),
+                ),
         );
 
         let repo_hide = repo.clone();
         let repo_max = repo.clone();
         let repo_close = repo.clone();
+        let branch = self
+            .repos
+            .read(cx)
+            .active_tab()
+            .and_then(|t| {
+                if t.branch.is_empty() || t.branch == "HEAD (detached)" {
+                    None
+                } else {
+                    Some(t.branch.clone())
+                }
+            });
+        let font_pill = term_seg_pill(&theme)
+            .child(font_btn(cx, "term-font-down".into(), "A-", &theme, |view, _ev, _w, cx| {
+                view.ui.update(cx, |ui, _| {
+                    ui.step_terminal_font_size(-1);
+                    ui.save();
+                });
+                cx.notify();
+            }))
+            .child(font_btn(cx, "term-font-up".into(), "A+", &theme, |view, _ev, _w, cx| {
+                view.ui.update(cx, |ui, _| {
+                    ui.step_terminal_font_size(1);
+                    ui.save();
+                });
+                cx.notify();
+            }));
+        let actions_pill = term_seg_pill(&theme)
+            .child(header_btn(
+                cx,
+                "term-hide".into(),
+                "lucide/chevron-down",
+                theme.green,
+                theme::tint(theme.green, 0.08),
+                theme::tint(theme.green, 0.18),
+                move |view, _ev, _w, cx| {
+                    view.hide(cx, &repo_hide);
+                },
+            ))
+            .child(header_btn(
+                cx,
+                "term-expand".into(),
+                if expanded { "lucide/minimize" } else { "lucide/maximize" },
+                if expanded { theme.teal } else { theme.text_muted },
+                if expanded { theme::tint(theme.teal, 0.12) } else { theme::hsla(0) },
+                if expanded { theme::tint(theme.teal, 0.12) } else { theme.surface_hover },
+                move |view, _ev, window, cx| {
+                    view.toggle_expanded(cx, window, &repo_max);
+                },
+            ))
+            .child(header_btn(
+                cx,
+                "term-kill-all".into(),
+                "lucide/x",
+                theme.red,
+                theme::tint(theme.red, 0.08),
+                theme::tint(theme.red, 0.18),
+                move |view, _ev, _w, cx| {
+                    view.feedback.update(cx, |fb, cx| {
+                        fb.ask_confirm(
+                            "Close all terminals in this repository? Their shells will be ended.",
+                            "Close all",
+                            ConfirmAction::KillRepoTerminals(repo_close.clone()),
+                        );
+                        cx.notify();
+                    });
+                    cx.notify();
+                },
+            ));
+        let mut header_actions = div().flex().items_center().gap(px(6.0)).flex_none();
+        if let Some(branch) = branch {
+            header_actions = header_actions.child(
+                div()
+                    .flex_none()
+                    .h(px(30.0))
+                    .px(px(10.0))
+                    .rounded_full()
+                    .border_1()
+                    .border_color(theme.line_soft)
+                    .bg(theme::tint(theme.surface_hover, 0.45))
+                    .flex()
+                    .items_center()
+                    .gap(px(4.0))
+                    .text_size(px(11.0 * scale))
+                    .text_color(theme.green)
+                    .child(icon("lucide/git-branch", 13.0, theme.green))
+                    .child(
+                        div()
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .child(branch),
+                    ),
+            );
+        }
+        header_actions = header_actions.child(font_pill).child(actions_pill);
         let header = div()
-            .h(px(38.0))
-            .px(px(8.0))
+            .px(px(10.0))
+            .py(px(8.0))
             .flex()
             .items_center()
-            .gap_2()
+            .justify_between()
+            .gap(px(8.0))
             .flex_none()
             .border_b_1()
             .border_color(theme.line_soft)
             .child(tabs_row)
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_1()
-                    .child(header_btn(cx, "term-font-down".into(), "lucide/minus", theme.text_secondary, false, &theme, |view, _ev, _w, cx| {
-                        view.ui.update(cx, |ui, _| {
-                            ui.step_terminal_font_size(-1);
-                            ui.save();
-                        });
-                        cx.notify();
-                    }))
-                    .child(header_btn(cx, "term-font-up".into(), "lucide/plus", theme.text_secondary, false, &theme, |view, _ev, _w, cx| {
-                        view.ui.update(cx, |ui, _| {
-                            ui.step_terminal_font_size(1);
-                            ui.save();
-                        });
-                        cx.notify();
-                    })),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_1()
-                    .child(header_btn(cx, "term-hide".into(), "lucide/chevron-down", theme.green, false, &theme, move |view, _ev, _w, cx| {
-                        view.hide(cx, &repo_hide);
-                    }))
-                    .child(header_btn(
-                        cx,
-                        "term-expand".into(),
-                        if expanded { "lucide/minimize" } else { "lucide/maximize" },
-                        theme.text_secondary,
-                        expanded,
-                        &theme,
-                        move |view, _ev, window, cx| {
-                            view.toggle_expanded(cx, window, &repo_max);
-                        },
-                    ))
-                    .child(header_btn(cx, "term-kill-all".into(), "lucide/x", theme.red, false, &theme, move |view, _ev, _w, cx| {
-                        view.feedback.update(cx, |fb, cx| {
-                            fb.ask_confirm(
-                                "Close all terminals in this repository? Their shells will be ended.",
-                                "Close all",
-                                ConfirmAction::KillRepoTerminals(repo_close.clone()),
-                            );
-                            cx.notify();
-                        });
-                        cx.notify();
-                    })),
-            );
+            .child(header_actions);
 
         let mut root = div()
             .id("terminal-panel")
@@ -253,9 +358,13 @@ impl Render for TerminalsStore {
             .size_full()
             .flex()
             .flex_col()
-            .rounded(px(12.0))
+            .rounded(px(theme.radius_card.max(12.0)))
+            .overflow_hidden()
             .border_1()
-            .border_color(theme.line)
+            .border_color(theme.line_soft)
+            .shadow(vec![
+                gpui::BoxShadow::new(px(0.0), px(3.0), theme.shadow).blur_radius(px(14.0)),
+            ])
             .bg(if ui.terminal_background == "paper" {
                 theme::hsla(0xf2ead8ff)
             } else if ui.terminal_background == "soft" {

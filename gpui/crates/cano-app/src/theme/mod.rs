@@ -54,7 +54,10 @@ impl ThemeName {
 }
 
 /// One resolved theme with colours already converted to `Hsla`. Field names mirror the CSS custom properties.
+/// Some generated tokens (glass, conflict tints, focus offset) are kept for parity with `styles.css` even
+/// while no GPUI view consumes them yet.
 #[derive(Debug, Clone, Copy)]
+#[allow(dead_code)]
 pub struct Theme {
     pub name: ThemeName,
     pub canvas: Hsla,
@@ -79,9 +82,21 @@ pub struct Theme {
     pub yellow: Hsla,
     pub pink: Hsla,
     pub diff_bg: Hsla,
+    pub diff_inline_bg: Hsla,
+    pub toast_bg: Hsla,
+    pub toast_border: Hsla,
+    pub conflict_bg: Hsla,
+    pub conflict_border: Hsla,
+    pub conflict_text: Hsla,
+    pub conflict_ours_bg: Hsla,
+    pub conflict_theirs_bg: Hsla,
+    pub conflict_base_bg: Hsla,
+    pub shadow: Hsla,
+    pub glass_bg: Hsla,
+    pub glass_border: Hsla,
+    pub glass_highlight: Hsla,
     pub diff_add: Hsla,
     pub diff_del: Hsla,
-    pub glass_bg: Hsla,
     pub tok_comment: Hsla,
     pub tok_string: Hsla,
     pub tok_number: Hsla,
@@ -91,6 +106,8 @@ pub struct Theme {
     pub tok_type: Hsla,
     pub tok_support: Hsla,
     pub radius_card: f32,
+    pub radius_pill: f32,
+    pub focus_offset: f32,
     /// `--diff-row-tint` (0..1): how much diff add/del colour washes a row.
     pub diff_row_tint: f32,
     /// `--diff-mark-strength` (0..1): word-level mark intensity.
@@ -126,9 +143,21 @@ impl Theme {
             yellow: hsla(c.yellow),
             pink: hsla(c.pink),
             diff_bg: hsla(c.diff_bg),
+            diff_inline_bg: hsla(c.diff_inline_bg),
+            toast_bg: hsla(c.toast_bg),
+            toast_border: hsla(c.toast_border),
+            conflict_bg: hsla(c.conflict_bg),
+            conflict_border: hsla(c.conflict_border),
+            conflict_text: hsla(c.conflict_text),
+            conflict_ours_bg: hsla(c.conflict_ours_bg),
+            conflict_theirs_bg: hsla(c.conflict_theirs_bg),
+            conflict_base_bg: hsla(c.conflict_base_bg),
+            shadow: hsla(c.shadow),
+            glass_bg: hsla(c.glass_bg),
+            glass_border: hsla(c.glass_border),
+            glass_highlight: hsla(c.glass_highlight),
             diff_add: hsla(c.diff_add),
             diff_del: hsla(c.diff_del),
-            glass_bg: hsla(c.glass_bg),
             tok_comment: hsla(c.tok_comment),
             tok_string: hsla(c.tok_string),
             tok_number: hsla(c.tok_number),
@@ -138,6 +167,8 @@ impl Theme {
             tok_type: hsla(c.tok_type),
             tok_support: hsla(c.tok_support),
             radius_card: m.radius_card,
+            radius_pill: m.radius_pill,
+            focus_offset: m.focus_offset,
             diff_row_tint: m.diff_row_tint,
             diff_mark_strength: m.diff_mark_strength,
             font_ui: m.font_ui,
@@ -237,6 +268,11 @@ pub fn with_alpha(color: Hsla, a: f32) -> Hsla {
 /// `color-mix(in srgb, a p%, transparent)`.
 pub fn tint(a: Hsla, t: f32) -> Hsla {
     Hsla { a: a.a * t, ..a }
+}
+
+/// `color-mix(in srgb, over p%, base)` with an opaque result.
+pub fn mix(base: Hsla, over: Hsla, t: f32) -> Hsla {
+    base.blend(Hsla { a: t, ..over })
 }
 
 #[cfg(test)]

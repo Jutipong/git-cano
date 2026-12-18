@@ -51,7 +51,6 @@ const TAGS: usize = 2;
 const STASHES: usize = 3;
 const SECTION_KEYS: [&str; 4] = ["local", "remote", "tags", "stashes"];
 const SECTION_TITLES: [&str; 4] = ["LOCAL BRANCHES", "REMOTE BRANCHES", "TAGS", "STASHES"];
-const ROW_H: f32 = 30.0;
 
 pub struct SidebarView {
     repos: Entity<RepoStore>,
@@ -1098,7 +1097,7 @@ impl SidebarView {
                 } else {
                     Some(crate::views::changes::StashView {
                         hash: stash.hash.clone(),
-                        index: stash.index,
+                        date: stash.date.clone(),
                         message: stash.message.clone(),
                         repo: self.active_repo(cx).unwrap_or_default(),
                     })
@@ -1336,11 +1335,10 @@ impl SidebarView {
             .flex()
             .flex_col()
             .items_center()
-            .pt(px(10.0))
-            .gap_2()
+            .pt(px(16.0))
+            .pb(px(9.0))
+            .gap(px(5.0))
             .bg(theme.surface_0)
-            .border_r_1()
-            .border_color(theme.line_soft)
             .on_mouse_exit(cx.listener(|view, _ev, _w, cx| {
                 if !view.peek_pinned {
                     view.hover_seq += 1;
@@ -1350,7 +1348,9 @@ impl SidebarView {
             }))
             .child(
                 div()
-                    .size(px(30.0))
+                    .size(px(28.0))
+                    .mb(px(5.0))
+                    .rounded(px(8.0))
                     .flex_none()
                     .child(img(LOGO_PATH).w_full().h_full()),
             );
@@ -1360,15 +1360,21 @@ impl SidebarView {
             rail = rail.child(
                 div()
                     .id(SharedString::from(format!("rail-{i}")))
-                    .size(px(38.0))
+                    .size(px(32.0))
                     .rounded_full()
                     .flex_none()
                     .flex()
                     .items_center()
                     .justify_center()
                     .cursor_pointer()
+                    .border_1()
+                    .border_color(if active {
+                        theme::tint(theme.teal, 0.30)
+                    } else {
+                        theme::with_alpha(theme.surface_0, 0.0)
+                    })
                     .bg(if active {
-                        theme.surface_selected
+                        theme::tint(theme.teal, 0.14)
                     } else {
                         theme::with_alpha(theme.surface_0, 0.0)
                     })
@@ -1397,7 +1403,7 @@ impl SidebarView {
                             view.open_peek(i, true, cx);
                         }
                     }))
-                    .child(icon(icon_name, 19.0, if active { theme.teal } else { theme.text_secondary })),
+                    .child(icon(icon_name, 19.0, if active { theme.teal } else { theme.text_muted })),
             );
             let _ = handle;
             let _ = label;
@@ -1407,10 +1413,9 @@ impl SidebarView {
         rail = rail.child(
             div()
                 .id("rail-settings")
-                .size(px(38.0))
+                .size(px(32.0))
                 .rounded_full()
                 .flex_none()
-                .mb(px(10.0))
                 .flex()
                 .items_center()
                 .justify_center()
@@ -1421,7 +1426,7 @@ impl SidebarView {
                         open(crate::state::feedback::SettingsTabKind::General, window, cx);
                     }
                 }))
-                .child(icon("lucide/settings", 18.0, theme.text_secondary)),
+                .child(icon("lucide/settings", 18.0, theme.text_muted)),
         );
         if self.peek_open {
             // Deferred so the panel paints over the graph (the Vue peek's z-index: 8) instead of under it.
@@ -1445,6 +1450,7 @@ impl SidebarView {
         let mut panel = div()
             .flex()
             .flex_col()
+            .pt(px(16.0))
             .bg(theme.surface_0)
             .font(theme.ui_font())
             .text_size(px(13.0 * scale))
@@ -1459,7 +1465,7 @@ impl SidebarView {
                 .h_full()
                 .border_r_1()
                 .border_color(theme.line)
-                .shadow_lg()
+                .shadow(vec![gpui::BoxShadow::new(px(0.0), px(12.0), theme.shadow).blur_radius(px(32.0))])
         } else {
             panel.w_full().h_full()
         };
@@ -1467,15 +1473,17 @@ impl SidebarView {
         let all_collapsed =
             !ui.sidebar_sections.local && !ui.sidebar_sections.remote && !ui.sidebar_sections.tags && !ui.sidebar_sections.stashes;
         let toolbar = div()
-            .h(px(36.0))
-            .px(px(6.0))
+            .h(px(28.0))
+            .mx(px(18.0))
+            .mb(px(18.0))
             .flex()
             .items_center()
-            .gap_1()
+            .gap(px(10.0))
             .flex_none()
             .child(
                 div()
-                    .size(px(22.0))
+                    .size(px(28.0))
+                    .rounded(px(8.0))
                     .flex_none()
                     .child(img(LOGO_PATH).w_full().h_full()),
             )
@@ -1483,22 +1491,24 @@ impl SidebarView {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .h(px(26.0))
-                    .px(px(8.0))
+                    .h(px(28.0))
+                    .px(px(12.0))
                     .rounded_full()
-                    .bg(theme.surface_2)
+                    .bg(theme.surface_1)
                     .border_1()
-                    .border_color(theme.line)
+                    .border_color(theme.line_soft)
                     .flex()
                     .items_center()
-                    .gap_1()
+                    .gap(px(6.0))
+                    .text_size(px(11.5 * scale))
+                    .text_color(theme.text)
                     .child(icon("lucide/search", 12.0, theme.text_muted))
-                    .child(div().flex_1().min_w_0().child(self.search_input.clone())),
+                    .child(div().flex_1().min_w_0().h_full().child(self.search_input.clone())),
             )
             .child(
                 div()
                     .id("sidebar-collapse-all")
-                    .size(px(26.0))
+                    .size(px(28.0))
                     .rounded_full()
                     .flex_none()
                     .flex()
@@ -1527,88 +1537,85 @@ impl SidebarView {
         let on_settings = self.on_settings.clone();
         // Update button (Vue `.update-version-btn`): green icon button that
         // appears only while an update is available / downloading / staged.
-        let updater_btn = {
+        let updater_btn: Option<gpui::AnyElement> = {
             let updater = self.updater.clone();
             match self.updater.read(cx).status.clone() {
-                UpdateStatus::Available { tag, html_url, .. } => div()
-                    .id("sidebar-update-btn")
-                    .size(px(28.0))
-                    .rounded_full()
-                    .bg(theme::tint(theme.green, 0.18))
-                    .border_1()
-                    .border_color(theme::tint(theme.green, 0.45))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .cursor_pointer()
-                    .hover(move |style| style.bg(theme::tint(theme.green, 0.30)))
-                    .on_click(cx.listener(move |_view, _ev: &gpui::ClickEvent, _w, cx| {
-                        updater.update(cx, |store, cx| store.download(tag.clone(), html_url.clone(), cx));
-                    }))
-                    .child(icon("lucide/circle-arrow-up", 15.0, theme.green))
-                    .into_any_element(),
-                UpdateStatus::Downloading { pct, .. } => div()
-                    .id("sidebar-update-btn")
-                    .relative()
-                    .size(px(28.0))
-                    .rounded_full()
-                    .bg(theme::tint(theme.green, 0.18))
-                    .border_1()
-                    .border_color(theme::tint(theme.green, 0.45))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(icon("lucide/loader-circle", 15.0, theme.green))
-                    .child(
-                        div()
-                            .absolute()
-                            .left_0()
-                            .right_0()
-                            .bottom(px(1.0))
-                            .text_size(px(8.0))
-                            .text_center()
-                            .text_color(theme.green)
-                            .child(format!("{pct}")),
-                    )
-                    .into_any_element(),
-                UpdateStatus::Downloaded { .. } => div()
-                    .id("sidebar-update-btn")
-                    .size(px(28.0))
-                    .rounded_full()
-                    .bg(theme::tint(theme.green, 0.18))
-                    .border_1()
-                    .border_color(theme::tint(theme.green, 0.45))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .cursor_pointer()
-                    .hover(move |style| style.bg(theme::tint(theme.green, 0.30)))
-                    .on_click(cx.listener(move |_view, _ev: &gpui::ClickEvent, _w, cx| {
-                        updater.update(cx, |store, cx| store.install(cx));
-                    }))
-                    .child(icon("lucide/rotate-cw", 15.0, theme.green))
-                    .into_any_element(),
-                _ => div().into_any_element(),
+                UpdateStatus::Available { tag, html_url, .. } => Some(
+                    div()
+                        .id("sidebar-update-btn")
+                        .size(px(28.0))
+                        .rounded_full()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .cursor_pointer()
+                        .hover(move |style| style.bg(theme.surface_hover))
+                        .on_click(cx.listener(move |_view, _ev: &gpui::ClickEvent, _w, cx| {
+                            updater.update(cx, |store, cx| store.download(tag.clone(), html_url.clone(), cx));
+                        }))
+                        .child(icon("lucide/circle-arrow-up", 17.0, theme.green))
+                        .into_any_element(),
+                ),
+                UpdateStatus::Downloading { pct, .. } => Some(
+                    div()
+                        .id("sidebar-update-btn")
+                        .relative()
+                        .size(px(28.0))
+                        .rounded_full()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(icon("lucide/loader-circle", 17.0, theme.green))
+                        .child(
+                            div()
+                                .absolute()
+                                .left_0()
+                                .right_0()
+                                .bottom(px(0.0))
+                                .text_size(px(8.0))
+                                .text_center()
+                                .text_color(theme.green)
+                                .child(format!("{pct}")),
+                        )
+                        .into_any_element(),
+                ),
+                UpdateStatus::Downloaded { .. } => Some(
+                    div()
+                        .id("sidebar-update-btn")
+                        .size(px(28.0))
+                        .rounded_full()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .cursor_pointer()
+                        .hover(move |style| style.bg(theme.surface_hover))
+                        .on_click(cx.listener(move |_view, _ev: &gpui::ClickEvent, _w, cx| {
+                            updater.update(cx, |store, cx| store.install(cx));
+                        }))
+                        .child(icon("lucide/rotate-cw", 17.0, theme.green))
+                        .into_any_element(),
+                ),
+                _ => None,
             }
         };
-        let bottom = div()
-            .h(px(38.0))
-            .px(px(8.0))
+        let mut bottom = div()
+            .mt_auto()
+            .mx(px(6.0))
+            .px(px(4.0))
+            .py(px(8.0))
             .flex()
             .items_center()
-            .gap_2()
+            .gap(px(4.0))
             .flex_none()
-            .border_t_1()
-            .border_color(theme.line_soft)
             .child(
                 div()
                     .id("sidebar-zoom-btn")
-                    .h(px(26.0))
-                    .px(px(8.0))
+                    .h(px(28.0))
+                    .px(px(11.0))
                     .rounded_full()
                     .flex()
                     .items_center()
-                    .gap_1()
+                    .gap(px(6.0))
                     .cursor_pointer()
                     .hover(move |style| style.bg(theme.surface_hover))
                     .on_click(cx.listener(move |view, _ev, window, cx| {
@@ -1652,18 +1659,31 @@ impl SidebarView {
                         });
                         let _ = zoom_entity.clone();
                     }))
-                    .child(icon("lucide/zoom-in", 14.0, theme.text_secondary))
-                    .child(div().text_size(px(12.0 * scale)).text_color(theme.text_secondary).child(format!("{}%", ui.zoom)))
+                    .child(icon("lucide/zoom-in", 15.0, theme.text_secondary))
+                    .child(
+                        div()
+                            .text_size(px(11.0 * scale))
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .text_color(theme.text_secondary)
+                            .child(format!("{}%", ui.zoom)),
+                    )
                     .child(icon("lucide/chevron-up", 12.0, theme.text_muted)),
             )
             .child(div().flex_1())
-            .child(updater_btn)
+            .child(div().w(px(1.0)).h(px(15.0)).flex_none().bg(theme.line_soft))
             .child(
                 div()
-                    .text_size(px(11.0 * scale))
+                    .text_size(px(10.0 * scale))
                     .text_color(theme.text_muted)
                     .child(format!("Version: {}", env!("CARGO_PKG_VERSION"))),
-            )
+            );
+        if let Some(btn) = updater_btn {
+            bottom = bottom
+                .child(div().w(px(1.0)).h(px(15.0)).flex_none().bg(theme.line_soft))
+                .child(btn);
+        }
+        bottom = bottom
+            .child(div().w(px(1.0)).h(px(15.0)).flex_none().bg(theme.line_soft))
             .child(
                 div()
                     .id("sidebar-settings-btn")
@@ -1679,7 +1699,7 @@ impl SidebarView {
                             open(crate::state::feedback::SettingsTabKind::General, window, cx);
                         }
                     }))
-                    .child(icon("lucide/settings", 15.0, theme.text_secondary)),
+                    .child(icon("lucide/settings-2", 17.0, theme.text_secondary)),
             );
         panel = panel.child(bottom);
         panel
@@ -1707,10 +1727,13 @@ impl SidebarView {
             .and_then(|m| m.get(SECTION_KEYS[section]))
             .copied();
         let mut sec = div().flex().flex_col().min_h_0();
+        if section > 0 {
+            sec = sec.border_t_1().border_color(theme.line_soft);
+        }
         sec = if expanded {
             match pinned {
                 Some(h) => sec.h(px(h)).flex_none(),
-                None => sec.flex_1(),
+                None => sec.flex_1().min_h(px(72.0)),
             }
         } else {
             sec.flex_none()
@@ -1720,13 +1743,13 @@ impl SidebarView {
         let mut header = div()
             .id(SharedString::from(format!("sidebar-section-{section}")))
             .h(px(30.0))
-            .px(px(10.0))
+            .pl(px(15.0))
+            .pr(px(8.0))
             .flex()
             .items_center()
-            .gap_1()
+            .gap(px(3.0))
             .flex_none()
             .cursor_pointer()
-            .hover(move |style| style.bg(theme.surface_hover))
             .on_click(cx.listener(move |view, _ev, _w, cx| {
                 let now = !view.section_expanded(cx, section);
                 view.set_section_expanded(section, now, cx);
@@ -1735,15 +1758,17 @@ impl SidebarView {
             .child(icon(toggle_icon, 13.0, theme.text_muted))
             .child(
                 div()
-                    .text_size(px(11.0 * scale))
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .text_color(theme.text_secondary)
+                    .text_size(px(10.0 * scale))
+                    .font_weight(gpui::FontWeight::BOLD)
+                    .text_color(theme.text_muted)
                     .child(SECTION_TITLES[section].to_string()),
             )
             .child(div().flex_1())
             .child(
                 div()
-                    .text_size(px(11.0 * scale))
+                    .mr(px(10.0))
+                    .text_size(px(10.0 * scale))
+                    .font_weight(gpui::FontWeight::MEDIUM)
                     .text_color(theme.text_muted)
                     .child(count.to_string()),
             );
@@ -1753,13 +1778,15 @@ impl SidebarView {
                 div()
                     .id("sidebar-remote-settings")
                     .size(px(22.0))
+                    .mr(px(8.0))
                     .rounded_full()
                     .flex()
                     .items_center()
                     .justify_center()
                     .cursor_pointer()
-                    .hover(move |style| style.bg(theme.surface_hover))
+                    .hover(move |style| style.bg(theme::tint(theme.teal, 0.15)))
                     .on_click(cx.listener(move |_view, _ev, window, cx| {
+                        cx.stop_propagation();
                         if let Some(open) = &on_settings {
                             open(crate::state::feedback::SettingsTabKind::Remotes, window, cx);
                         }
@@ -1774,20 +1801,22 @@ impl SidebarView {
                 div()
                     .id("sidebar-tags-refresh")
                     .size(px(22.0))
+                    .mr(px(8.0))
                     .rounded_full()
                     .flex()
                     .items_center()
                     .justify_center()
                     .cursor_pointer()
-                    .hover(move |style| style.bg(theme.surface_hover))
+                    .hover(move |style| style.bg(theme::tint(theme.orange, 0.15)))
                     .on_click(cx.listener(move |_view, _ev, _w, cx| {
+                        cx.stop_propagation();
                         let e = tags_entity.clone();
                         let _ = e.update(cx, |v, cx| v.refresh_tags_flow(cx));
                     }))
                     .child(icon(
                         "lucide/rotate-cw",
                         13.0,
-                        if refreshing { theme.text_muted } else { theme.text_secondary },
+                        if refreshing { theme.text_muted } else { theme.orange },
                     )),
             );
         }
@@ -1813,6 +1842,7 @@ impl SidebarView {
             .flex_1()
             .min_h_0()
             .relative()
+            .pb(px(6.0))
             .track_focus(&self.focus_handles[section].clone())
             .on_key_down(cx.listener(move |view, ev: &KeyDownEvent, window, cx| {
                 view.on_section_key(section, ev, window, cx);
@@ -1830,9 +1860,9 @@ impl SidebarView {
             REMOTE if snap.branches.as_ref().map(|b| b.remote.is_empty()) == Some(true) => {
                 return body_h.child(
                     div()
-                        .px(px(12.0))
-                        .py(px(8.0))
-                        .text_size(px(12.0 * scale))
+                        .px(px(16.0))
+                        .py(px(6.0))
+                        .text_size(px(11.0 * scale))
                         .text_color(theme.text_muted)
                         .child(if snap.has_remote {
                             "Fetch a remote to see branches".to_string()
@@ -1844,9 +1874,9 @@ impl SidebarView {
             TAGS if snap.tags.is_empty() && !snap.loading_remote_tags => {
                 return body_h.child(
                     div()
-                        .px(px(12.0))
-                        .py(px(8.0))
-                        .text_size(px(12.0 * scale))
+                        .px(px(16.0))
+                        .py(px(6.0))
+                        .text_size(px(11.0 * scale))
                         .text_color(theme.text_muted)
                         .child("No tags yet".to_string()),
                 );
@@ -1854,9 +1884,9 @@ impl SidebarView {
             STASHES if snap.stashes.is_empty() => {
                 return body_h.child(
                     div()
-                        .px(px(12.0))
-                        .py(px(8.0))
-                        .text_size(px(12.0 * scale))
+                        .px(px(16.0))
+                        .py(px(6.0))
+                        .text_size(px(11.0 * scale))
                         .text_color(theme.text_muted)
                         .child("No stashes".to_string()),
                 );
@@ -1866,9 +1896,9 @@ impl SidebarView {
         if section == TAGS && snap.loading_remote_tags && snap.tags.is_empty() {
             return body_h.child(
                 div()
-                    .px(px(12.0))
-                    .py(px(8.0))
-                    .text_size(px(12.0 * scale))
+                    .px(px(16.0))
+                    .py(px(6.0))
+                    .text_size(px(11.0 * scale))
                     .text_color(theme.text_muted)
                     .child("Loading remote tags…".to_string()),
             );
@@ -1988,23 +2018,30 @@ fn sidebar_row(snap: &Rc<SidebarListSnap>, section: usize, filtered_idx: usize) 
     let Some(src) = source_index(&snap.snap, section, filtered_idx) else {
         return div()
             .id(SharedString::from(format!("sidebar-row-{section}-{filtered_idx}")))
-            .h(px(ROW_H * scale));
+            .h(px(34.0 * scale));
     };
     let entity = snap.entity.clone();
     let snap_entity_clone = snap.entity.clone();
     let focused = snap.focus_idx == Some(filtered_idx);
+    let total_h = if section == STASHES { 36.0 } else { 34.0 };
+    let outer = div()
+        .id(SharedString::from(format!("sidebar-row-wrap-{section}-{filtered_idx}")))
+        .h(px(total_h * scale))
+        .px(px(6.0))
+        .py(px(2.0));
     let mut row = div()
         .id(SharedString::from(format!("sidebar-row-{section}-{filtered_idx}")))
-        .h(px(ROW_H * scale))
-        .mx(px(6.0))
-        .px(px(8.0))
+        .h_full()
+        .w_full()
+        .pl(px(9.0))
+        .pr(px(11.0))
         .rounded_full()
         .flex()
         .items_center()
-        .gap_2()
+        .gap(px(8.0))
         .cursor_pointer()
         .bg(if focused {
-            theme.surface_selected
+            theme::mix(theme.surface_1, theme.teal, 0.14)
         } else {
             theme::with_alpha(theme.surface_0, 0.0)
         })
@@ -2030,9 +2067,7 @@ fn sidebar_row(snap: &Rc<SidebarListSnap>, section: usize, filtered_idx: usize) 
         LOCAL => {
             let branch = &snap.snap.branches.as_ref().unwrap().local[src];
             let dimmed = solo.is_some() && solo.as_deref() != Some(branch.name.as_str());
-            let text_color = if branch.current {
-                theme.text
-            } else if dimmed {
+            let text_color = if dimmed {
                 theme.text_muted
             } else {
                 theme.text_secondary
@@ -2040,7 +2075,8 @@ fn sidebar_row(snap: &Rc<SidebarListSnap>, section: usize, filtered_idx: usize) 
             if branch.current {
                 row = row.child(
                     div()
-                        .size(px(7.0))
+                        .size(px(9.0))
+                        .mx(px(2.5))
                         .rounded_full()
                         .flex_none()
                         .bg(snap.snap.tab_color.unwrap_or(theme.green)),
@@ -2060,6 +2096,11 @@ fn sidebar_row(snap: &Rc<SidebarListSnap>, section: usize, filtered_idx: usize) 
                     .overflow_hidden()
                     .whitespace_nowrap()
                     .text_size(px(12.0 * scale))
+                    .font_weight(if branch.current {
+                        gpui::FontWeight::SEMIBOLD
+                    } else {
+                        gpui::FontWeight::NORMAL
+                    })
                     .text_color(text_color)
                     .child(name_html),
             );
@@ -2068,8 +2109,9 @@ fn sidebar_row(snap: &Rc<SidebarListSnap>, section: usize, filtered_idx: usize) 
                     div()
                         .flex_none()
                         .flex()
-                        .gap_1()
-                        .text_size(px(11.0 * scale))
+                        .gap(px(4.0))
+                        .font(theme.mono_font())
+                        .text_size(px(10.0 * scale))
                         .child(if branch.ahead.unwrap_or(0) > 0 {
                             div()
                                 .text_color(theme.green)
@@ -2224,25 +2266,26 @@ fn sidebar_row(snap: &Rc<SidebarListSnap>, section: usize, filtered_idx: usize) 
             };
             row = row
                 .bg(if selected {
-                    theme.surface_selected
+                    theme::mix(theme.surface_1, theme.green, 0.16)
                 } else {
                     theme::with_alpha(theme.surface_0, 0.0)
                 })
-                .child(icon("lucide/archive", 13.0, theme.purple))
+                .child(icon("lucide/archive", 13.0, theme.text_muted))
                 .child(
                     div()
                         .flex_1()
                         .min_w_0()
                         .flex()
                         .flex_col()
+                        .gap(px(2.0))
                         .overflow_hidden()
                         .child(
                             div()
                                 .overflow_hidden()
                                 .whitespace_nowrap()
-                                .text_size(px(12.0 * scale))
-                                .font_weight(gpui::FontWeight::SEMIBOLD)
-                                .text_color(theme.text)
+                                .text_size(px(11.0 * scale))
+                                .font_weight(gpui::FontWeight::MEDIUM)
+                                .text_color(theme.text_secondary)
                                 .child(text),
                         )
                         .child(
@@ -2275,5 +2318,5 @@ fn sidebar_row(snap: &Rc<SidebarListSnap>, section: usize, filtered_idx: usize) 
             );
         }
     }
-    row
+    outer.child(row)
 }

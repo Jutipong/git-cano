@@ -331,11 +331,11 @@ impl RebaseEditor {
 
 fn command_color(command: &str, theme: &Theme) -> Hsla {
     match command {
-        "pick" => theme.green,
+        "pick" => theme.text_secondary,
         "reword" => theme.blue,
         "squash" => theme.purple,
-        "fixup" => theme.teal,
-        "edit" => theme.orange,
+        "fixup" => theme.orange,
+        "edit" => theme.green,
         _ => theme.red,
     }
 }
@@ -348,34 +348,37 @@ impl Render for RebaseEditor {
         let theme = theme::active(cx);
         let ui = self.ui.read(cx).clone();
         let scale = (ui.font_size as f32 / 14.0) * (ui.zoom as f32 / 100.0);
+        let card_w = 800.0f32.min((window.bounds().size.width.as_f32() - 32.0).max(320.0));
+        let plan_w = card_w * 1.3 / 2.3;
+        let card_h = (192.0 + self.entries.len().max(1) as f32 * 46.0)
+            .clamp(260.0, (window.bounds().size.height.as_f32() * 0.84).max(320.0));
         let (result_commits, orphan_fold) = self.result(cx);
         let can_start = !self.entries.is_empty() && !self.running && !orphan_fold && !result_commits.is_empty();
 
         let header = div()
             .flex()
             .items_center()
-            .gap_2()
-            .px(px(20.0))
-            .pt(px(16.0))
-            .pb(px(10.0))
+            .gap(px(9.0))
+            .px(px(15.0))
+            .py(px(12.0))
+            .border_b_1()
+            .border_color(theme.line_soft)
             .child(icon("lucide/git-branch", 17.0, theme.teal))
             .child(
                 div()
-                    .text_size(px(15.0 * scale))
+                    .text_size(px(14.0 * scale))
                     .font_weight(gpui::FontWeight::SEMIBOLD)
                     .text_color(theme.text)
                     .child("Interactive rebase onto".to_string()),
             )
             .child(
                 div()
-                    .px(px(8.0))
+                    .px(px(7.0))
                     .py(px(2.0))
-                    .rounded(px(6.0))
-                    .bg(theme.surface_2)
-                    .border_1()
-                    .border_color(theme.line)
+                    .rounded(px(4.0))
+                    .bg(theme::tint(theme.teal, 0.10))
                     .font(theme.mono_font())
-                    .text_size(px(12.0 * scale))
+                    .text_size(px(11.0 * scale))
                     .text_color(theme.teal)
                     .child(self.base_ref.clone()),
             )
@@ -395,13 +398,12 @@ impl Render for RebaseEditor {
                     .id("rebase-close")
                     .size(px(28.0))
                     .rounded_full()
-                    .border_1()
-                    .border_color(theme.line)
+                    .bg(theme::tint(theme.red, 0.08))
                     .flex()
                     .items_center()
                     .justify_center()
                     .cursor_pointer()
-                    .hover(move |style| style.bg(theme.surface_hover))
+                    .hover(move |style| style.bg(theme::tint(theme.red, 0.18)))
                     .on_click(cx.listener(|view, _ev: &gpui::ClickEvent, _w, cx| view.close(cx)))
                     .child(icon("lucide/x", 14.0, theme.red)),
             );
@@ -410,9 +412,7 @@ impl Render for RebaseEditor {
             .flex_1()
             .min_h_0()
             .flex()
-            .flex_col()
-            .px(px(20.0))
-            .pb(px(12.0));
+            .flex_col();
         if let Some(error) = &self.load_error {
             body = body.child(
                 div()
@@ -453,28 +453,31 @@ impl Render for RebaseEditor {
                 let editable = entry.command == "reword" || entry.command == "squash";
                 let cmd_color = command_color(entry.command, &theme);
                 let row = div()
+                    .group("rebase-row")
                     .flex()
                     .items_center()
-                    .gap_2()
+                    .gap(px(8.0))
+                    .min_h(px(34.0))
                     .px(px(8.0))
-                    .py(px(4.0))
-                    .rounded(px(8.0))
-                    .bg(if dropped { theme::hsla(0) } else { theme.surface_2 })
+                    .pl(px(10.0))
+                    .rounded_full()
+                    .hover(move |style| style.bg(theme.surface_3))
                     .child(
                         div()
                             .id(SharedString::from(format!("rebase-cmd-{index}")))
-                            .w(px(64.0))
+                            .w(px(70.0))
+                            .h(px(22.0))
                             .flex_none()
-                            .px(px(6.0))
-                            .py(px(2.0))
-                            .rounded(px(6.0))
+                            .rounded_full()
                             .border_1()
-                            .border_color(theme::tint(cmd_color, 0.5))
+                            .border_color(theme::tint(cmd_color, 0.38))
                             .bg(theme::tint(cmd_color, 0.14))
+                            .flex()
+                            .items_center()
+                            .justify_center()
                             .text_size(px(11.0 * scale))
-                            .font(theme.mono_font())
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
                             .text_color(cmd_color)
-                            .text_center()
                             .cursor_pointer()
                             .on_click(cx.listener(move |view, _ev: &gpui::ClickEvent, _w, cx| {
                                 view.cycle_command(cx, index);
@@ -485,14 +488,16 @@ impl Render for RebaseEditor {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .h(px(26.0))
+                            .h(px(24.0))
                             .bg(theme.surface_1)
                             .border_1()
-                            .border_color(theme.line)
-                            .rounded(px(6.0))
-                            .px(px(8.0))
+                            .border_color(theme.line_soft)
+                            .rounded_full()
+                            .px(px(10.0))
                             .flex()
                             .items_center()
+                            .text_size(px(12.0 * scale))
+                            .text_color(theme.text)
                             .child(entry.message_input.clone())
                             .into_any_element()
                     } else {
@@ -522,8 +527,10 @@ impl Render for RebaseEditor {
                         div()
                             .flex()
                             .items_center()
-                            .gap_1()
+                            .gap(px(2.0))
                             .flex_none()
+                            .invisible()
+                            .group_hover("rebase-row", |style| style.visible())
                             .child(
                                 div()
                                     .id(SharedString::from(format!("rebase-up-{index}")))
@@ -558,35 +565,64 @@ impl Render for RebaseEditor {
                 plan_list = plan_list.child(row);
             }
             let plan_pane = div()
-                .flex_1()
-                .min_w_0()
+                .w(px(plan_w))
+                .flex_none()
+                .min_h_0()
                 .flex()
                 .flex_col()
-                .gap(px(6.0))
+                .gap(px(4.0))
+                .px(px(10.0))
+                .py(px(10.0))
+                .border_r_1()
+                .border_color(theme.line_soft)
                 .child(
                     div()
-                        .text_size(px(11.0 * scale))
-                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .px(px(8.0))
+                        .pb(px(4.0))
+                        .text_size(px(10.0 * scale))
+                        .font_weight(gpui::FontWeight::BOLD)
                         .text_color(theme.text_muted)
                         .child("PLAN".to_string()),
                 )
                 .child(plan_list);
 
-            let mut result_list = div().flex().flex_col().gap(px(2.0));
-            for commit in &result_commits {
+            let total_result = result_commits.len();
+            let mut result_list = div().flex().flex_col();
+            for (i, commit) in result_commits.iter().enumerate() {
+                let is_last = i + 1 == total_result;
                 result_list = result_list.child(
                     div()
+                        .relative()
                         .flex()
-                        .items_center()
-                        .gap_2()
-                        .px(px(8.0))
-                        .py(px(5.0))
-                        .rounded(px(8.0))
-                        .child(div().size(px(8.0)).rounded_full().bg(theme.pink).flex_none())
+                        .items_start()
+                        .gap(px(10.0))
+                        .pb(px(if is_last { 0.0 } else { 12.0 }))
+                        .when(!is_last, |r| {
+                            r.child(
+                                div()
+                                    .absolute()
+                                    .left(px(7.0))
+                                    .top(px(14.0))
+                                    .bottom(px(0.0))
+                                    .w(px(2.0))
+                                    .bg(theme.teal),
+                            )
+                        })
+                        .child(
+                            div()
+                                .size(px(16.0))
+                                .flex_none()
+                                .rounded_full()
+                                .bg(theme.surface_0)
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .child(div().size(px(10.0)).rounded_full().bg(theme.teal)),
+                        )
                         .child(
                             div()
                                 .flex_1()
-                                .min_w_0()
+                                .min_w(px(0.0))
                                 .flex()
                                 .flex_col()
                                 .child(
@@ -610,29 +646,55 @@ impl Render for RebaseEditor {
             result_list = result_list.child(
                 div()
                     .flex()
-                    .items_center()
-                    .gap_2()
-                    .px(px(8.0))
-                    .py(px(5.0))
-                    .child(div().size(px(8.0)).rounded_full().bg(theme.green).flex_none())
+                    .items_start()
+                    .gap(px(10.0))
                     .child(
                         div()
-                            .text_size(px(12.0 * scale))
-                            .font(theme.mono_font())
-                            .text_color(theme.green)
-                            .child(self.base_ref.clone()),
+                            .size(px(16.0))
+                            .flex_none()
+                            .rounded_full()
+                            .bg(theme.surface_0)
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(div().size(px(10.0)).rounded_full().bg(theme.surface_hover)),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .flex()
+                            .flex_col()
+                            .child(
+                                div()
+                                    .text_size(px(12.0 * scale))
+                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                    .text_color(theme.text)
+                                    .child(self.base_ref.clone()),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(11.0 * scale))
+                                    .text_color(theme.text_muted)
+                                    .child(self.base_ref.clone()),
+                            ),
                     ),
             );
             let result_pane = div()
-                .w(px(280.0))
-                .flex_none()
+                .flex_1()
+                .min_w(px(0.0))
+                .min_h_0()
                 .flex()
                 .flex_col()
-                .gap(px(6.0))
+                .gap(px(4.0))
+                .px(px(16.0))
+                .py(px(10.0))
+                .bg(theme.surface_0)
                 .child(
                     div()
-                        .text_size(px(11.0 * scale))
-                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .pb(px(4.0))
+                        .text_size(px(10.0 * scale))
+                        .font_weight(gpui::FontWeight::BOLD)
                         .text_color(theme.text_muted)
                         .child("RESULT".to_string()),
                 )
@@ -644,7 +706,7 @@ impl Render for RebaseEditor {
                         .overflow_y_scroll()
                         .child(result_list),
                 );
-            body = body.child(div().flex_1().min_h_0().flex().gap_4().child(plan_pane).child(result_pane));
+            body = body.child(div().flex_1().min_h_0().flex().child(plan_pane).child(result_pane));
             if orphan_fold {
                 body = body.child(
                     div()
@@ -663,27 +725,44 @@ impl Render for RebaseEditor {
         let footer = div()
             .flex()
             .items_center()
-            .gap_2()
-            .px(px(20.0))
+            .gap(px(8.0))
+            .px(px(15.0))
             .py(px(10.0))
             .border_t_1()
             .border_color(theme.line_soft)
-            .child(div().flex_1())
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_size(px(11.0 * scale))
+                    .text_color(theme.text_muted)
+                    .child("edit pauses to amend · conflicts pause the rebase in the Changes panel"),
+            )
             .child(
                 div()
                     .id("rebase-cancel")
                     .h(px(28.0))
-                    .px(px(14.0))
+                    .min_w(px(78.0))
+                    .px(px(12.0))
                     .rounded_full()
                     .border_1()
                     .border_color(theme.line)
                     .bg(theme.surface_2)
                     .flex()
                     .items_center()
+                    .justify_center()
                     .cursor_pointer()
                     .text_size(px(12.0 * scale))
-                    .text_color(theme.text)
-                    .hover(move |style| style.bg(theme.surface_hover))
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .text_color(theme.text_secondary)
+                    .hover(move |style| {
+                        style
+                            .bg(theme.surface_3)
+                            .border_color(theme.text_muted)
+                            .text_color(theme.text)
+                    })
                     .on_click(cx.listener(|view, _ev: &gpui::ClickEvent, _w, cx| view.close(cx)))
                     .child("Cancel".to_string()),
             )
@@ -691,35 +770,41 @@ impl Render for RebaseEditor {
                 div()
                     .id("rebase-start")
                     .h(px(28.0))
-                    .px(px(14.0))
+                    .min_w(px(78.0))
+                    .px(px(12.0))
                     .rounded_full()
-                    .bg(if can_start { theme.teal } else { theme.surface_2 })
+                    .border_1()
+                    .border_color(theme.teal_dark)
+                    .bg(theme.teal_dark)
                     .flex()
                     .items_center()
-                    .cursor_pointer()
+                    .justify_center()
                     .text_size(px(12.0 * scale))
-                    .text_color(if can_start {
-                        theme::hsla(crate::theme::tokens::scale::ON_ACCENT)
-                    } else {
-                        theme.text_muted
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .text_color(theme::hsla(crate::theme::tokens::scale::ON_ACCENT))
+                    .when(can_start, |b| {
+                        b.cursor_pointer().hover(move |style| style.bg(theme.teal).border_color(theme.teal)).on_click(
+                            cx.listener(move |view, _ev: &gpui::ClickEvent, _w, cx| {
+                                if can_start {
+                                    view.start(cx);
+                                }
+                            }),
+                        )
                     })
-                    .on_click(cx.listener(move |view, _ev: &gpui::ClickEvent, _w, cx| {
-                        if can_start {
-                            view.start(cx);
-                        }
-                    }))
-                    .child(if self.running { "Rebasing…" } else { "Start rebase" }.to_string()),
+                    .when(!can_start, |b| b.opacity(0.4))
+                    .child(if self.running { "Rebasing." } else { "Start rebase" }.to_string()),
             );
 
         let card = div()
             .id("rebase-card")
-            .w(px(860.0f32.min((window.bounds().size.width.as_f32() - 32.0).max(320.0))))
-            .h(px(560.0f32.min((window.bounds().size.height.as_f32() - 32.0).max(320.0))))
+            .w(px(card_w))
+            .h(px(card_h))
             .flex()
             .flex_col()
-            .rounded(px(theme.radius_card.max(12.0)))
+            .overflow_hidden()
             .border_1()
-            .border_color(theme.line)
+            .border_color(theme.line_soft)
+            .shadow(vec![gpui::BoxShadow::new(px(0.0), px(18.0), theme.shadow).blur_radius(px(50.0))])
             .bg(theme.surface_1)
             .font(theme.ui_font())
             .text_size(px(13.0 * scale))

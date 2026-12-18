@@ -14,7 +14,7 @@ use crate::state::ui::UiSettings;
 use crate::state::updater::{
     GhRelease, UpdateStatus, UpdaterStore, compare_versions, fetch_releases, releases_for_app,
 };
-use crate::theme::{self};
+use crate::theme::{self, Theme};
 use crate::ui::icon::icon;
 
 fn strip_inline_markdown(line: &str) -> String {
@@ -256,14 +256,14 @@ impl Render for ChangelogModal {
 
         let mut list = div()
             .id("changelog-list")
-            .w(px(190.0))
-            .flex_none()
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
             .flex()
             .flex_col()
             .gap(px(2.0))
-            .p(px(8.0))
-            .border_r_1()
-            .border_color(theme.line_soft);
+            .px(px(10.0))
+            .pb(px(14.0));
         for (idx, release) in self.releases.iter().enumerate() {
             let is_newer = compare_versions(&release.tag, current) > 0;
             let is_installed = compare_versions(&release.tag, current) == 0;
@@ -271,15 +271,16 @@ impl Render for ChangelogModal {
             list = list.child(
                 div()
                     .id(SharedString::from(format!("changelog-item-{idx}")))
-                    .h(px(30.0))
+                    .h(px(32.0))
                     .px(px(10.0))
+                    .flex_none()
                     .rounded_full()
                     .flex()
                     .items_center()
-                    .gap_2()
+                    .gap(px(8.0))
                     .cursor_pointer()
                     .bg(if selected { theme.surface_selected } else { theme::hsla(0) })
-                    .hover(move |style| style.bg(theme.surface_hover))
+                    .when(!selected, |b| b.hover(move |style| style.bg(theme.surface_hover)))
                     .text_size(px(12.0 * scale))
                     .font(theme.mono_font())
                     .text_color(if selected { theme.text } else { theme.text_secondary })
@@ -317,15 +318,19 @@ impl Render for ChangelogModal {
         let detail: Div = if self.loading {
             div()
                 .px(px(20.0))
-                .py(px(16.0))
-                .text_size(px(12.0 * scale))
+                .pt(px(16.0))
+                .pr(px(52.0))
+                .pb(px(16.0))
+                .text_size(px(13.0 * scale))
                 .text_color(theme.text_muted)
                 .child("Loading releases…".to_string())
         } else if let Some(error) = &self.load_error {
             div()
                 .px(px(20.0))
-                .py(px(16.0))
-                .text_size(px(12.0 * scale))
+                .pt(px(16.0))
+                .pr(px(52.0))
+                .pb(px(16.0))
+                .text_size(px(13.0 * scale))
                 .text_color(theme.red)
                 .child(format!("Couldn't load releases ({error})."))
         } else if let Some(release) = self.releases.get(self.selected) {
@@ -333,71 +338,94 @@ impl Render for ChangelogModal {
             let mut col = div()
                 .flex()
                 .flex_col()
-                .gap(px(10.0))
+                .gap(px(16.0))
                 .px(px(20.0))
-                .py(px(14.0));
+                .pt(px(16.0))
+                .pr(px(52.0))
+                .pb(px(16.0));
             let title = if release.name.is_empty() {
                 release.tag.clone()
             } else {
                 release.name.clone()
             };
-            col = col.child(
+            let mut head = div().flex().flex_col().gap(px(2.0)).child(
                 div()
-                    .text_size(px(15.0 * scale))
+                    .text_size(px(16.0 * scale))
                     .font_weight(gpui::FontWeight::SEMIBOLD)
                     .text_color(theme.text)
                     .child(title),
             );
             if !release.published_at.is_empty() {
-                col = col.child(
+                head = head.child(
                     div()
-                        .text_size(px(11.0 * scale))
+                        .text_size(px(12.0 * scale))
                         .text_color(theme.text_muted)
                         .child(release.published_at.chars().take(10).collect::<String>()),
                 );
             }
+            col = col.child(head);
             for (area, groups) in &sections {
+                let mut area_col = div().flex().flex_col().gap(px(8.0));
                 if !area.is_empty() {
-                    col = col.child(
+                    area_col = area_col.child(
                         div()
-                            .pt(px(6.0))
-                            .text_size(px(12.0 * scale))
+                            .text_size(px(13.0 * scale))
                             .font_weight(gpui::FontWeight::SEMIBOLD)
                             .text_color(theme.text)
                             .child(area.clone()),
                     );
                 }
                 for (kind, items) in groups {
+                    let lower = kind.to_lowercase();
+                    let tone = if lower.contains("breaking") {
+                        theme.red
+                    } else if lower.contains("fix") || lower.contains("bug") {
+                        theme.orange
+                    } else {
+                        theme.green
+                    };
+                    let mut group_col = div().flex().flex_col().gap(px(4.0));
                     if !kind.is_empty() {
-                        col = col.child(
+                        group_col = group_col.child(
                             div()
-                                .text_size(px(11.0 * scale))
-                                .font_weight(gpui::FontWeight::SEMIBOLD)
-                                .text_color(theme.text_muted)
-                                .child(kind.clone()),
+                                .text_size(px(10.0 * scale))
+                                .font_weight(gpui::FontWeight::BOLD)
+                                .text_color(tone)
+                                .child(kind.to_uppercase()),
                         );
                     }
                     for item in items {
-                        col = col.child(
+                        group_col = group_col.child(
                             div()
                                 .flex()
-                                .gap_2()
-                                .child(div().text_color(theme.teal).child("•".to_string()))
+                                .items_start()
+                                .gap(px(7.0))
+                                .child(
+                                    div()
+                                        .flex_none()
+                                        .mt(px(6.0))
+                                        .size(px(6.0))
+                                        .rounded_full()
+                                        .bg(tone),
+                                )
                                 .child(
                                     div()
                                         .flex_1()
-                                        .text_size(px(12.0 * scale))
+                                        .min_w(px(0.0))
+                                        .text_size(px(13.0 * scale))
                                         .text_color(theme.text_secondary)
                                         .child(item.clone()),
                                 ),
                         );
                     }
+                    area_col = area_col.child(group_col);
                 }
+                col = col.child(area_col);
             }
             if sections.is_empty() {
                 col = col.child(
                     div()
-                        .text_size(px(12.0 * scale))
+                        .text_size(px(13.0 * scale))
                         .text_color(theme.text_muted)
                         .child("No release notes.".to_string()),
                 );
@@ -406,8 +434,10 @@ impl Render for ChangelogModal {
         } else {
             div()
                 .px(px(20.0))
-                .py(px(16.0))
-                .text_size(px(12.0 * scale))
+                .pt(px(16.0))
+                .pr(px(52.0))
+                .pb(px(16.0))
+                .text_size(px(13.0 * scale))
                 .text_color(theme.text_muted)
                 .child("No 3.x releases yet.".to_string())
         };
@@ -432,32 +462,63 @@ impl Render for ChangelogModal {
             UpdateStatus::Downloaded { .. } => "Install & restart".to_string(),
             _ => "Download update".to_string(),
         };
-        let footer = div()
+        let selected_url = self
+            .releases
+            .get(self.selected)
+            .map(|r| r.html_url.clone())
+            .filter(|u| !u.is_empty());
+        let base_btn = |theme: &Theme, scale: f32| {
+            div()
+                .h(px(28.0))
+                .px(px(12.0))
+                .rounded_full()
+                .border_1()
+                .border_color(theme.line)
+                .bg(theme.surface_2)
+                .flex()
+                .items_center()
+                .justify_center()
+                .gap(px(6.0))
+                .cursor_pointer()
+                .text_size(px(12.0 * scale))
+                .font_weight(gpui::FontWeight::SEMIBOLD)
+                .text_color(theme.text_secondary)
+                .hover(move |style| {
+                    style
+                        .bg(theme.surface_3)
+                        .border_color(theme.text_muted)
+                        .text_color(theme.text)
+                })
+        };
+        let mut footer = div()
             .flex()
             .items_center()
-            .gap_2()
-            .px(px(20.0))
-            .py(px(10.0))
+            .gap(px(8.0))
+            .px(px(16.0))
+            .py(px(11.0))
+            .flex_none()
             .border_t_1()
-            .border_color(theme.line_soft)
-            .child(div().flex_1());
+            .border_color(theme.line_soft);
+        if let Some(url) = selected_url {
+            footer = footer.child(
+                base_btn(&theme, scale)
+                    .id("changelog-github")
+                    .child(icon("lucide/external-link", 13.0, theme.text_secondary))
+                    .on_click(move |_ev, _w, _cx: &mut gpui::App| {
+                        let _ = crate::views::preview::os_open_url(&url);
+                    })
+                    .child("View on GitHub".to_string()),
+            );
+        }
+        footer = footer.child(div().flex_1());
+        let close_btn_style = |theme: &Theme, scale: f32| {
+            base_btn(theme, scale)
+        };
         let footer = if has_newer {
             footer
                 .child(
-                    div()
+                    base_btn(&theme, scale)
                         .id("changelog-later")
-                        .h(px(28.0))
-                        .px(px(14.0))
-                        .rounded_full()
-                        .border_1()
-                        .border_color(theme.line)
-                        .bg(theme.surface_2)
-                        .flex()
-                        .items_center()
-                        .cursor_pointer()
-                        .text_size(px(12.0 * scale))
-                        .text_color(theme.text)
-                        .hover(move |style| style.bg(theme.surface_hover))
                         .on_click(cx.listener(|view, _ev: &gpui::ClickEvent, _w, cx| view.close(cx)))
                         .child("Later".to_string()),
                 )
@@ -465,14 +526,19 @@ impl Render for ChangelogModal {
                     div()
                         .id("changelog-download")
                         .h(px(28.0))
-                        .px(px(14.0))
+                        .px(px(12.0))
                         .rounded_full()
-                        .bg(theme.green)
+                        .border_1()
+                        .border_color(theme.teal_dark)
+                        .bg(theme.teal_dark)
                         .flex()
                         .items_center()
+                        .justify_center()
                         .cursor_pointer()
                         .text_size(px(12.0 * scale))
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
                         .text_color(theme::hsla(crate::theme::tokens::scale::ON_ACCENT))
+                        .hover(move |style| style.bg(theme.teal).border_color(theme.teal))
                         .on_click(cx.listener(move |view, _ev: &gpui::ClickEvent, _w, cx| {
                             let updater = view.updater.clone();
                             match updater.read(cx).status.clone() {
@@ -493,69 +559,72 @@ impl Render for ChangelogModal {
                 )
         } else {
             footer.child(
-                div()
+                close_btn_style(&theme, scale)
                     .id("changelog-close")
-                    .h(px(28.0))
-                    .px(px(14.0))
-                    .rounded_full()
-                    .bg(theme.teal)
-                    .flex()
-                    .items_center()
-                    .cursor_pointer()
-                    .text_size(px(12.0 * scale))
-                    .text_color(theme::hsla(crate::theme::tokens::scale::ON_ACCENT))
                     .on_click(cx.listener(|view, _ev: &gpui::ClickEvent, _w, cx| view.close(cx)))
                     .child("Close".to_string()),
             )
         };
 
-        let header = div()
+        let nav_col = div()
+            .w(px(190.0))
+            .flex_none()
+            .min_h_0()
             .flex()
-            .items_center()
-            .gap_2()
-            .px(px(20.0))
-            .pt(px(16.0))
-            .pb(px(10.0))
+            .flex_col()
+            .bg(theme.surface_0)
+            .border_r_1()
+            .border_color(theme.line_soft)
             .child(
                 div()
-                    .flex_1()
-                    .text_size(px(16.0 * scale))
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .px(px(18.0))
+                    .pt(px(16.0))
+                    .pb(px(16.0))
+                    .flex_none()
+                    .text_size(px(13.0 * scale))
                     .text_color(theme.text)
                     .child("What's new".to_string()),
             )
-            .child(
-                div()
-                    .id("changelog-x")
-                    .size(px(28.0))
-                    .rounded_full()
-                    .border_1()
-                    .border_color(theme.line)
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .cursor_pointer()
-                    .hover(move |style| style.bg(theme.surface_hover))
-                    .on_click(cx.listener(|view, _ev: &gpui::ClickEvent, _w, cx| view.close(cx)))
-                    .child(icon("lucide/x", 14.0, theme.text_secondary)),
-            );
+            .child(list);
 
-        let content = div()
+        let detail_col = div()
             .flex_1()
+            .min_w(px(0.0))
             .min_h_0()
             .flex()
-            .child(list)
-            .child(detail_scroll);
+            .flex_col()
+            .child(detail_scroll)
+            .child(footer);
+
+        let close_btn = div()
+            .id("changelog-x")
+            .absolute()
+            .top(px(14.0))
+            .right(px(14.0))
+            .size(px(28.0))
+            .rounded_full()
+            .bg(theme::tint(theme.red, 0.08))
+            .flex()
+            .items_center()
+            .justify_center()
+            .cursor_pointer()
+            .hover(move |style| style.bg(theme::tint(theme.red, 0.18)))
+            .on_click(cx.listener(|view, _ev: &gpui::ClickEvent, _w, cx| view.close(cx)))
+            .child(icon("lucide/x", 14.0, theme.red));
 
         let card = div()
             .id("changelog-card")
-            .w(px(720.0f32.min((window.bounds().size.width.as_f32() - 32.0).max(320.0))))
-            .h(px(520.0f32.min((window.bounds().size.height.as_f32() - 32.0).max(320.0))))
+            .relative()
+            .w(px(740.0f32.min((window.bounds().size.width.as_f32() - 32.0).max(320.0))))
+            .h(px(500.0f32.min((window.bounds().size.height.as_f32() - 32.0).max(320.0))))
             .flex()
-            .flex_col()
+            .overflow_hidden()
             .rounded(px(theme.radius_card.max(12.0)))
             .border_1()
             .border_color(theme.line)
+            .shadow(vec![
+                gpui::BoxShadow::new(px(0.0), px(24.0), theme.shadow).blur_radius(px(80.0)),
+            ])
             .bg(theme.surface_1)
             .font(theme.ui_font())
             .text_size(px(13.0 * scale))
@@ -567,9 +636,9 @@ impl Render for ChangelogModal {
                     view.close(cx);
                 }
             }))
-            .child(header)
-            .child(content)
-            .child(footer);
+            .child(nav_col)
+            .child(detail_col)
+            .child(close_btn);
 
         div()
             .id("changelog-overlay")

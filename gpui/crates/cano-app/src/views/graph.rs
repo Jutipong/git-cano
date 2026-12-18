@@ -1158,7 +1158,7 @@ fn graph_row(
             div()
                 .absolute()
                 .left(px(geo.node_x - 14.0))
-                .top(px(1.0))
+                .top(px(0.0))
                 .size(px(28.0))
                 .rounded_full()
                 .border_2()
@@ -1170,7 +1170,7 @@ fn graph_row(
         div()
             .absolute()
             .left(px(geo.node_x - 10.0))
-            .top(px(5.0))
+            .top(px((ROW_H - 20.0) / 2.0))
             .size(px(20.0))
             .rounded_full()
             .bg(avatar_color)
@@ -1186,14 +1186,14 @@ fn graph_row(
     let has_body = commit.has_body == Some(true);
     let expanded = snapshot.expanded_hash.as_deref() == Some(commit.hash.as_str());
 
-    let mut subject_row = div().flex_1().min_w_0().flex().items_center().gap_1().overflow_hidden().pr(px(10.0));
+    let mut subject_row = div().flex_1().min_w_0().flex().items_center().gap(px(6.0)).overflow_hidden();
     if !chips.is_empty() {
-        subject_row = subject_row.child(div().flex_none().flex().items_center().gap_1().overflow_hidden().children(chips));
+        subject_row = subject_row.child(div().flex_none().flex().items_center().gap(px(3.0)).overflow_hidden().children(chips));
     }
     subject_row = subject_row.child(
         div()
             .flex_initial()
-            .min_w_0()
+            .min_w(px(0.0))
             .overflow_hidden()
             .whitespace_nowrap()
             .text_size(px(13.0 * snapshot.scale))
@@ -1225,16 +1225,17 @@ fn graph_row(
     }
     let menu_commit = commit.clone();
     let menu_entity = entity.clone();
-    let mut row = div()
+    let row = div()
         .id(SharedString::from(format!("graph-row-{idx}")))
         .relative()
         .w_full()
         .h(px(ROW_H))
+        .px(px(12.0))
         .flex()
         .items_center()
         .cursor_pointer()
-        .bg(if selected { theme.surface_selected } else { theme::with_alpha(theme.surface_0, 0.0) })
-        .hover(move |style| style.bg(theme.surface_hover))
+        .border_b_1()
+        .border_color(theme.line_soft)
         .on_click(move |_ev, window, cx| {
             let handle = focus_handle.clone();
             let _ = entity.update(cx, |view, cx| {
@@ -1247,11 +1248,29 @@ fn graph_row(
                 view.open_commit_menu(window, cx, menu_commit.clone(), ev.position.x.as_f32(), ev.position.y.as_f32());
             });
         })
-        .child(lane_cell)
+        .child(lane_cell);
+
+    // Subject/author/date band: flush against the lane column, rounded right edge
+    // (`.graph-row::after` in modern-ui.css).
+    let mut band = div()
+        .flex_1()
+        .min_w_0()
+        .h(px(ROW_H - 4.0))
+        .mr(px(6.0))
+        .rounded(px(6.0))
+        .flex()
+        .items_center()
+        .gap(px(2.0))
+        .bg(if selected {
+            theme::tint(lane_color, 0.14)
+        } else {
+            theme::with_alpha(theme.surface_0, 0.0)
+        })
+        .hover(move |style| style.bg(theme::tint(lane_color, 0.14)))
         .child(subject_row);
 
     if let Some(w) = snapshot.author_w {
-        row = row.child(
+        band = band.child(
             div()
                 .flex_none()
                 .w(px(w))
@@ -1264,10 +1283,12 @@ fn graph_row(
         );
     }
     if let Some(w) = snapshot.hash_w {
-        row = row.child(
+        band = band.child(
             div()
                 .flex_none()
                 .w(px(w))
+                .flex()
+                .justify_center()
                 .overflow_hidden()
                 .whitespace_nowrap()
                 .font(theme.mono_font())
@@ -1277,10 +1298,12 @@ fn graph_row(
         );
     }
     if let Some(w) = snapshot.date_w {
-        row = row.child(
+        band = band.child(
             div()
                 .flex_none()
                 .w(px(w))
+                .flex()
+                .justify_center()
                 .overflow_hidden()
                 .whitespace_nowrap()
                 .text_size(px(11.0 * snapshot.scale))
@@ -1288,7 +1311,7 @@ fn graph_row(
                 .child(format_date_pattern(&commit.date, &snapshot.date_pattern)),
         );
     }
-    row
+    row.child(band)
 }
 
 impl Render for GraphView {
@@ -1321,7 +1344,17 @@ impl Render for GraphView {
         } else {
             gpui::font(ui_snap.ui_font_family.trim())
         };
-        let author_w = if ui_snap.commit_columns.author {
+        // Electron keeps a 590px minimum row width and clips the author/hash/date columns in a narrow
+        // center column (horizontal scroll); GPUI rows span the card, so hide those columns instead of
+        // letting them collide with the subject.
+        let graph_view_w = {
+            let win_w = window.bounds().size.width.as_f32();
+            let widths = crate::views::panel_layout::compute_panel_widths(win_w, ui_snap.sidebar_width, ui_snap.right_panel_width);
+            let sidebar_w = if ui_snap.sidebar_mini { 64.0 } else { widths.sidebar };
+            win_w - crate::views::panel_layout::PANEL_CHROME_WIDTH - sidebar_w - widths.right
+        };
+        let show_columns = graph_view_w >= 560.0;
+        let author_w = if ui_snap.commit_columns.author && show_columns {
             let mut seen: std::collections::HashSet<&str> = std::collections::HashSet::new();
             let mut widest = 0.0f32;
             for commit in commits_arc.iter() {
@@ -1338,7 +1371,7 @@ impl Render for GraphView {
         } else {
             ui_snap.commit_date_format.clone()
         };
-        let date_w = if ui_snap.commit_columns.date {
+        let date_w = if ui_snap.commit_columns.date && show_columns {
             let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
             let mut widest = 0.0f32;
             for commit in commits_arc.iter() {
@@ -1351,7 +1384,7 @@ impl Render for GraphView {
         } else {
             None
         };
-        let hash_w = if ui_snap.commit_columns.hash {
+        let hash_w = if ui_snap.commit_columns.hash && show_columns {
             let sample = commits_arc.first().map(|c| c.short_hash.clone()).unwrap_or_else(|| "abcdef12345".to_string());
             Some((self.measure(window, &sample, theme.mono_font(), 11.0 * scale) + 10.0 * scale).max(HASH_MIN_W * scale))
         } else {
@@ -1416,6 +1449,7 @@ impl Render for GraphView {
             .relative()
             .flex_1()
             .min_h_0()
+            .pt(px(6.0))
             .flex_col()
             .key_context("CommitGraph")
             .track_focus(&self.focus_handle.clone())
@@ -1505,18 +1539,19 @@ impl GraphView {
         };
         let mut bar = div()
             .h(px(38.0))
-            .px(px(12.0))
+            .pl(px(14.0))
+            .pr(px(8.0))
             .flex_none()
             .flex()
             .items_center()
-            .gap_2()
-            .bg(theme.canvas)
+            .gap(px(10.0))
+            .bg(theme::mix(theme.surface_1, theme.surface_0, 0.72))
             .border_b_1()
             .border_color(theme.line_soft)
             .child(
                 div()
-                    .text_size(px(14.0 * scale))
-                    .font_weight(gpui::FontWeight::BOLD)
+                    .text_size(px(13.0 * scale))
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
                     .text_color(theme.text)
                     .child("History"),
             )
@@ -1527,17 +1562,20 @@ impl GraphView {
             let entity2 = entity.clone();
             search = search.child(
                 div()
-                    .w(px(230.0))
+                    .w(px(220.0))
                     .h(px(28.0))
-                    .px(px(10.0))
+                    .px(px(12.0))
                     .rounded_full()
                     .bg(theme.surface_1)
                     .border_1()
-                    .border_color(theme.line)
+                    .border_color(theme.line_soft)
                     .flex()
                     .items_center()
-                    .gap_1()
-                    .child(div().flex_1().min_w_0().child(self.search_input.clone()))
+                    .gap(px(6.0))
+                    .text_size(px(12.0 * scale))
+                    .text_color(theme.text)
+                    .child(icon("lucide/search", 13.0, theme.text_muted))
+                    .child(div().flex_1().min_w_0().h_full().child(self.search_input.clone()))
                     .child(
                         div()
                             .id("graph-search-clear")
@@ -1564,10 +1602,9 @@ impl GraphView {
             search = search.child(
                 div()
                     .id("graph-search-btn")
-                    .size(px(28.0))
+                    .group("graph-icon-btn")
+                    .size(px(24.0))
                     .rounded_full()
-                    .border_1()
-                    .border_color(theme.line)
                     .flex()
                     .items_center()
                     .justify_center()
@@ -1581,7 +1618,10 @@ impl GraphView {
                         let handle = search_input_entity.focus_handle(cx);
                         window.focus(&handle, cx);
                     })
-                    .child(icon("lucide/search", 14.0, theme.text_secondary)),
+                    .child(
+                        icon("lucide/search", 14.0, theme.text_muted)
+                            .group_hover("graph-icon-btn", move |style| style.text_color(theme.text)),
+                    ),
             );
         }
 
@@ -1630,70 +1670,75 @@ impl GraphView {
             .unwrap_or(0);
         let live_color = if terminal_count > 0 { theme.green } else { theme.text_secondary };
 
-        bar = bar
-            .child(div().flex_1())
-            .child(search)
+        let settings_btn = div()
+            .id("graph-settings-btn")
+            .group("graph-icon-btn-2")
+            .size(px(24.0))
+            .rounded_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .cursor_pointer()
+            .hover(move |style| style.bg(theme.surface_hover))
+            .on_click(move |_ev, window, cx| {
+                let _ = entity_settings.update(cx, |view, cx| {
+                    let modal = view.graph_settings.clone();
+                    modal.update(cx, |m, cx| m.open(window, cx));
+                    cx.notify();
+                });
+            })
             .child(
-                div()
-                    .id("graph-settings-btn")
-                    .size(px(28.0))
-                    .rounded_full()
-                    .border_1()
-                    .border_color(theme.line)
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .cursor_pointer()
-                    .hover(move |style| style.bg(theme.surface_hover))
-                    .on_click(move |_ev, window, cx| {
-                        let _ = entity_settings.update(cx, |view, cx| {
-                            let modal = view.graph_settings.clone();
-                            modal.update(cx, |m, cx| m.open(window, cx));
-                            cx.notify();
-                        });
-                    })
-                    .child(icon("lucide/settings-2", 14.0, theme.text_secondary)),
-            )
+                icon("lucide/settings-2", 14.0, theme.text_muted)
+                    .group_hover("graph-icon-btn-2", move |style| style.text_color(theme.text)),
+            );
+        let terminal_btn = div()
+            .id("graph-terminal-btn")
+            .group("graph-icon-btn-3")
+            .size(px(24.0))
+            .rounded_full()
+            .relative()
+            .flex()
+            .items_center()
+            .justify_center()
+            .cursor_pointer()
+            .hover(move |style| style.bg(theme.surface_hover))
+            .on_click(move |_ev, window, cx| {
+                let _ = entity_terminal.update(cx, |view, cx| {
+                    let terminals = view.terminals.clone();
+                    if let Some(repo) = view.active_path(cx) {
+                        terminals.update(cx, |store, cx| store.toggle_plain(cx, window, &repo));
+                    }
+                    cx.notify();
+                });
+            })
             .child(
-                div()
-                    .id("graph-terminal-btn")
-                    .size(px(28.0))
-                    .rounded_full()
-                    .border_1()
-                    .border_color(theme.line)
-                    .relative()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .cursor_pointer()
-                    .hover(move |style| style.bg(theme.surface_hover))
-                    .on_click(move |_ev, window, cx| {
-                        let _ = entity_terminal.update(cx, |view, cx| {
-                            let terminals = view.terminals.clone();
-                            if let Some(repo) = view.active_path(cx) {
-                                terminals.update(cx, |store, cx| store.toggle_plain(cx, window, &repo));
-                            }
-                            cx.notify();
-                        });
-                    })
-                    .child(icon("lucide/terminal", 14.0, live_color))
-                    .when(terminal_count > 0, |btn| {
-                        btn.child(
-                            div()
-                                .absolute()
-                                .right(px(-4.0))
-                                .top(px(-4.0))
-                                .px(px(4.0))
-                                .rounded_full()
-                                .bg(theme.green)
-                                .text_size(px(9.0))
-                                .text_color(theme.canvas)
-                                .child(terminal_count.to_string()),
-                        )
+                icon("lucide/terminal", 14.0, live_color)
+                    .when(terminal_count == 0, |svg| {
+                        svg.group_hover("graph-icon-btn-3", move |style| style.text_color(theme.text))
                     }),
             )
-;
-        bar
+            .when(terminal_count > 0, |btn| {
+                btn.child(
+                    div()
+                        .absolute()
+                        .right(px(-1.0))
+                        .top(px(-2.0))
+                        .px(px(3.0))
+                        .rounded_full()
+                        .bg(theme.surface_0)
+                        .text_size(px(8.0))
+                        .text_color(theme.green)
+                        .child(terminal_count.to_string()),
+                )
+            });
+        let actions = div()
+            .flex()
+            .items_center()
+            .gap(px(4.0))
+            .child(search)
+            .child(settings_btn)
+            .child(terminal_btn);
+        bar.child(div().flex_1()).child(actions)
     }
 
     fn popover(&self, cx: &mut Context<Self>, theme: &Theme, scale: f32, commit: &CommitNode, body: Option<String>, snapshot: &RowSnapshot) -> Div {

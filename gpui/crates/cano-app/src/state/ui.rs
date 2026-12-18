@@ -84,6 +84,8 @@ pub struct UiSettings {
     pub ai_commit_mode: String,
     pub tag_push_to_origin: bool,
     pub local_changes_mode: String,
+    /// Auto-refresh interval in minutes (same option values as Electron; earlier builds only labelled the
+    /// same numbers as seconds, so persisted values stay valid without migration).
     pub refresh_interval: i32,
     pub update_check_hours: i32,
     pub last_seen_version: String,
@@ -386,6 +388,18 @@ mod tests {
             "unknown shortcut ids are dropped"
         );
         assert!(ui.shortcut_overrides.contains_key("push"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn refresh_interval_keeps_existing_option_values() {
+        let dir = temp_dir("refresh");
+        std::fs::write(dir.join(UI_FILE), r#"{"refreshInterval":24}"#).unwrap();
+        let ui = UiSettings::load(dir.clone());
+        assert_eq!(ui.refresh_interval, 24, "persisted option values stay valid (now minutes)");
+        std::fs::write(dir.join(UI_FILE), r#"{"refreshInterval":7}"#).unwrap();
+        let ui = UiSettings::load(dir.clone());
+        assert_eq!(ui.refresh_interval, 5, "unknown intervals fall back to the 5 minute default");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

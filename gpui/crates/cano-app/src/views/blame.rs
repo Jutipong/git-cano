@@ -215,34 +215,90 @@ impl Render for BlameModal {
             Some((dir, file)) => (format!("{dir}/"), file.to_string()),
             None => (String::new(), req.file.clone()),
         };
+        let file_label = if folder.is_empty() {
+            name.clone()
+        } else {
+            format!("{folder}{name}")
+        };
+        let actions = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(3.0))
+            .p(px(2.0))
+            .rounded_full()
+            .border_1()
+            .border_color(theme.line_soft)
+            .bg(theme::tint(theme.surface_hover, 0.45))
+            .child(header_btn(cx, "blame-fullscreen", if fullscreen { "lucide/minimize" } else { "lucide/maximize" }, false, &theme, |view, _ev, _w, cx| view.toggle_fullscreen(cx)))
+            .child(header_btn(cx, "blame-close", "lucide/x", true, &theme, |view, _ev, _w, cx| view.close(cx)));
 
         let header = div()
-            .h(px(42.0))
+            .h(px(38.0))
             .px(px(12.0))
             .flex()
             .items_center()
-            .gap_2()
+            .gap(px(8.0))
             .flex_none()
+            .bg(theme::mix(theme.surface_1, theme.surface_0, 0.72))
             .border_b_1()
             .border_color(theme.line_soft)
             .child(
                 div()
-                    .flex()
-                    .items_center()
-                    .gap_1()
+                    .flex_none()
                     .text_size(px(13.0 * scale))
-                    .child(div().text_color(theme.text_muted).child(folder))
-                    .child(div().font_weight(gpui::FontWeight::SEMIBOLD).text_color(theme.text).child(name)),
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .text_color(theme.text)
+                    .child("Blame".to_string()),
             )
             .child(
                 div()
+                    .flex_none()
+                    .max_w(px(420.0))
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .px(px(7.0))
+                    .py(px(2.0))
+                    .rounded_full()
+                    .bg(theme::tint(theme.teal, 0.12))
+                    .font(theme.mono_font())
                     .text_size(px(11.0 * scale))
-                    .text_color(theme.text_muted)
-                    .child("Blame".to_string()),
+                    .text_color(theme.teal)
+                    .child(file_label),
             )
             .child(div().flex_1())
-            .child(header_btn(cx, "blame-fullscreen", if fullscreen { "lucide/minimize" } else { "lucide/maximize" }, &theme, |view, _ev, _w, cx| view.toggle_fullscreen(cx)))
-            .child(header_btn(cx, "blame-close", "lucide/x", &theme, |view, _ev, _w, cx| view.close(cx)));
+            .child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .gap(px(6.0))
+                    .text_size(px(11.0 * scale))
+                    .text_color(theme.text_muted)
+                    .child("older".to_string())
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(2.0))
+                            .children(
+                                (0..5usize)
+                                    .map(|i| {
+                                        let color = match i {
+                                            0 => theme.surface_3,
+                                            1 => theme::tint(theme.teal, 0.30),
+                                            2 => theme::tint(theme.teal, 0.55),
+                                            3 => theme::tint(theme.teal, 0.80),
+                                            _ => theme.teal,
+                                        };
+                                        div().size(px(10.0)).rounded_full().bg(color)
+                                    })
+                                    .collect::<Vec<_>>(),
+                            ),
+                    )
+                    .child("newer".to_string()),
+            )
+            .child(actions);
 
         let body: AnyElement = if self.loading {
             div()
@@ -278,6 +334,8 @@ impl Render for BlameModal {
             div()
                 .flex_1()
                 .min_h_0()
+                .py(px(6.0))
+                .bg(theme.diff_bg)
                 .child(
                     uniform_list("blame-rows", count, move |range, _window, _cx| {
                         range
@@ -295,9 +353,10 @@ impl Render for BlameModal {
             .size_full()
             .flex()
             .flex_col()
-            .rounded(px(12.0))
+            .overflow_hidden()
+            .rounded(px(if fullscreen { 0.0 } else { 12.0 }))
             .border_1()
-            .border_color(theme.line)
+            .border_color(theme.line_soft)
             .bg(theme.surface_1)
             .font(theme.ui_font())
             .text_size(px(13.0 * scale))
@@ -312,9 +371,9 @@ impl Render for BlameModal {
             .child(body);
         let mut wrap = div().id("blame-overlay").absolute().occlude().child(card);
         wrap = if fullscreen {
-            wrap.left(px(8.0)).right(px(8.0)).top(px(8.0)).bottom(px(8.0))
+            wrap.left(px(0.0)).right(px(0.0)).top(px(0.0)).bottom(px(0.0))
         } else {
-            wrap.left(px(8.0)).right(px(right_offset)).top(px(56.0)).bottom(px(8.0))
+            wrap.left(px(6.0)).right(px(right_offset)).top(px(6.0)).bottom(px(6.0))
         };
         wrap.into_any_element()
     }
@@ -324,6 +383,7 @@ fn header_btn<F>(
     cx: &mut Context<BlameModal>,
     id: &str,
     icon_name: &'static str,
+    danger: bool,
     theme: &Theme,
     on_click: F,
 ) -> Stateful<Div>
@@ -332,18 +392,22 @@ where
 {
     div()
         .id(SharedString::from(id.to_string()))
-        .size(px(26.0))
+        .size(px(24.0))
         .rounded_full()
-        .border_1()
-        .border_color(theme.line)
-        .bg(theme.surface_2)
         .flex()
         .items_center()
         .justify_center()
         .cursor_pointer()
-        .hover(move |style| style.bg(theme.surface_hover))
+        .when(danger, |b| b.bg(theme::tint(theme.red, 0.08)))
+        .hover(move |style| {
+            if danger {
+                style.bg(theme::tint(theme.red, 0.18))
+            } else {
+                style.bg(theme.surface_hover)
+            }
+        })
         .on_click(cx.listener(on_click))
-        .child(icon(icon_name, 13.0, theme.text_secondary))
+        .child(icon(icon_name, 15.0, if danger { theme.red } else { theme.text_muted }))
 }
 
 fn heat_color(theme: &Theme, level: usize) -> Hsla {
@@ -357,14 +421,19 @@ fn blame_row(snap: &Rc<BlameSnap>, idx: usize) -> Stateful<Div> {
     let scale = snap.scale;
     let line = &snap.lines[idx];
     let block_start = idx == 0 || snap.lines[idx - 1].hash != line.hash;
+    let tone = avatar_color(&line.hash);
     let mut row = div()
         .id(SharedString::from(format!("blame-row-{idx}")))
+        .group("blame-row")
+        .relative()
         .w_full()
         .h(px(ROW_H * scale))
         .flex()
         .items_center()
         .font(theme.mono_font())
         .text_size(px(12.0 * scale))
+        .when(block_start, |r| r.border_t_1().border_color(theme.line_soft))
+        .hover(move |style| style.bg(theme::tint(theme.teal, 0.06)))
         .child(
             div()
                 .w(px(4.0))
@@ -374,65 +443,94 @@ fn blame_row(snap: &Rc<BlameSnap>, idx: usize) -> Stateful<Div> {
         )
         .child(
             div()
-                .w(px(44.0 * scale))
+                .w(px(116.0 * scale))
+                .h_full()
                 .flex_none()
+                .flex()
+                .items_center()
+                .gap(px(6.0))
+                .px(px(10.0))
+                .overflow_hidden()
+                .font(theme.ui_font())
+                .text_size(px(11.0 * scale))
+                .text_color(theme.text_muted)
+                .when(block_start, |g| {
+                    g.child(
+                        div()
+                            .size(px(18.0))
+                            .rounded_full()
+                            .flex_none()
+                            .bg(theme::tint(tone, 0.18))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .font_weight(gpui::FontWeight::BOLD)
+                            .text_size(px(10.0 * scale))
+                            .text_color(tone)
+                            .child(avatar_inits(&line.author)),
+                    )
+                    .child(
+                        div()
+                            .min_w(px(0.0))
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .child(format_age(&line.date)),
+                    )
+                }),
+        )
+        .child(
+            div()
+                .w(px(40.0 * scale))
+                .flex_none()
+                .pr(px(12.0))
                 .text_right()
-                .pr(px(8.0))
                 .text_size(px(11.0 * scale))
                 .text_color(theme.text_muted)
                 .child(line.line_number.to_string()),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w(px(0.0))
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .pr(px(16.0))
+                .text_color(theme.text)
+                .child(display_line(&line.content)),
         );
     if block_start {
         let entity = snap.entity.clone();
         let hash = line.hash.clone();
         let show_hash = hash.clone();
         let feedback = entity.clone();
+        // Hover-only meta chips (hash copy + Show in graph) replace Electron's hover card.
         row = row.child(
             div()
+                .absolute()
+                .left(px(168.0 * scale))
+                .top(px(1.0))
+                .h(px((ROW_H - 2.0) * scale))
                 .flex()
                 .items_center()
-                .gap_1()
-                .flex_none()
-                .child(
-                    div()
-                        .size(px(16.0))
-                        .rounded_full()
-                        .bg(avatar_color(&line.hash))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .text_size(px(8.0 * scale))
-                        .font_weight(gpui::FontWeight::BOLD)
-                        .text_color(theme.canvas)
-                        .child(avatar_inits(&line.author)),
-                )
-                .child(
-                    div()
-                        .max_w(px(150.0 * scale))
-                        .overflow_hidden()
-                        .whitespace_nowrap()
-                        .text_size(px(11.0 * scale))
-                        .font(theme.ui_font())
-                        .text_color(theme.text)
-                        .child(line.author.clone()),
-                )
-                .child(
-                    div()
-                        .text_size(px(11.0 * scale))
-                        .font(theme.ui_font())
-                        .text_color(theme.text_muted)
-                        .child(format_age(&line.date)),
-                )
+                .gap(px(4.0))
+                .px(px(6.0))
+                .rounded_full()
+                .bg(theme.surface_2)
+                .border_1()
+                .border_color(theme.line_soft)
+                .font(theme.ui_font())
+                .invisible()
+                .group_hover("blame-row", |style| style.visible())
                 .child(
                     div()
                         .id(SharedString::from(format!("blame-hash-{idx}")))
                         .px(px(6.0))
                         .py(px(1.0))
                         .rounded_full()
-                        .bg(theme::tint(theme.yellow, 0.18))
-                        .text_size(px(10.0 * scale))
+                        .bg(theme.surface_3)
                         .font(theme.mono_font())
-                        .text_color(theme.yellow)
+                        .text_size(px(10.0 * scale))
+                        .text_color(theme.text_secondary)
                         .cursor_pointer()
                         .on_click(move |_ev, _w, cx: &mut gpui::App| {
                             cx.stop_propagation();
@@ -448,16 +546,9 @@ fn blame_row(snap: &Rc<BlameSnap>, idx: usize) -> Stateful<Div> {
                 .child(
                     div()
                         .id(SharedString::from(format!("blame-graph-{idx}")))
-                        .h(px(16.0))
-                        .px(px(6.0))
-                        .rounded_full()
-                        .flex()
-                        .items_center()
-                        .cursor_pointer()
-                        .bg(theme.surface_2)
                         .text_size(px(10.0 * scale))
-                        .font(theme.ui_font())
                         .text_color(theme.teal)
+                        .cursor_pointer()
                         .on_click(move |_ev, _w, cx: &mut gpui::App| {
                             cx.stop_propagation();
                             let h = hash.clone();
@@ -465,19 +556,9 @@ fn blame_row(snap: &Rc<BlameSnap>, idx: usize) -> Stateful<Div> {
                         })
                         .child("Show in graph".to_string()),
                 ),
-            );
-    } else {
-        row = row.child(div().w(px(150.0 * scale + 110.0)).flex_none());
+        );
     }
-    row.child(
-        div()
-            .flex_1()
-            .min_w_0()
-            .overflow_hidden()
-            .whitespace_nowrap()
-            .text_color(theme.text_secondary)
-            .child(display_line(&line.content)),
-    )
+    row
 }
 
 fn display_line(content: &str) -> String {

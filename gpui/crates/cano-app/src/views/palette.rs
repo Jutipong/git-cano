@@ -300,7 +300,7 @@ impl CommandPalette {
         Some(text.split('+').collect::<Vec<_>>().join(" "))
     }
 
-    fn base_items(&self, cx: &App) -> Vec<PaletteItem> {
+    fn base_items(&self, cx: &App, theme: &Theme) -> Vec<PaletteItem> {
         let repos = self.repos.read(cx);
         let has_repo = repos.active_path().is_some();
         let ws = self.workspaces.read(cx);
@@ -314,7 +314,7 @@ impl CommandPalette {
                     description: "Bring remote changes into this branch".into(),
                     group: Some("Sync".into()),
                     icon: "lucide/arrow-down",
-                    accent: None,
+                    accent: Some(theme.blue),
                     hint: None,
                     shortcut: self.shortcut_text(cx, CustomShortcutId::Pull),
                     current: false,
@@ -330,7 +330,7 @@ impl CommandPalette {
                     description: "Send local commits to the remote".into(),
                     group: Some("Sync".into()),
                     icon: "lucide/arrow-up",
-                    accent: None,
+                    accent: Some(theme.green),
                     hint: None,
                     shortcut: self.shortcut_text(cx, CustomShortcutId::Push),
                     current: false,
@@ -346,7 +346,7 @@ impl CommandPalette {
                     description: "Update remote branches and tags".into(),
                     group: Some("Sync".into()),
                     icon: "lucide/refresh-cw",
-                    accent: None,
+                    accent: Some(theme.orange),
                     hint: None,
                     shortcut: self.shortcut_text(cx, CustomShortcutId::Fetch),
                     current: false,
@@ -879,7 +879,7 @@ impl CommandPalette {
             let flat = filtered.clone();
             return (vec![(None, filtered)], flat);
         }
-        let base = self.base_items(cx);
+        let base = self.base_items(cx, theme);
         if !searching {
             let mut sections: Vec<(Option<String>, Vec<PaletteItem>)> = Vec::new();
             for title in ["Sync", "Go to", "Actions", "App"] {
@@ -1209,25 +1209,33 @@ impl Render for CommandPalette {
         let active_item = flat.get(self.active).cloned();
 
         let _multiple_ws = self.workspaces.read(cx).names.len() > 1;
-        // Field row: back chip in drill modes, the search input, muted context.
-        let mut field_row = div().w_full().h_full().flex().items_center().gap_2();
+        // Field row: search icon, back chip in drill modes, the search input, muted context.
+        let mut field_row = div()
+            .w_full()
+            .h_full()
+            .flex()
+            .items_center()
+            .gap(px(10.0))
+            .text_size(px(14.0 * scale))
+            .text_color(theme.text)
+            .child(icon("lucide/search", 15.0, theme.text_muted));
         if let Some(chip) = self.mode.chip_label() {
             field_row = field_row.child(
                 div()
                     .id("palette-back")
                     .flex()
                     .items_center()
-                    .gap_1()
-                    .px(px(8.0))
-                    .py(px(3.0))
+                    .gap(px(4.0))
+                    .h(px(24.0))
+                    .px(px(10.0))
                     .rounded_full()
-                    .bg(theme.surface_2)
-                    .border_1()
-                    .border_color(theme.line)
+                    .bg(theme::tint(theme.teal, 0.14))
                     .cursor_pointer()
                     .flex_none()
                     .text_size(px(11.0 * scale))
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
                     .text_color(theme.teal)
+                    .hover(move |style| style.bg(theme::tint(theme.teal, 0.24)))
                     .on_click(cx.listener(|view, _ev: &ClickEvent, _w, cx| {
                         view.mode = PaletteMode::Commands;
                         view.search_input.update(cx, |i, cx| i.set_value_programmatic(String::new(), cx));
@@ -1262,56 +1270,68 @@ impl Render for CommandPalette {
             field_row = field_row.child(
                 div()
                     .flex_none()
-                    .text_size(px(11.0 * scale))
+                    .text_size(px(12.0 * scale))
                     .text_color(theme.text_muted)
                     .child(context),
             );
         }
 
+        let win_h = window.bounds().size.height.as_f32();
+        let list_max_h = (win_h * 0.64 - 140.0).max(120.0);
+        let active_bg = theme::mix(theme.surface_1, theme.surface_selected, 0.35);
         let mut list = div()
             .id("palette-list")
             .flex()
             .flex_col()
-            .gap(px(1.0))
-            .max_h(px(360.0))
+            .flex_1()
+            .min_h_0()
+            .p(px(6.0))
+            .max_h(px(list_max_h))
             .overflow_y_scroll();
         let mut flat_idx = 0usize;
+        let mut first_section = true;
         for (section_idx, (title, items)) in sections.iter().enumerate() {
             if let Some(title) = title {
                 if section_idx > 0 {
-                    list = list.child(div().mx(px(10.0)).my(px(4.0)).h(px(1.0)).bg(theme.line_soft));
+                    list = list.child(div().mx(px(10.0)).mt(px(10.0)).h(px(1.0)).bg(theme.line_soft));
                 }
                 list = list.child(
                     div()
                         .flex()
-                        .items_center()
-                        .gap_2()
-                        .px(px(10.0))
-                        .py(px(4.0))
+                        .w_full()
+                        .mt(if first_section { px(4.0) } else { px(12.0) })
+                        .mb(px(8.0))
+                        .ml(px(10.0))
                         .child(
                             div()
-                                .px(px(8.0))
-                                .py(px(1.0))
+                                .px(px(9.0))
+                                .py(px(2.0))
                                 .rounded_full()
                                 .bg(theme::tint(theme.teal, 0.14))
-                                .text_size(px(10.0 * scale))
+                                .text_size(px(11.0 * scale))
                                 .font_weight(gpui::FontWeight::SEMIBOLD)
                                 .text_color(theme.teal)
                                 .child(title.clone()),
                         ),
                 );
+                first_section = false;
             }
             for item in items {
                 let idx = flat_idx;
                 flat_idx += 1;
                 let is_active = idx == self.active;
                 let (before, matched, after) = split_label(&item.label, &query);
-                let mut label_row = div().flex().items_center().gap_1().min_w_0();
+                let mut label_row = div().flex().items_center().gap(px(4.0)).min_w_0().flex_1();
                 if !before.is_empty() {
                     label_row = label_row.child(div().child(before));
                 }
                 if !matched.is_empty() {
-                    label_row = label_row.child(div().text_color(theme.green).child(matched));
+                    label_row = label_row.child(
+                        div()
+                            .text_color(theme.green)
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .child(matched),
+                    );
                 }
                 if !after.is_empty() {
                     label_row = label_row.child(div().child(after));
@@ -1322,20 +1342,16 @@ impl Render for CommandPalette {
                     div()
                         .id(SharedString::from(format!("palette-item-{idx}")))
                         .h(px(32.0))
-                        .px(px(10.0))
+                        .px(px(12.0))
                         .rounded_full()
                         .flex()
                         .items_center()
-                        .gap_2()
+                        .gap(px(10.0))
                         .cursor_pointer()
-                        .bg(if is_active {
-                            theme::with_alpha(theme.surface_selected, 0.7)
-                        } else {
-                            theme::hsla(0)
-                        })
-                        .hover(move |style| style.bg(theme.surface_hover))
+                        .bg(if is_active { active_bg } else { theme::hsla(0) })
+                        .hover(move |style| style.bg(active_bg))
                         .text_size(px(13.0 * scale))
-                        .text_color(theme.text_secondary)
+                        .text_color(theme.text)
                         .on_click(cx.listener(move |view, _ev: &ClickEvent, window, cx| {
                             if view.active == idx {
                                 view.run_action(cx, window, &action);
@@ -1346,24 +1362,23 @@ impl Render for CommandPalette {
                         }))
                         .child(icon(item.icon, 15.0, icon_color))
                         .child(label_row)
-                        .child(div().flex_1())
                         .child(if item.current {
                             div()
-                                .text_size(px(11.0 * scale))
+                                .text_size(px(12.0 * scale))
                                 .text_color(theme.green)
                                 .flex_none()
                                 .child("current".to_string())
                                 .into_any_element()
                         } else if let Some(hint) = &item.hint {
                             div()
-                                .text_size(px(11.0 * scale))
+                                .text_size(px(12.0 * scale))
                                 .text_color(theme.text_muted)
                                 .flex_none()
                                 .child(hint.clone())
                                 .into_any_element()
                         } else if let Some(shortcut) = &item.shortcut {
                             div()
-                                .text_size(px(11.0 * scale))
+                                .text_size(px(12.0 * scale))
                                 .text_color(theme.text_muted)
                                 .flex_none()
                                 .child(shortcut.clone())
@@ -1379,8 +1394,9 @@ impl Render for CommandPalette {
         if flat.is_empty() {
             list = list.child(
                 div()
-                    .px(px(12.0))
-                    .py(px(10.0))
+                    .p(px(18.0))
+                    .w_full()
+                    .text_center()
                     .text_size(px(12.0 * scale))
                     .text_color(theme.text_muted)
                     .child(self.mode.empty_text().to_string()),
@@ -1392,19 +1408,20 @@ impl Render for CommandPalette {
             div()
                 .flex()
                 .items_center()
-                .gap_2()
-                .px(px(12.0))
-                .py(px(7.0))
+                .gap(px(8.0))
+                .min_h(px(18.0))
+                .px(px(16.0))
+                .py(px(9.0))
                 .border_t_1()
                 .border_color(theme.line_soft)
+                .text_size(px(12.0 * scale))
+                .text_color(theme.text_secondary)
                 .child(
                     div()
                         .flex_1()
                         .min_w_0()
                         .overflow_hidden()
                         .whitespace_nowrap()
-                        .text_size(px(11.0 * scale))
-                        .text_color(theme.text_muted)
                         .child(item.description.clone()),
                 )
                 .child(
@@ -1418,25 +1435,29 @@ impl Render for CommandPalette {
 
         let card = div()
             .id("palette-card")
-            .w(px(640.0f32.min((window.bounds().size.width.as_f32() - 32.0).max(320.0))))
+            .w(px(620.0f32.min((window.bounds().size.width.as_f32() * 0.92).max(320.0))))
             .flex()
             .flex_col()
-            .rounded(px(16.0))
+            .overflow_hidden()
+            .rounded(px(theme.radius_card.max(12.0)))
             .border_1()
-            .border_color(theme.line)
+            .border_color(theme.line_soft)
             .bg(theme.surface_1)
             .font(theme.ui_font())
             .text_size(px(13.0 * scale))
             .text_color(theme.text)
-            .p(px(8.0))
+            .shadow(vec![
+                gpui::BoxShadow::new(px(0.0), px(18.0), theme.shadow).blur_radius(px(50.0)),
+            ])
             .child(
                 div()
-                    .h(px(38.0))
-                    .px(px(8.0))
+                    .mx(px(10.0))
+                    .mt(px(10.0))
+                    .mb(px(6.0))
+                    .h(px(40.0))
+                    .px(px(16.0))
                     .rounded_full()
                     .bg(theme.surface_2)
-                    .border_1()
-                    .border_color(theme.line)
                     .flex()
                     .items_center()
                     .child(field_row),
@@ -1456,7 +1477,7 @@ impl Render for CommandPalette {
             .flex()
             .items_start()
             .justify_center()
-            .pt(px(72.0))
+            .pt(px(win_h * 0.12))
             .on_key_down(cx.listener(Self::on_key_down))
             .child(card)
             .into_any_element()

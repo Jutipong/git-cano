@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use cano_core::git::log::CommitNode;
 
 pub const LANE_W: f32 = 32.0;
-pub const ROW_H: f32 = 30.0;
+pub const ROW_H: f32 = 28.0;
 /// Breathing room between the graph panel's left edge and the first lane (`GRAPH_PAD`).
 pub const GRAPH_PAD: f32 = 4.0;
 pub const GRAPH_MIN_W: f32 = 80.0;

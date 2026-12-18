@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, ClickEvent, Context, Div, Entity, Hsla, IntoElement, Render, SharedString, Stateful,
+    AnyElement, ClickEvent, Context, Div, Entity, IntoElement, Render, SharedString, Stateful,
     UniformListScrollHandle, Window, div, px, uniform_list,
 };
 
@@ -15,14 +15,13 @@ use cano_core::git::diff::DiffLine;
 use cano_core::git::log::FileHistoryEntry;
 
 use crate::graph::format::format_commit_date;
-use crate::graph::palettes;
 use crate::runtime;
 use crate::state::feedback::Feedback;
 use crate::state::ui::UiSettings;
 use crate::theme::{self, Theme};
 use crate::ui::icon::icon;
 
-const ROW_H: f32 = 34.0;
+const ROW_H: f32 = 48.0;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct HistoryRequest {
@@ -200,7 +199,6 @@ struct HistorySnap {
     entries: Arc<[FileHistoryEntry]>,
     theme: Theme,
     scale: f32,
-    palette: Rc<Vec<Hsla>>,
     selected: Option<String>,
     max_change: u64,
     entity: Entity<FileHistoryModal>,
@@ -216,43 +214,107 @@ impl Render for FileHistoryModal {
         };
         let right_offset = crate::views::panel_layout::right_panel_width(window, &ui_snap) + 12.0;
         let fullscreen = self.fullscreen;
+        let overlay_w = window.bounds().size.width.as_f32() - if fullscreen { 0.0 } else { 12.0 + right_offset };
+        let list_w = (overlay_w * 0.38).max(240.0);
         let (folder, name) = match req.file.rsplit_once('/') {
             Some((dir, file)) => (format!("{dir}/"), file.to_string()),
             None => (String::new(), req.file.clone()),
         };
+        let scope_btn = |cx: &mut Context<Self>, label: &str, value: Scope, theme: &Theme| {
+            let active = self.scope == value;
+            let active_bg = theme::tint(theme.green, 0.14);
+            div()
+                .id(SharedString::from(format!("history-scope-{label}")))
+                .h(px(24.0))
+                .px(px(10.0))
+                .rounded_full()
+                .flex()
+                .items_center()
+                .cursor_pointer()
+                .when(active, |b| b.bg(active_bg).font_weight(gpui::FontWeight::SEMIBOLD))
+                .when(!active, |b| b.hover(move |style| style.text_color(theme.text)))
+                .on_click(cx.listener(move |view, _ev, _w, cx| view.set_scope(cx, value)))
+                .text_size(px(12.0 * scale))
+                .text_color(if active { theme.green } else { theme.text_muted })
+                .child(label.to_string())
+        };
+        let scope_pill = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(3.0))
+            .p(px(2.0))
+            .rounded_full()
+            .border_1()
+            .border_color(theme.line_soft)
+            .bg(theme::tint(theme.surface_hover, 0.45))
+            .child(scope_btn(cx, "This commit", Scope::ThisCommit, &theme))
+            .child(scope_btn(cx, "vs working tree", Scope::VsWorktree, &theme));
+        let actions = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(3.0))
+            .p(px(2.0))
+            .rounded_full()
+            .border_1()
+            .border_color(theme.line_soft)
+            .bg(theme::tint(theme.surface_hover, 0.45))
+            .child(header_btn(cx, "history-fullscreen", if fullscreen { "lucide/minimize" } else { "lucide/maximize" }, false, &theme, |view, _ev, _w, cx| view.toggle_fullscreen(cx)))
+            .child(header_btn(cx, "history-close", "lucide/x", true, &theme, |view, _ev, _w, cx| view.close(cx)));
 
         let header = div()
-            .h(px(42.0))
+            .h(px(38.0))
             .px(px(12.0))
             .flex()
             .items_center()
-            .gap_2()
+            .gap(px(8.0))
             .flex_none()
+            .bg(theme::mix(theme.surface_1, theme.surface_0, 0.72))
             .border_b_1()
             .border_color(theme.line_soft)
             .child(
                 div()
-                    .flex()
-                    .items_center()
-                    .gap_1()
+                    .flex_none()
                     .text_size(px(13.0 * scale))
-                    .child(div().text_color(theme.text_muted).child(folder))
-                    .child(div().font_weight(gpui::FontWeight::SEMIBOLD).text_color(theme.text).child(name)),
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .text_color(theme.text)
+                    .child("History of".to_string()),
             )
             .child(
                 div()
+                    .flex_none()
+                    .max_w(px(320.0))
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .px(px(7.0))
+                    .py(px(2.0))
+                    .rounded_full()
+                    .bg(theme::tint(theme.teal, 0.12))
+                    .font(theme.mono_font())
+                    .text_size(px(11.0 * scale))
+                    .text_color(theme.teal)
+                    .child(if folder.is_empty() {
+                        name.clone()
+                    } else {
+                        format!("{folder}{name}")
+                    }),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .px(px(9.0))
+                    .py(px(2.0))
+                    .rounded_full()
+                    .bg(theme.surface_3)
                     .text_size(px(11.0 * scale))
                     .text_color(theme.text_muted)
-                    .child("File history".to_string()),
+                    .child(format!("{} commits", self.entries.len())),
             )
             .child(div().flex_1())
-            .child(header_btn(cx, "history-fullscreen", if fullscreen { "lucide/minimize" } else { "lucide/maximize" }, &theme, |view, _ev, _w, cx| view.toggle_fullscreen(cx)))
-            .child(header_btn(cx, "history-close", "lucide/x", &theme, |view, _ev, _w, cx| view.close(cx)));
+            .child(scope_pill)
+            .child(actions);
 
-        let palette: Vec<Hsla> = palettes::lane_palette_colors(&ui_snap.lane_palette)
-            .iter()
-            .map(|p| theme::hsla(*p))
-            .collect();
         let max_change = self
             .entries
             .iter()
@@ -268,7 +330,7 @@ impl Render for FileHistoryModal {
                 .justify_center()
                 .text_size(px(13.0 * scale))
                 .text_color(theme.text_muted)
-                .child("Loading history…".to_string())
+                .child("Loading history.".to_string())
                 .into_any_element()
         } else if self.entries.is_empty() {
             div()
@@ -285,7 +347,6 @@ impl Render for FileHistoryModal {
                 entries: self.entries.clone(),
                 theme,
                 scale,
-                palette: Rc::new(palette),
                 selected: self.selected.clone(),
                 max_change,
                 entity: cx.entity(),
@@ -309,37 +370,26 @@ impl Render for FileHistoryModal {
                 .into_any_element()
         };
 
-        // Scope toggle + diff pane
-        let scope_btn = |cx: &mut Context<Self>, label: &str, value: Scope, theme: &Theme| {
-            let active = self.scope == value;
-            div()
-                .id(SharedString::from(format!("history-scope-{label}")))
-                .h(px(24.0))
-                .px(px(10.0))
-                .rounded_full()
-                .flex()
-                .items_center()
-                .cursor_pointer()
-                .bg(if active { theme.surface_selected } else { theme::with_alpha(theme.surface_2, 0.0) })
-                .hover(move |style| style.bg(theme.surface_hover))
-                .on_click(cx.listener(move |view, _ev, _w, cx| view.set_scope(cx, value)))
-                .text_size(px(12.0 * scale))
-                .font_weight(if active { gpui::FontWeight::SEMIBOLD } else { gpui::FontWeight::NORMAL })
-                .text_color(if active { theme.text } else { theme.text_secondary })
-                .child(label.to_string())
-        };
-        let scope_bar = div()
-            .h(px(34.0))
-            .px(px(12.0))
+        let head_hash: String = self.selected.as_deref().unwrap_or("").chars().take(7).collect();
+        let scope_label = if self.scope == Scope::ThisCommit { "this commit" } else { "vs working tree" };
+        let diff_head = div()
             .flex()
             .items_center()
-            .gap_1()
+            .gap(px(8.0))
+            .px(px(16.0))
+            .py(px(8.0))
             .flex_none()
-            .border_t_1()
+            .border_b_1()
             .border_color(theme.line_soft)
-            .child(div().flex().items_center().gap(px(2.0)).p(px(2.0)).rounded_full().border_1().border_color(theme.line).bg(theme.surface_2)
-                .child(scope_btn(cx, "This commit", Scope::ThisCommit, &theme))
-                .child(scope_btn(cx, "vs working tree", Scope::VsWorktree, &theme)));
+            .text_size(px(11.0 * scale))
+            .text_color(theme.text_muted)
+            .child(
+                div()
+                    .font(theme.mono_font())
+                    .text_color(theme.text_secondary)
+                    .child(head_hash),
+            )
+            .child(scope_label.to_string());
 
         let diff_body: AnyElement = if self.diff_loading {
             div()
@@ -349,7 +399,7 @@ impl Render for FileHistoryModal {
                 .justify_center()
                 .text_size(px(12.0 * scale))
                 .text_color(theme.text_muted)
-                .child("Loading diff…".to_string())
+                .child("Loading diff.".to_string())
                 .into_any_element()
         } else if self.diff_lines.is_empty() {
             div()
@@ -373,6 +423,8 @@ impl Render for FileHistoryModal {
             div()
                 .flex_1()
                 .min_h_0()
+                .py(px(6.0))
+                .bg(theme.diff_bg)
                 .child(
                     uniform_list("history-diff-rows", count, move |range, _window, _cx| {
                         range
@@ -386,13 +438,44 @@ impl Render for FileHistoryModal {
                 .into_any_element()
         };
 
+        let body = div()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .child(
+                div()
+                    .w(px(list_w))
+                    .flex_none()
+                    .h_full()
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .border_r_1()
+                    .border_color(theme.line_soft)
+                    .pt(px(10.0))
+                    .px(px(12.0))
+                    .pb(px(16.0))
+                    .child(list_body),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .child(diff_head)
+                    .child(diff_body),
+            );
+
         let card = div()
             .size_full()
             .flex()
             .flex_col()
-            .rounded(px(12.0))
+            .overflow_hidden()
+            .rounded(px(if fullscreen { 0.0 } else { 12.0 }))
             .border_1()
-            .border_color(theme.line)
+            .border_color(theme.line_soft)
             .bg(theme.surface_1)
             .font(theme.ui_font())
             .text_size(px(13.0 * scale))
@@ -404,14 +487,12 @@ impl Render for FileHistoryModal {
                 }
             }))
             .child(header)
-            .child(div().h(px(210.0)).flex_none().flex().flex_col().child(list_body))
-            .child(scope_bar)
-            .child(diff_body);
+            .child(body);
         let mut wrap = div().id("history-overlay").absolute().occlude().child(card);
         wrap = if fullscreen {
-            wrap.left(px(8.0)).right(px(8.0)).top(px(8.0)).bottom(px(8.0))
+            wrap.left(px(0.0)).right(px(0.0)).top(px(0.0)).bottom(px(0.0))
         } else {
-            wrap.left(px(8.0)).right(px(right_offset)).top(px(56.0)).bottom(px(8.0))
+            wrap.left(px(6.0)).right(px(right_offset)).top(px(6.0)).bottom(px(6.0))
         };
         wrap.into_any_element()
     }
@@ -421,6 +502,7 @@ fn header_btn<F>(
     cx: &mut Context<FileHistoryModal>,
     id: &str,
     icon_name: &'static str,
+    danger: bool,
     theme: &Theme,
     on_click: F,
 ) -> Stateful<Div>
@@ -429,54 +511,87 @@ where
 {
     div()
         .id(SharedString::from(id.to_string()))
-        .size(px(26.0))
+        .size(px(24.0))
         .rounded_full()
-        .border_1()
-        .border_color(theme.line)
-        .bg(theme.surface_2)
         .flex()
         .items_center()
         .justify_center()
         .cursor_pointer()
-        .hover(move |style| style.bg(theme.surface_hover))
+        .when(danger, |b| b.bg(theme::tint(theme.red, 0.08)))
+        .hover(move |style| {
+            if danger {
+                style.bg(theme::tint(theme.red, 0.18))
+            } else {
+                style.bg(theme.surface_hover)
+            }
+        })
         .on_click(cx.listener(on_click))
-        .child(icon(icon_name, 13.0, theme.text_secondary))
+        .child(icon(icon_name, 15.0, if danger { theme.red } else { theme.text_muted }))
 }
 
 fn history_row(snap: &Rc<HistorySnap>, idx: usize) -> Stateful<Div> {
     let theme = &snap.theme;
     let scale = snap.scale;
     let entry = &snap.entries[idx];
-    let lane_color = snap.palette[entry.lane % snap.palette.len().max(1)];
     let selected = snap.selected.as_deref() == Some(entry.hash.as_str());
     let hash = entry.hash.clone();
     let entity = snap.entity.clone();
-    let (add_text, del_text, bar_frac) = match (entry.additions, entry.deletions) {
-        (Some(a), Some(d)) => {
-            let frac = if snap.max_change > 0 {
-                (a + d) as f32 / snap.max_change as f32
-            } else {
-                0.0
-            };
-            (format!("+{a}"), format!("/{d}").replace('/', "−"), frac)
-        }
-        _ => ("binary".to_string(), String::new(), 0.0),
-    };
+    let is_first = idx == 0;
     let is_last = idx + 1 >= snap.entries.len();
+    let row_h = ROW_H * scale;
+    let line_top = if is_first { 14.0 } else { 0.0 };
+    let line_bottom = if is_last { row_h - 14.0 } else { 0.0 };
+    let line_h = (row_h - line_top - line_bottom).max(0.0);
+    let mut meta = div()
+        .flex()
+        .items_center()
+        .gap(px(6.0))
+        .text_size(px(11.0 * scale))
+        .text_color(theme.text_muted)
+        .child(
+            div()
+                .flex_1()
+                .min_w(px(0.0))
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .child(if entry.additions.is_some() {
+                    format!("{} · {}", entry.author, format_commit_date(&entry.date))
+                } else {
+                    entry.author.clone()
+                }),
+        );
+    if let (Some(a), Some(d)) = (entry.additions, entry.deletions) {
+        let total = a + d;
+        let frac = if snap.max_change > 0 { total as f32 / snap.max_change as f32 } else { 0.0 };
+        let bar_w = 44.0 * frac;
+        let add_w = if total > 0 { bar_w * a as f32 / total as f32 } else { 0.0 };
+        let del_w = (bar_w - add_w).max(0.0);
+        meta = meta
+            .child(div().flex_none().text_color(theme.green).child(format!("+{a}")))
+            .child(div().flex_none().text_color(theme.red).child(format!("-{d}")))
+            .child(
+                div()
+                    .flex_none()
+                    .flex()
+                    .w(px(44.0))
+                    .h(px(5.0))
+                    .overflow_hidden()
+                    .rounded_full()
+                    .bg(theme.surface_3)
+                    .when(add_w > 0.0, |b| b.child(div().flex_none().h_full().w(px(add_w)).bg(theme.green)))
+                    .when(del_w > 0.0, |b| b.child(div().flex_none().h_full().w(px(del_w)).bg(theme.red))),
+            );
+    } else {
+        meta = meta.child(div().flex_none().child("binary".to_string()));
+    }
+
     div()
         .id(SharedString::from(format!("history-entry-{idx}")))
         .w_full()
-        .h(px(ROW_H * scale))
-        .mx(px(6.0))
-        .pl(px(8.0))
-        .pr(px(10.0))
-        .rounded(px(6.0))
+        .h(px(row_h))
         .flex()
-        .items_center()
-        .gap_2()
+        .gap(px(10.0))
         .cursor_pointer()
-        .bg(if selected { theme.surface_selected } else { theme::with_alpha(theme.canvas, 0.0) })
-        .hover(move |style| style.bg(theme.surface_hover))
         .on_click(move |_ev, _w, cx: &mut gpui::App| {
             cx.stop_propagation();
             let h = hash.clone();
@@ -484,74 +599,80 @@ fn history_row(snap: &Rc<HistorySnap>, idx: usize) -> Stateful<Div> {
         })
         .child(
             div()
-                .w(px(16.0))
+                .relative()
+                .w(px(14.0))
                 .flex_none()
                 .h_full()
-                .relative()
-                .child(
+                .when(line_h > 0.0, |rail| {
+                    rail.child(
+                        div()
+                            .absolute()
+                            .left(px(6.0))
+                            .top(px(line_top))
+                            .w(px(2.0))
+                            .h(px(line_h))
+                            .bg(theme.teal),
+                    )
+                })
+                .child(if selected {
                     div()
                         .absolute()
-                        .left(px(7.0))
-                        .top(px(ROW_H * scale / 2.0 - 3.0))
-                        .size(px(7.0))
+                        .left(px(-1.0))
+                        .top(px(6.0))
+                        .size(px(16.0))
                         .rounded_full()
-                        .bg(lane_color),
-                )
-                .child(
+                        .bg(theme::tint(theme.teal, 0.25))
+                        .child(
+                            div()
+                                .absolute()
+                                .left(px(2.0))
+                                .top(px(2.0))
+                                .size(px(12.0))
+                                .rounded_full()
+                                .bg(theme.surface_1)
+                                .border_2()
+                                .border_color(theme.teal),
+                        )
+                        .into_any_element()
+                } else {
                     div()
                         .absolute()
-                        .left(px(10.0))
-                        .top(px(ROW_H * scale / 2.0 + 4.0))
-                        .w(px(1.0))
-                        .h(if is_last { px(0.0) } else { px(ROW_H * scale / 2.0) })
-                        .bg(lane_color),
-                ),
+                        .left(px(0.0))
+                        .top(px(7.0))
+                        .size(px(14.0))
+                        .rounded_full()
+                        .bg(theme::tint(theme.surface_1, 1.0))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(div().size(px(10.0)).rounded_full().bg(theme.teal))
+                        .into_any_element()
+                }),
         )
         .child(
             div()
                 .flex_1()
-                .min_w_0()
-                .overflow_hidden()
-                .whitespace_nowrap()
-                .text_size(px(12.0 * scale))
-                .text_color(theme.text)
-                .child(entry.subject.clone()),
-        )
-        .child(
-            div()
-                .flex_none()
-                .text_size(px(11.0 * scale))
-                .text_color(theme.text_muted)
-                .child(format!("{} · {}", entry.author, format_commit_date(&entry.date))),
-        )
-        .child(
-            div()
-                .flex_none()
+                .min_w(px(0.0))
+                .my(px(2.0))
+                .px(px(10.0))
+                .pt(px(5.0))
+                .pb(px(6.0))
+                .rounded(px(12.0))
                 .flex()
-                .gap_1()
-                .font(theme.mono_font())
-                .text_size(px(11.0 * scale))
-                .child(div().text_color(theme.green).child(add_text))
-                .child(div().text_color(theme.red).child(del_text)),
-        )
-        .child(
-            div()
-                .w(px(44.0))
-                .flex_none()
-                .h(px(5.0))
-                .rounded_full()
-                .bg(theme.surface_2)
+                .flex_col()
+                .gap(px(2.0))
+                .bg(if selected { theme.surface_selected } else { theme::with_alpha(theme.canvas, 0.0) })
+                .when(!selected, |c| c.hover(move |style| style.bg(theme.surface_hover)))
                 .child(
                     div()
-                        .h_full()
-                        .w(px((44.0 * bar_frac).max(if bar_frac > 0.0 { 3.0 } else { 0.0 })))
-                        .rounded_full()
-                        .bg(if entry.deletions.unwrap_or(0) > 0 && entry.additions.unwrap_or(0) == 0 {
-                            theme.red
-                        } else {
-                            theme.green
-                        }),
-                ),
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .text_size(px(12.0 * scale))
+                        .when(selected, |s| s.font_weight(gpui::FontWeight::SEMIBOLD))
+                        .text_color(theme.text)
+                        .child(entry.subject.clone()),
+                )
+                .child(meta),
         )
 }
 

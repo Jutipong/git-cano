@@ -6,6 +6,8 @@ pub const RIGHT_PANEL_MIN_WIDTH: f32 = 360.0;
 pub const RIGHT_PANEL_MAX_WIDTH: f32 = 600.0;
 /// The center column never gives up more than this before the side panels start shrinking.
 pub const CENTER_MIN_WIDTH: f32 = 380.0;
+/// `.app` padding (6px × 2) plus the two 6px splitters between the three columns.
+pub const PANEL_CHROME_WIDTH: f32 = 24.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PanelWidths {
@@ -15,11 +17,12 @@ pub struct PanelWidths {
 
 /// Effective widths for the window: the persisted drag positions, clamped to their bounds; when the center would drop
 /// below `CENTER_MIN_WIDTH` the panels give up their slack above the floors proportionally. Below the floors both sit
-/// at their minimum and the center keeps whatever is left. The GPUI shell has no outer padding, so `available` is the
-/// whole window width (the Vue version subtracts its 14px of chrome).
-pub fn compute_panel_widths(available: f32, sidebar_preferred: f32, right_preferred: f32) -> PanelWidths {
+/// at their minimum and the center keeps whatever is left. `viewport` is the whole window width; `PANEL_CHROME_WIDTH`
+/// (padding + splitters) is subtracted before solving.
+pub fn compute_panel_widths(viewport: f32, sidebar_preferred: f32, right_preferred: f32) -> PanelWidths {
     let sidebar = sidebar_preferred.round().clamp(SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH);
     let right = right_preferred.round().clamp(RIGHT_PANEL_MIN_WIDTH, RIGHT_PANEL_MAX_WIDTH);
+    let available = viewport - PANEL_CHROME_WIDTH;
     let overflow = sidebar + right + CENTER_MIN_WIDTH - available;
     if overflow <= 0.0 {
         return PanelWidths { sidebar, right };

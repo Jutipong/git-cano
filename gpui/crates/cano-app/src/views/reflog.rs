@@ -173,6 +173,23 @@ fn action_icon(action: &str) -> &'static str {
     }
 }
 
+/// `HH:MM:SS` → `h:MM AM/PM` (Electron `formatCommitDate` in the reflog time column).
+fn format_reflog_time(raw: &str) -> String {
+    let mut parts = raw.split(':');
+    let (Some(h), Some(m)) = (parts.next(), parts.next()) else {
+        return raw.to_string();
+    };
+    let (Ok(h24), Ok(min)) = (h.parse::<u32>(), m.parse::<u32>()) else {
+        return raw.to_string();
+    };
+    let suffix = if h24 < 12 { "AM" } else { "PM" };
+    let h12 = match h24 % 12 {
+        0 => 12,
+        n => n,
+    };
+    format!("{h12}:{min:02} {suffix}")
+}
+
 impl Render for ReflogModal {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if !self.open {
@@ -181,30 +198,30 @@ impl Render for ReflogModal {
         let theme = theme::active(cx);
         let ui = self.ui.read(cx).clone();
         let scale = (ui.font_size as f32 / 14.0) * (ui.zoom as f32 / 100.0);
+        let dirty = self
+            .repos
+            .read(cx)
+            .active_tab()
+            .and_then(|t| t.status.as_ref())
+            .is_some_and(|s| !s.files.is_empty());
 
         // Filter chips.
-        let mut filters = div().flex().items_center().gap_1();
+        let mut filters = div().flex().items_center().gap(px(3.0)).p(px(2.0)).rounded_full().border_1().border_color(theme.line_soft).bg(theme::tint(theme.surface_hover, 0.45));
         for filter in [ReflogFilter::All, ReflogFilter::Commits, ReflogFilter::Checkouts, ReflogFilter::Resets] {
             let active = filter == self.filter;
             filters = filters.child(
                 div()
                     .id(SharedString::from(format!("reflog-filter-{}", filter.label().to_lowercase().replace(' ', "-"))))
-                    .h(px(26.0))
+                    .h(px(24.0))
                     .px(px(10.0))
                     .rounded_full()
-                    .border_1()
-                    .border_color(if active { theme.teal } else { theme.line })
-                    .bg(if active { theme.teal } else { theme.surface_2 })
                     .flex()
                     .items_center()
                     .cursor_pointer()
-                    .hover(move |style| style.bg(theme.surface_hover))
+                    .when(active, |b| b.bg(theme::tint(theme.green, 0.14)).font_weight(gpui::FontWeight::SEMIBOLD))
+                    .when(!active, |b| b.hover(move |style| style.text_color(theme.text)))
                     .text_size(px(12.0 * scale))
-                    .text_color(if active {
-                        theme::hsla(crate::theme::tokens::scale::ON_ACCENT)
-                    } else {
-                        theme.text_secondary
-                    })
+                    .text_color(if active { theme.green } else { theme.text_muted })
                     .on_click(cx.listener(move |view, _ev: &gpui::ClickEvent, _w, cx| {
                         view.filter = filter;
                         cx.notify();
@@ -221,8 +238,9 @@ impl Render for ReflogModal {
             .overflow_y_scroll()
             .flex()
             .flex_col()
-            .px(px(8.0))
-            .py(px(8.0));
+            .px(px(10.0))
+            .pt(px(6.0))
+            .pb(px(16.0));
         if self.loading && self.entries.is_empty() {
             list = list.child(
                 div()
@@ -239,109 +257,166 @@ impl Render for ReflogModal {
             visible_count += 1;
             let day: String = entry.date.chars().take(10).collect();
             if last_day.as_deref() != Some(day.as_str()) {
+                let day_label = chrono::NaiveDate::parse_from_str(&day, "%Y-%m-%d")
+                    .map(|d| d.format("%A").to_string().to_uppercase())
+                    .unwrap_or_else(|_| day.clone());
                 list = list.child(
                     div()
-                        .px(px(8.0))
-                        .pt(px(8.0))
+                        .px(px(10.0))
+                        .pt(px(10.0))
                         .pb(px(4.0))
-                        .text_size(px(11.0 * scale))
-                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .text_size(px(10.0 * scale))
+                        .font_weight(gpui::FontWeight::BOLD)
                         .text_color(theme.text_muted)
-                        .child(day.clone()),
+                        .child(day_label),
                 );
                 last_day = Some(day);
             }
             let is_current = entry.index == 0;
             let icon_name = action_icon(&entry.action);
-            let icon_color = if entry.action.to_lowercase().starts_with("checkout") {
+            let lower = entry.action.to_lowercase();
+            let icon_color = if lower.starts_with("commit") {
+                theme.green
+            } else if lower.starts_with("checkout") {
                 theme.blue
-            } else if entry.action.to_lowercase().contains("reset") {
+            } else if lower.contains("reset") {
                 theme.orange
-            } else if entry.action.to_lowercase().contains("rebase") {
+            } else if lower.contains("rebase") {
                 theme.purple
-            } else {
+            } else if lower.contains("merge") {
+                theme.pink
+            } else if lower.contains("cherry") {
+                theme.red
+            } else if lower.contains("branch") {
                 theme.teal
+            } else {
+                theme.text_muted
             };
             let short = if entry.short_hash.is_empty() {
                 entry.hash.chars().take(7).collect::<String>()
             } else {
                 entry.short_hash.clone()
             };
-            let time: String = entry.date.chars().skip(11).take(8).collect();
+            let raw_time: String = entry.date.chars().skip(11).take(8).collect();
+            let time = format_reflog_time(&raw_time);
             let entry_clone = entry.clone();
+            let action_clean = entry.action.trim_end_matches(':').trim();
+            let mut action_chars = action_clean.chars();
+            let action_label = match action_chars.next() {
+                Some(first) => {
+                    first.to_uppercase().collect::<String>() + action_chars.as_str()
+                }
+                None => "Update".to_string(),
+            };
             let message = if entry.message.is_empty() {
-                entry.action.clone()
+                "-".to_string()
             } else {
-                format!("{}: {}", entry.action, entry.message)
+                entry.message.clone()
             };
             list = list.child(
                 div()
+                    .id(SharedString::from(format!("reflog-row-{}", entry.index)))
+                    .h(px(40.0))
+                    .w_full()
+                    .px(px(7.0))
+                    .pl(px(8.0))
                     .flex()
                     .items_center()
-                    .gap_2()
-                    .px(px(8.0))
-                    .py(px(5.0))
-                    .rounded(px(8.0))
-                    .hover(move |style| style.bg(theme.surface_hover))
-                    .child(icon(icon_name, 14.0, icon_color))
+                    .gap(px(10.0))
+                    .rounded_full()
+                    .hover(move |style| style.bg(theme.surface_3))
                     .child(
                         div()
-                            .px(px(6.0))
-                            .py(px(1.0))
-                            .rounded_full()
-                            .bg(theme::tint(theme.yellow, 0.16))
-                            .font(theme.mono_font())
-                            .text_size(px(11.0 * scale))
-                            .text_color(theme.yellow)
+                            .size(px(24.0))
                             .flex_none()
-                            .child(short.clone()),
+                            .rounded_full()
+                            .bg(theme::tint(icon_color, 0.14))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(icon(icon_name, 12.0, icon_color)),
                     )
                     .child(
                         div()
                             .flex_1()
-                            .min_w_0()
-                            .overflow_hidden()
-                            .whitespace_nowrap()
+                            .min_w(px(0.0))
+                            .flex()
+                            .items_center()
+                            .gap(px(7.0))
                             .text_size(px(12.0 * scale))
-                            .text_color(theme.text)
-                            .child(message),
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                    .text_color(icon_color)
+                                    .child(action_label),
+                            )
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w(px(0.0))
+                                    .overflow_hidden()
+                                    .whitespace_nowrap()
+                                    .text_color(theme.text)
+                                    .child(message),
+                            ),
                     )
                     .child(
                         div()
+                            .flex_none()
+                            .font(theme.mono_font())
                             .text_size(px(11.0 * scale))
                             .text_color(theme.text_muted)
+                            .child(short),
+                    )
+                    .child(
+                        div()
                             .flex_none()
+                            .w(px(72.0))
+                            .text_right()
+                            .text_size(px(11.0 * scale))
+                            .text_color(theme.text_muted)
                             .child(time),
                     )
                     .child(if is_current {
                         div()
-                            .px(px(8.0))
-                            .py(px(2.0))
-                            .rounded_full()
-                            .bg(theme::tint(theme.green, 0.16))
-                            .text_size(px(11.0 * scale))
-                            .text_color(theme.green)
+                            .w(px(84.0))
                             .flex_none()
+                            .py(px(3.0))
+                            .rounded_full()
+                            .bg(theme::tint(theme.green, 0.14))
+                            .text_size(px(11.0 * scale))
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .text_color(theme.green)
+                            .text_center()
                             .child("current".to_string())
                             .into_any_element()
                     } else {
                         div()
                             .id(SharedString::from(format!("reflog-restore-{}", entry.index)))
-                            .h(px(24.0))
-                            .px(px(10.0))
+                            .w(px(84.0))
+                            .h(px(26.0))
+                            .flex_none()
                             .rounded_full()
                             .border_1()
-                            .border_color(theme.line)
+                            .border_color(theme.teal_dark)
+                            .bg(theme.teal_dark)
                             .flex()
                             .items_center()
-                            .cursor_pointer()
-                            .flex_none()
+                            .justify_center()
+                            .gap(px(5.0))
+                            .when(dirty, |b| b.opacity(0.55))
+                            .when(!dirty, |b| {
+                                b.cursor_pointer()
+                                    .hover(move |style| style.bg(theme.teal).border_color(theme.teal))
+                                    .on_click(cx.listener(move |view, _ev: &gpui::ClickEvent, _w, cx| {
+                                        view.restore(cx, &entry_clone);
+                                    }))
+                            })
                             .text_size(px(11.0 * scale))
-                            .text_color(theme.text_secondary)
-                            .hover(move |style| style.bg(theme.surface_hover))
-                            .on_click(cx.listener(move |view, _ev: &gpui::ClickEvent, _w, cx| {
-                                view.restore(cx, &entry_clone);
-                            }))
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .text_color(theme::hsla(crate::theme::tokens::scale::ON_ACCENT))
+                            .child(icon("lucide/rotate-ccw", 11.0, theme::hsla(crate::theme::tokens::scale::ON_ACCENT)))
                             .child("Restore".to_string())
                             .into_any_element()
                     }),
@@ -360,30 +435,40 @@ impl Render for ReflogModal {
 
         let header = div()
             .flex()
-            .items_start()
-            .gap_3()
-            .px(px(20.0))
-            .pt(px(16.0))
-            .pb(px(10.0))
+            .items_center()
+            .gap(px(8.0))
+            .px(px(15.0))
+            .py(px(12.0))
+            .flex_none()
+            .child(
+                div()
+                    .size(px(28.0))
+                    .flex_none()
+                    .rounded_full()
+                    .bg(theme::tint(theme.blue, 0.16))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(icon("lucide/history", 15.0, theme.blue)),
+            )
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
                     .flex()
                     .flex_col()
-                    .gap(px(2.0))
                     .child(
                         div()
-                            .text_size(px(16.0 * scale))
+                            .text_size(px(15.0 * scale))
                             .font_weight(gpui::FontWeight::SEMIBOLD)
                             .text_color(theme.text)
                             .child("Reflog".to_string()),
                     )
                     .child(
                         div()
-                            .text_size(px(12.0 * scale))
+                            .text_size(px(11.0 * scale))
                             .text_color(theme.text_muted)
-                            .child("HEAD reflog — restore any previous position".to_string()),
+                            .child("Where HEAD has been - restore any point, undoable".to_string()),
                     ),
             )
             .child(
@@ -391,15 +476,14 @@ impl Render for ReflogModal {
                     .id("reflog-close")
                     .size(px(28.0))
                     .rounded_full()
-                    .border_1()
-                    .border_color(theme.line)
+                    .bg(theme::tint(theme.red, 0.08))
                     .flex()
                     .items_center()
                     .justify_center()
                     .cursor_pointer()
-                    .hover(move |style| style.bg(theme.surface_hover))
+                    .hover(move |style| style.bg(theme::tint(theme.red, 0.18)))
                     .on_click(cx.listener(|view, _ev: &gpui::ClickEvent, _w, cx| view.close(cx)))
-                    .child(icon("lucide/x", 14.0, theme.text_secondary)),
+                    .child(icon("lucide/x", 14.0, theme.red)),
             );
 
         let card = div()
@@ -408,9 +492,10 @@ impl Render for ReflogModal {
             .h(px(560.0f32.min((window.bounds().size.height.as_f32() - 32.0).max(320.0))))
             .flex()
             .flex_col()
-            .rounded(px(theme.radius_card.max(12.0)))
+            .overflow_hidden()
             .border_1()
-            .border_color(theme.line)
+            .border_color(theme.line_soft)
+            .shadow(vec![gpui::BoxShadow::new(px(0.0), px(18.0), theme.shadow).blur_radius(px(50.0))])
             .bg(theme.surface_1)
             .font(theme.ui_font())
             .text_size(px(13.0 * scale))
@@ -423,7 +508,35 @@ impl Render for ReflogModal {
                 }
             }))
             .child(header)
-            .child(div().px(px(20.0)).pb(px(8.0)).child(filters))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .px(px(16.0))
+                    .pb(px(10.0))
+                    .border_b_1()
+                    .border_color(theme.line_soft)
+                    .child(filters),
+            )
+            .children(dirty.then(|| {
+                div()
+                    .mx(px(16.0))
+                    .mt(px(10.0))
+                    .px(px(12.0))
+                    .py(px(7.0))
+                    .rounded_full()
+                    .bg(theme::tint(theme.orange, 0.12))
+                    .flex()
+                    .items_center()
+                    .gap(px(8.0))
+                    .text_size(px(12.0 * scale))
+                    .text_color(theme.orange)
+                    .child(icon("lucide/alert-triangle", 13.0, theme.orange))
+                    .child(
+                        "Commit or stash your changes first - restoring moves the branch and rewrites the worktree"
+                            .to_string(),
+                    )
+            }))
             .child(list);
 
         div()

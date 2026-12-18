@@ -1107,7 +1107,7 @@ impl Element for TextElement {
         let font_size = style.font_size.to_pixels(window.rem_size());
         let line_height_px = window.line_height().as_f32();
         let base_color = if is_placeholder {
-            theme::with_alpha(theme.text_muted, 0.6)
+            theme.text_muted
         } else {
             style.color
         };
