@@ -559,3 +559,142 @@ Terminal ตอน output หนัก — คนละ workload กันเล
 - ระหว่างวัดเจอว่า graph ของ git/git กว้างจนหัวข้อ commit หล่นขอบจอ (lane ไม่มีเพดาน)
   เป็นอาการเดียวกับที่บันทึกไว้ใน `tauri-benchmark-windows.md` ตั้งแต่รอบก่อน — ยังไม่แก้
 - `cargo test` ทั้ง workspace: cano-app 43 + cano-core 87 ผ่าน (รันล่าสุดหลัง Phase 9)
+
+## UI parity กับ Electron 1.9.18 (18/12/2026)
+
+ปรับหน้าตา GPUI (dark only) ให้เหมือน Electron ตามแผนที่ตกลง ทำครบ Phase 0–4 ของงาน UI
+
+การตัดสินใจ:
+
+- **merge `main` เข้า `gpui` โดยตรง** (commit `71f783b` "Merge branch `main` into `gpui`") แทนกฎ
+  `main → tauri → gpui` ในเอกสาร — เจ้าของโปรเจกต์อนุมัติ (ได้ busy ring, tab drag reorder,
+  release 1.9.18 เข้ามาใน branch `gpui`)
+- ใช้ token จาก `styles.css` ผ่าน `gpui/tools/gen-theme.mjs` เท่านั้น (ไม่พิมพ์สีมือ) — `--check` ผ่าน;
+  ผูก token ที่ยังไม่มี view ใช้ (`glass_*`, `conflict_*`, `diff_inline_bg`, `focus_offset`) ด้วย
+  `#[allow(dead_code)]` บน `Theme` พร้อมคอมเมนต์เหตุผล
+- ไม่ใช้ `gpui-kit`/`gpui-component` — ปรับ view เองตาม CSS; CSS ที่ GPUI ทำไม่ได้บันทึกใน
+  `docs/gpui-parity.md`
+
+ทำแล้ว:
+
+- Phase 1 — shell: `.app` padding 6, tab bar 48, การ์ด radius 12 + border `line_soft` +
+  shadow `0 3 14`, splitter 6px hover teal, empty state/toasts/loading/busy ring และ modal
+  overlay geometry; terminal overlay เป็นการ์ดเดียวกับการ์ดอื่น
+- Phase 2 — sidebar/graph/changes: mini rail 64px + toolbar ค้นหาแบบ pill + section/row pills +
+  bottom bar; graph header 38px (count, solo chip, ช่องค้นหา, ปุ่ม icon 24px), แถว 28px พร้อม
+  lane band tint, popover; changes heading icon teal + file-view-controls pill, group header 30px
+  แบบ flat, file/dir row pill 26px, badge/spacer, commit box ใหม่ (MESSAGE pill, textarea
+  `surface_0`, summary counter, commit-group pill + AI pill, merge-actions Continue/Abort) และ
+  โหมด stash/commit เป็น details mode แบบ green header + commit totals + readonly commit box
+  (meta pills + dashed textarea, placeholder "No commit message")
+- Phase 4 — overlay/modals: diff (header 38px, segmented pill ชนิดข้อความ/ไอคอน, display options,
+  find pill + change nav, pane heads OLD/NEW + ปุ่ม icon copy/full width, overlay offsets 6px),
+  preview (หัว "Preview" + file chip + source + action pill), blame/history (file chip teal +
+  action pill; history mode pill เขียว), conflict (header pills/chip ส้ม), settings (nav
+  `surface_0` + ไอคอน + title, pane header เป็นชื่อแท็บ + description + ปุ่มปิดแดง, primitives
+  segmented/switch/row/card/footer ใหม่ทั้ง 6 แท็บ, "What's new" ย้ายมา nav footer), graph settings,
+  reflog/squash/rebase/changelog header/card, palette (field pill, section chip, item 32px,
+  active tint, detail bar), context menu (`surface_2`, radius 12, `line_soft`, shadow), text input
+  placeholder `text_muted`, terminal panel (header 47px, tab 30px active teal tint, branch chip,
+  A−/A+ pill, actions pill, ปุ่ม + 30px), toast/confirm/prompt/error ตาม Phase 1
+
+Verify:
+
+- `cargo build` ผ่านโดยไม่มี warning; `cargo test --workspace` ผ่าน: cano-app 58, cano-core 87
+- screenshot 1400×900 เทียบกับ Electron (อ้างอิงใน `parity-shots`): main, diff inline/split,
+  settings (General/Appearance/Shortcuts/Terminal), terminal — โครงสร้าง/ระยะ/สีตรงกับ CSS
+  (ต่างเฉพาะการ render ตัวอักษร DirectWrite และไอคอน SVG ที่ใช้ mask/filter)
+- idle CPU วัดด้วย sampler เดียวกัน: 0.16% ของ 12 logical cores (~1.9% ของ 1 core), RAM 65 MB —
+  ใกล้เคียง Phase 9 เดิม (0.9–3.4% ของ 1 core)
+- ยังไม่ได้ถ่าย screenshot ของ palette ผ่าน automation: SendKeys `Ctrl+P` ไม่เข้า GPUI
+  keybinding (ข้อจำกัด harness เดิมใน Phase 5/7) — โค้ดผ่าน compile และใช้ CSS เดียวกับส่วนอื่น
+
+ข้อจำกัดที่ยอมรับ (รายละเอียดใน `docs/gpui-parity.md`): backdrop-filter, filter, mask,
+radial-gradient, CSS transition/animation (GPUI ไม่มี — และห้าม animation ตอน idle อยู่แล้ว),
+`color-mix()` (ใช้ `theme::mix`/`theme::tint`), `text-box: trim-both`, `:focus-within`
+(กรอบ teal ของ terminal ตอนโฟกัส), ฟอนต์/metric ของ DirectWrite และ SVG filter/mask
+(ไอคอน VS Code แสดงสีจาง)
+
+### ตรวจซ้ำทุก overlay + 1000×600 (18/12/2026)
+
+ถ่าย screenshot GPUI เทียบ Electron ครบทุกหน้าจอที่ค้าง: 1000×600 (main, settings),
+palette, preview, blame, history, conflict, reflog, squash, rebase, changelog, graph settings
+(ฝั่ง Electron ถ่ายใหม่ด้วย `capture-electron-extra.mjs`; fixture conflict/rebase อยู่ใน temp)
+
+แก้ส่วนที่ยังต่าง:
+
+- **Graph**: ซ่อนคอลัมน์ author/hash/date เมื่อคอลัมน์กลางแคบกว่า 560 px (Electron ใช้แถว
+  `min-width: 590px` แล้วเลื่อนแนวนอน — GPUI ปิดคอลัมน์แทนไม่ให้ทับ subject); subject มี `min_w(0)`
+- **Diff**: toolbar ตัดเป็น 2 แถวเมื่อ overlay แคบกว่า 900 px (เหมือน flex-wrap ของ Electron);
+  การ์ด overlay ทุกตัวมี `overflow_hidden`; source chip ใช้ข้อความแบบ Electron
+  (`staged` / `working directory` / `abc1234 · commit` / `abc1234 · stash`) และ stash pane
+  ด้านขวาเป็น `stash abc1234`
+- **Preview**: source label `working tree` / `commit abc1234` / `stash abc1234`;
+  markdown `.md-preview` กว้างสูงสุด 860 px จัดกลาง, bullet อยู่บรรทัดเดียวกับข้อความ,
+  h1 24 px; padding body 16/20/32
+- **Blame**: โครงสร้างใหม่ตาม CSS — heat stripe 4 px, gutter 116 px (initial circle 18 px
+  แบบ tint 18% + age), เลขบรรทัด 40 px ชิดขวา, code คอลัมน์เดียวกันทุกบรรทัด, legend
+  older/newer dots ใน header, hash copy + Show in graph เป็น hover chips (แทน hover card)
+- **History**: header `History of` + file chip + count + scope pill + action pill; body เป็น
+  2 คอลัมน์ (list 38% / diff ที่เหลือ), row เป็นการ์ดกับ rail/node แบบ Electron, diff head
+  แสดง hash + scope, พื้น diff `diff_bg`; `ROW_H` 48 px
+- **Reflog**: header icon วงกลมฟ้า + title/subtitle, filter pill พอดีเนื้อหา + toolbar
+  border, dirty warning banner, row 40 px chip กลมสีตาม kind, action สี + message,
+  hash mono ธรรมดา, เวลา 12 ชั่วโมง, current/Restore กว้าง 84 px (primary `teal_dark`,
+  ลด opacity เมื่อ dirty); day label เป็นชื่อวันตัวพิมพ์ใหญ่
+- **Graph settings**: ซ้าย 250 px แบบ flat (Graph/Message ล็อก, Author/Hash/Date switch),
+  date preset เป็นการ์ดมี sample date, preview เป็นตารางมี header, lane tiles แนวนอน,
+  footer มี Reset to defaults, ความสูง `min(84vh, 610)`; Preview row พื้นเรียบ
+- **Squash**: กว้าง 560 px ดีไซน์ Before/After — header มี Onto `[branch] hash · every commit...`,
+  การ์ด BEFORE (เรียงใหม่สุดก่อน) + ลูกศร + การ์ด AFTER ม่วง, message box 64 px,
+  hint เขียว/ส้มตาม dirty, ปุ่ม Cancel/primary
+- **Changelog**: 740×500 สองคอลัมน์ (nav 190 px `surface_0` + title, detail + footer ในคอลัมน์
+  ขวา), ปุ่มปิดลอยมุมขวาบน, footer มี View on GitHub / Close, release note เป็นจุดสีตามกลุ่ม
+- **Rebase**: กว้าง 800 px สูงตามจำนวนแถว (cap 84vh), pane 1.3fr/1fr, result พื้น `surface_0`
+  + rail dots, command pills ตามสี CSS (pick เทา, reword ฟ้า, squash ม่วง, fixup ส้ม,
+  edit เขียว, drop แดง), footer hint + ปุ่ม base/primary
+- **Conflict**: ใช้ชื่อ branch (`main`, `side`) แทน `HEAD` ใน label/ปุ่ม (OURS main, Use main,
+  All main)
+- **Palette**: accent ไอคอน Pull ฟ้า / Push เขียว / Fetch ส้ม
+- ตรวจด้วย env ชั่วคราว `GIT_CANO_DEBUG_MODAL` แล้วลบออกจาก `app.rs` ก่อนสรุป (ไม่มี hook ค้าง)
+
+Verify:
+
+- `gen-theme.mjs --check` ผ่าน (`tokens.rs matches styles.css`)
+- `cargo build` ผ่านไม่มี warning; `cargo test --workspace` ผ่าน: cano-app 58, cano-core 87
+- screenshot ชุดนี้เก็บใน `parity-shots` ของเครื่อง (ไม่ commit): `gpui-1000x600-main.png`,
+  `gpui-1000x600-settings.png`, `electron-*-1000x600.png`, `gpui-{palette,reflog,graph-settings,
+  squash,changelog,preview,blame,history,conflict,rebase}.png` เทียบ `electron-*` ชุดเดียวกัน
+
+ยังต่างจาก Electron (ยอมรับ):
+
+- **ConflictView** ยังเลือกได้ระดับ block (ไม่ใช่ per-line) ไม่มี manual output edit
+  (ปุ่ม Edit manually แจ้งว่าไม่มีใน build นี้) และ splitter ปรับความสูง OUTPUT ยังลากไม่ได้
+- ไอคอน SVG ที่ใช้ filter/mask (เช่น VS Code) แสดงสีจาง, ไม่มี `backdrop-filter/filter/mask`,
+  `:focus-within`, CSS transition ตามข้อจำกัดเดิม
+
+### ปิดส่วนต่าง ConflictView + REFRESH และหลักฐาน 1000×600 (18/12/2026)
+
+- **ConflictView** (`views/conflict.rs`): เปลี่ยนเป็นเลย์เอาต์ Electron — OURS | THEIRS ด้านบน,
+  splitter 7 px, OUTPUT ด้านล่าง (ความสูงจาก `ui.conflict_output_height`), navigator 220 px ขวา
+  (CONFLICTS + progress + row 44 px เลขกลม/range/sizes/chip + WHOLE FILE/All), header path กิน
+  พื้นที่ + Conflict pill + nav pill `1 / 1` + actions pill, footer 52 px
+  Reset / Edit manually / `resolved of N resolved` / hint / Save & resolve; hunk banner 26 px
+  พร้อมปุ่ม Use/Using, checkbox, แถบสี 2 px ตาม side, gap card 64 px ใน OUTPUT พร้อม segmented
+  ปุ่ม main/Both/side; source labels ใช้ชื่อ branch (`main`, `side`); Mark resolved อยู่ header
+  เฉพาะกรณีไม่มี conflict markers ตาม Electron
+- **Settings → General → REFRESH**: เปลี่ยน label เป็นนาที `3m 5m 10m 15m 20m 24m 30m`
+  ตรง Electron; ค่าใน `ui.json` เป็น option ชุดเดิม (3..30) จึงรองรับค่าเดิมได้โดยไม่ต้อง
+  migrate — เพิ่ม unit test `refresh_interval_keeps_existing_option_values`
+- **หลักฐาน 1000×600**: `gpui-1000x600-main.png`, `gpui-1000x600-diff.png`,
+  `gpui-1000x600-settings.png`, `gpui-preview-1000x600.png`, `gpui-conflict.png` เทียบกับ
+  `electron-main-1000x600.png`, `electron-diff-1000x600.png`,
+  `electron-settings-general-1000x600.png`, `electron-preview-1000x600.png`,
+  `electron-conflict.png` (Electron ถ่ายใหม่ด้วย `capture-electron-extra.mjs` โหมด `size`
+  ที่เพิ่ม preview) — diff toolbar ตัด 2 แถวตรง Electron, preview/conflict layout ตรง;
+  ไฟล์เก็บใน `parity-shots` (temp ไม่ commit)
+- Verify: `gen-theme.mjs --check` ผ่าน (`tokens.rs matches styles.css`), `cargo build` ไม่มี
+  warning, `cargo test --workspace` ผ่าน: cano-app 59, cano-core 87
+- Gate ของ branch `gpui` ใช้ `cargo build` + `cargo test --workspace` + `gen-theme.mjs --check`
+  (ไม่ใช้ `pnpm test` ของ Electron ซึ่งไม่ตรวจ Rust และ oxlint ไม่ครอบคลุม `gpui/` — แค่สแกน
+  `gpui/tools/*.mjs`)

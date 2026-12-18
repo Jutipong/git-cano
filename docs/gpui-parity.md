@@ -1,4 +1,4 @@
-# GPUI parity audit (14/12/2026)
+# GPUI parity audit (14/12/2026, อัปเดต UI parity 18/12/2026)
 
 ตรวจ GPUI shell (branch `gpui`) เทียบกับ Electron 1.9.17 บน fixture repo ชุดเดียวกับ e2e
 (`tests/e2e/fixtures.ts`): เปิดทั้งสองแอปคู่กันที่ 1400×900 แล้วไล่เทียบทีละจอ (graph, changes,
@@ -42,8 +42,8 @@ diff ทุกโหมด, preview, context menu, conflict repo, tree repo, wor
 | Menu header `mono` | ไม่มีผล | title ใช้ฟอนต์ mono |
 | Compiler warnings | 54 ตัว | 0 — ลบโค้ดที่ไม่ได้ใช้จริง (token ธีม, helper สี, field `repos`/`core`/rail, method ที่ซ้ำกับ graph, `placeholder_modal`, `is_truncation_marker` ที่ตรวจ prefix ผิด) และต่อสายตัวที่เป็นฟีเจอร์ตามรายการด้านบน; `build.rs` หยุด build ถ้าฝัง icon/manifest ไม่สำเร็จ; dev-dep `minisign` ใช้ใน test ตรวจลายเซ็น updater |
 
-ผลทดสอบล่าสุด: `cargo build` ไม่มี warning, `cargo test --workspace` ผ่าน — cano-app 58, cano-core 87
-(เพิ่ม test highlighter 8, thousands 1, markdown link 1, panel layout 4, ลายเซ็น updater 1)
+ผลทดสอบล่าสุด: `cargo build` ไม่มี warning, `cargo test --workspace` ผ่าน — cano-app 59, cano-core 87
+(เพิ่ม test highlighter 8, thousands 1, markdown link 1, panel layout 4, ลายเซ็น updater 1, refresh interval 1)
 
 ## ยังต่างจาก Electron (ยังไม่ได้แก้)
 
@@ -53,7 +53,8 @@ diff ทุกโหมด, preview, context menu, conflict repo, tree repo, wor
 - Diff: ไม่มี minimap, compare ไม่รองรับ wrap, ไม่แสดงรูปใน diff/preview, ไม่มีช่อง find แบบ inline
   ใน toolbar (เป็นปุ่มเปิด), overlay ไม่คลุม tab bar
 - Blame lens เป็น modal (Vue เป็น lens ในบรรทัด)
-- Conflict view เลือกได้ทั้ง block เท่านั้น; ระหว่าง merge ยังโชว์ช่อง commit message (Vue ซ่อนและมีปุ่ม
+- Conflict view เลือกได้ทั้ง block เท่านั้น (ไม่มี per-line pick / manual output edit และ splitter
+  ปรับความสูง OUTPUT ยังลากไม่ได้); ระหว่าง merge ยังโชว์ช่อง commit message (Vue ซ่อนและมีปุ่ม
   Continue/Abort merge ด้านล่าง)
 - Checkout ใช้ confirm แทน SwitchDialog
 - Sidebar: ไม่มีตัวลากปรับขนาด section, ไม่มีลาก branch เพื่อ merge, ไม่มีปุ่มพับ sidebar สีฟ้า
@@ -63,10 +64,30 @@ diff ทุกโหมด, preview, context menu, conflict repo, tree repo, wor
 - Settings → Updates สถานะ Available/Downloading/Ready ยังไม่ได้ทดสอบจริง (ต้องมี release ที่ใหม่กว่า)
 - ค้นหา stash ใน sidebar กรองแค่ข้อความ (Vue กรองวันที่/branch ด้วย)
 
-หน้าตา:
+หน้าตา (อัปเดต 18/12/2026 — ปรับตาม Electron 1.9.18 ครบ Phase 0–4 ของแผน UI):
 
-- panel ไม่เป็นการ์ดมุมมนมีช่องไฟ, graph แถวเดียว 30 px (Vue สองบรรทัด 48 px) ไม่มีแถบสี lane/เส้นคั่นแถว
-- Commit / Commit & Push ไม่เป็น pill เดียว; โหมดดู commit ของ Vue วางไฟล์ด้านบนและ message + chip
-  author/hash ด้านล่าง
-- diff toolbar เป็นปุ่มข้อความ (Vue เป็นไอคอน), ช่องค้นหา sidebar ไม่มี placeholder "Search...",
-  ลำดับปุ่ม tab bar/fetch ต่างเล็กน้อย, preview ไม่มีหัว "Preview `file` · working tree"
+- แก้แล้ว: shell/tab bar/การ์ด/ระยะห่าง, sidebar (rail/toolbar/section/row pills/bottom bar),
+  graph header + แถว 28 px มีแถบสี lane และเส้นคั่นแถว, changes (heading icon, view controls pill,
+  group header flat 30 px, file/dir row pill, commit box + commit-group pill, AI pill, details mode
+  โหมด commit/stash แบบ green header + meta pills + readonly textarea), diff/preview/blame/history/
+  conflict/settings/graph settings/reflog/squash/rebase/changelog, palette, context menu,
+  terminal panel, text inputs (placeholder `text_muted`) — ดูรายละเอียดใน `docs/gpui-progress.md`
+- ยังต่างโดยตั้งใจ/ข้อจำกัดของ GPUI (ยอมรับแล้ว): `backdrop-filter`, `filter`, `mask`,
+  `radial-gradient`, CSS transition/animation (ไม่มีใน GPUI และห้าม idle animation),
+  `color-mix()` (ใช้ `theme::mix`/`theme::tint` แทน), `text-box: trim-both`,
+  `:focus-within` (กรอบ teal ของ terminal ตอนโฟกัส), ฟอนต์/metric ของ DirectWrite,
+  SVG ที่ใช้ filter/mask (เช่น ไอคอน VS Code แสดงสีจาง), ไอคอน CloseX แบบวงกลมใช้ `x` ของ lucide
+- ยังต่างเชิงฟังก์ชันตามรายการ "ฟังก์ชัน" ด้านบน (terminal split pane, blame lens, ConflictView
+  block-level, Changes keyboard navigation/ลากปรับกล่อง, palette ไม่ virtualize, ฯลฯ)
+- ตรวจซ้ำ 18/12/2026: ถ่าย screenshot เทียบ Electron ครบ 1000×600 (main, diff, preview, settings)
+  และทุก overlay (palette, preview, blame, history, conflict, reflog, squash, rebase, changelog,
+  graph settings) พร้อมแก้ตามผลตรวจ — graph ซ่อนคอลัมน์เมื่อแคบ, diff toolbar wrap 2 แถว
+  (ยืนยันด้วย `gpui-1000x600-diff.png` เทียบ Electron), preview/blame/history/reflog/squash/
+  rebase/changelog/graph settings ปรับโครงสร้างตาม CSS, conflict ใช้ชื่อ branch
+  (รายละเอียดใน `docs/gpui-progress.md` หัวข้อ "ตรวจซ้ำทุก overlay + 1000×600")
+- ปิดส่วนต่างเชิงโครงสร้างแล้ว (18/12/2026): ConflictView เป็น OURS | THEIRS ด้านบน + OUTPUT
+  ด้านล่าง + footer รวม + navigator 220 px ตาม Electron; Settings → REFRESH แสดงเป็นนาที
+  (3m–30m) และรับค่า `ui.json` ชุดเดิมได้ (ดูหัวข้อ "ปิดส่วนต่าง ConflictView + REFRESH
+  และหลักฐาน 1000×600" ใน `docs/gpui-progress.md`)
+- ยังต่างเชิงฟังก์ชันที่บันทึกไว้: ConflictView เลือกระดับ block, ไม่มี manual edit และ splitter
+  ลากไม่ได้; Settings → REFRESH ยังไม่มี timer auto-refresh ตามค่า (watcher ทำงานเหมือนเดิม)
