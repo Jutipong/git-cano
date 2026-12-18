@@ -427,7 +427,13 @@ Panel/modal component patterns. Loaded automatically when working under
   kept the previous `term.rows` and the grid stayed row-short. `fitGrid()` therefore derives both `cols` and
   `rows` from the painted `.xterm-screen` cell box (its `offsetHeight` is a whole-pixel rounding, hence the
   0.05-row tolerance that stops a fit flipping between n and n − 1 rows) and forces a full repaint with the
-  public `refresh()`.
+  public `refresh()`. **The cell box is a cached measurement refreshed by a `ResizeObserver` on `.xterm-screen`,
+  never read as `screen.offsetWidth / term.cols` on every fit**: a hidden view (`display: none`) pauses xterm's
+  renderer on IntersectionObserver and defers the DOM resize while `term.cols` already holds the new width, so
+  a reveal fit from the stale screen box got a bogus single-digit grid whose resize trimmed the prompt line (a
+  pane dragged into a group showed a cut-off prompt for good). For the same reason Windows sets
+  `reflowCursorLine: isWindows` — the bundled conpty.dll sends no repaint on resize, so xterm must reflow the
+  cursor line itself (the switch VS Code flips for the ConPTY dll).
 - **A reveal re-solves the grid until it stops moving, then repaints.** A panel comes back from another repo,
   another workspace or the show/hide toggle at whatever box the docked/expanded layout gives it now, and it is
   teleported back into `.app` in that same frame — one fit measured the layout mid-frame and the grid stayed

@@ -4,7 +4,7 @@
     import ILucideTriangleAlert from '~icons/lucide/triangle-alert'
 
     import { useUiStore, DEFAULT_TERMINAL_FONT_FAMILY } from '../stores/ui'
-    import { isMac } from '../utils/shortcuts'
+    import { isMac, isWindows } from '../utils/shortcuts'
     import { blockArtBackground, blockArtRects, fullBlockCells, verticalRuleRun } from '../utils/terminalBars'
     import { terminalCopyDecision } from '../utils/terminalCopy'
     import { primaryFontFamily, resolveTerminalFontFamily, terminalFontPx } from '../utils/terminalFont'
@@ -51,7 +51,10 @@
 
     let term: Terminal | null = null
     let resizeObserver: ResizeObserver | null = null
+    let screenObserver: ResizeObserver | null = null
     let settleTimer: ReturnType<typeof setInterval> | null = null
+    /** Cell box (CSS px) from the last renderer-synced `.xterm-screen` — see `refreshCellSize`. */
+    let cellSize: { width: number; height: number } | null = null
     let fontRefitSeq = 0
     let streamDisposer: (() => void) | null = null
     let renderDisposer: IDisposable | null = null
@@ -103,33 +106,56 @@
     }
 
     /**
-     * Solve the grid from the box the terminal actually paints into. Both axes come from the painted screen's own cell size:
-     * `cols` this way because FitAddon keeps a scrollbar column set (`DEFAULT_SCROLL_BAR_WIDTH`, 14px) out of the width it
-     * proposes even though `modern-ui.css` hides the viewport scrollbar — the grid then stopped up to two columns short and left
-     * a dead band along its right edge (a TUI that paints its own background, opencode's sidebar, shows that band as a
-     * differently-coloured strip). `rows` this way because the addon reads the parent's computed height through `parseInt`, which
-     * yields `NaN` while the panel has no box yet (hidden, or a reveal before the teleported layout settles) — the old fallback
-     * silently kept the previous `term.rows`, so a grid solved too early stayed row-short until a font change forced another fit.
-     * The public `refresh` after a resize replaces the full clear the addon used to force.
+     * The cell box (CSS px) of the grid the renderer painted, measured from `.xterm-screen`. Only trustworthy while the
+     * renderer's dimensions agree with `term.cols`/`term.rows`: a hidden view (`display: none` — a sibling tab/group pane is
+     * showing, or the panel is toggled away) pauses the renderer on IntersectionObserver and defers its `handleResize` until
+     * the view is shown again, while `term.cols` already holds the new width. Dividing that stale screen box by the new
+     * `term.cols` makes the cell look many times too wide — a pane revealed at its new split size then got a bogus
+     * single-digit grid whose `term.resize()` trimmed the prompt line (xterm skips reflowing the cursor line and the bundled
+     * conpty.dll does not repaint on resize, so the cut stayed for good).
+     */
+    function screenCellSize(): { width: number; height: number } | null {
+        if (!term || !term.cols || !term.rows) return null
+        const screen = term.element?.querySelector<HTMLElement>('.xterm-screen')
+        if (!screen || screen.offsetWidth === 0 || screen.offsetHeight === 0) return null
+        const width = screen.offsetWidth / term.cols
+        const height = screen.offsetHeight / term.rows
+        return width > 0 && height > 0 ? { width, height } : null
+    }
+
+    /** Cache the cell size whenever the renderer itself resizes `.xterm-screen` — the one moment `cols`/`rows` and the DOM agree. */
+    function refreshCellSize(): void {
+        const measured = screenCellSize()
+        if (measured) cellSize = measured
+    }
+
+    /**
+     * Solve the grid from the box the terminal actually paints into, using the cached cell box (see `refreshCellSize`).
+     * `cols` from the painted cell width rather than FitAddon because the addon keeps a scrollbar column set
+     * (`DEFAULT_SCROLL_BAR_WIDTH`, 14px) out of the width it proposes even though `modern-ui.css` hides the viewport
+     * scrollbar — the grid then stopped up to two columns short and left a dead band along its right edge (a TUI that paints
+     * its own background, opencode's sidebar, shows that band as a differently-coloured strip). `rows` this way because the
+     * addon reads the parent's computed height through `parseInt`, which yields `NaN` while the panel has no box yet (hidden,
+     * or a reveal before the teleported layout settles) — the old fallback silently kept the previous `term.rows`, so a grid
+     * solved too early stayed row-short until a font change forced another fit. The public `refresh` after a resize replaces
+     * the full clear the addon used to force.
      */
     function fitGrid(): void {
         if (!term || !term.cols || !term.rows) return
         const hostEl = host.value
         const element = term.element
-        const screen = element?.querySelector<HTMLElement>('.xterm-screen')
-        if (!hostEl || !element || !screen) return
+        if (!hostEl || !element) return
         if (hostEl.clientWidth === 0 || hostEl.clientHeight === 0) return
-        if (screen.offsetWidth === 0 || screen.offsetHeight === 0) return
+        // The first fit (inside `setup`, right after `term.open`) runs before the screen observer exists; its 80x24 box is in sync.
+        const cell = cellSize ?? screenCellSize()
+        if (!cell) return
         const style = getComputedStyle(element)
         const paddingX = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0)
         const paddingY = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0)
-        const cellWidth = screen.offsetWidth / term.cols
-        const cellHeight = screen.offsetHeight / term.rows
-        if (cellWidth <= 0 || cellHeight <= 0) return
-        const cols = Math.max(2, Math.floor((hostEl.clientWidth - paddingX) / cellWidth))
+        const cols = Math.max(2, Math.floor((hostEl.clientWidth - paddingX) / cell.width))
         // `offsetHeight` is a whole-pixel rounding of the cell box, so dividing it out lands a hair off a clean row count. The
         // tolerance keeps a fit from flipping between n and n - 1 rows instead of settling (a fifth of a pixel at the default size).
-        const rows = Math.max(1, Math.floor((hostEl.clientHeight - paddingY) / cellHeight + 0.05))
+        const rows = Math.max(1, Math.floor((hostEl.clientHeight - paddingY) / cell.height + 0.05))
         if (cols === term.cols && rows === term.rows) return
         term.resize(cols, rows)
         term.refresh(0, term.rows - 1)
@@ -422,6 +448,10 @@
             // Must be exactly 1.0: block-element ASCII art (opencode's logo) fills the em box, and a
             // taller cell leaves a visible gap in the art.
             lineHeight: 1.0,
+            // The bundled conpty.dll (~1.22+) leaves the cursor line to the terminal on resize (it sends no repaint),
+            // while xterm skips reflowing that line by default — a pane narrower than its prompt cut the prompt off for
+            // good. VS Code enables this for the same ConPTY dll; elsewhere bash/zsh reflow their own prompt line.
+            reflowCursorLine: isWindows,
             // ~12 bytes per cell: 2000 rows at 120 columns is ~3 MB per tab (5000 was ~7 MB).
             scrollback: 2000,
             // The theme only hands xterm bg/fg/cursor/selection, so the 16 ANSI colours stay xterm's dark-background defaults —
@@ -585,6 +615,12 @@
         if (host.value) {
             resizeObserver = new ResizeObserver(() => resizePty())
             resizeObserver.observe(host.value)
+            const screen = term?.element?.querySelector<HTMLElement>('.xterm-screen')
+            if (screen) {
+                refreshCellSize()
+                screenObserver = new ResizeObserver(() => refreshCellSize())
+                screenObserver.observe(screen)
+            }
         }
     })
 
@@ -593,6 +629,8 @@
         stopSettle()
         resizeObserver?.disconnect()
         resizeObserver = null
+        screenObserver?.disconnect()
+        screenObserver = null
         streamDisposer?.()
         renderDisposer?.dispose()
         streamDisposer = null

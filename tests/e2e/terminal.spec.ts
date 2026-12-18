@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 import { loadFixtures } from './fixtures'
 import { launchApp, type AppHandle } from './launch'
@@ -1495,6 +1495,84 @@ test('Alt+Shift+arrows move between the active group’s panes in every directio
     await panel.locator('.diff-close-btn').click()
     await page.locator('.confirm-dialog button', { hasText: 'Close 4 terminals' }).click()
     await expect(page.locator('.terminal-panel')).toHaveCount(0)
+})
+
+test('a tab dragged into a group keeps its prompt, and a narrow pane reflows it instead of cutting it', async () => {
+    // A hidden terminal (display: none while another tab is on screen) pauses xterm's renderer and defers the DOM resize,
+    // and the reveal fit measures the still-stale screen box. The bogus single-digit grid that produced trimmed the
+    // prompt line, and the bundled conpty.dll never repaints on resize, so the cut stayed for good. A 1000px window
+    // makes the split pane narrower than the fixture cwd prompt, so the old code truncated it every time.
+    const originalSize = await handle.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getSize())
+    await handle.app.evaluate(({ BrowserWindow }) => {
+        BrowserWindow.getAllWindows()[0]?.setSize(1000, 760)
+    })
+    try {
+        await page.locator('.graph-terminal-btn').click()
+        const panel = page.locator('.terminal-panel:visible')
+        const tabs = panel.locator('.terminal-tab')
+        const panes = panel.locator('.terminal-pane:visible')
+        const views = panel.locator('.terminal-views')
+        /** A pane's text with its wrapped rows joined — one prompt string regardless of the pane's width. */
+        const paneText = (pane: Locator) =>
+            pane.locator('.xterm-rows > div').evaluateAll(rows =>
+                rows
+                    .map(row => row.textContent ?? '')
+                    .join('')
+                    .trimEnd()
+            )
+        const visibleText = () => paneText(panel.locator('.terminal-pane:visible'))
+
+        await expect(tabs).toHaveCount(1)
+        await expect.poll(visibleText, { timeout: 30_000 }).toContain('>')
+        const prompt = await visibleText()
+        const target = ((await tabs.first().locator('.terminal-tab-label').textContent()) ?? '').trim()
+
+        // A fresh shell (the padded tab), shown full width first, then hidden when the first tab is switched back to.
+        await panel.locator('.terminal-tab-add').click()
+        await expect(tabs).toHaveCount(2)
+        const added = ((await tabs.nth(1).locator('.terminal-tab-label').textContent()) ?? '').trim()
+        await expect.poll(visibleText, { timeout: 30_000 }).toBe(prompt)
+        await tabs.first().click()
+        await expect(panes).toHaveCount(1)
+
+        // Drag the hidden tab onto the right edge: it is revealed at half the panel width, narrower than the prompt.
+        const viewsBox = (await views.boundingBox())!
+        await tabs.nth(1).dragTo(views, { targetPosition: { x: viewsBox.width * 0.85, y: viewsBox.height / 2 } })
+        await expect(panes).toHaveCount(2)
+        const paneOf = (name: string) =>
+            panel.locator('.terminal-pane', { has: page.locator('.terminal-pane-label', { hasText: name }) })
+        const dragged = paneOf(added)
+        await expect.poll(() => paneText(dragged)).toBe(prompt)
+        // The settle refits after the reveal must not trim it either.
+        await page.waitForTimeout(500)
+        expect(await paneText(dragged)).toBe(prompt)
+
+        // Squeezing a pane narrower than the prompt (splitter to the 20% bound) wraps it instead of cutting it;
+        // widening back (double-click = 50%) rejoins the same full prompt.
+        const splitter = panel.locator('.terminal-pane-splitter.col')
+        await expect(splitter).toHaveAttribute('aria-valuenow', '50')
+        const handle = (await splitter.boundingBox())!
+        await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2)
+        await page.mouse.down()
+        await page.mouse.move(handle.x - 600, handle.y + handle.height / 2, { steps: 8 })
+        await page.mouse.up()
+        await expect.poll(async () => Number(await splitter.getAttribute('aria-valuenow'))).toBeLessThanOrEqual(25)
+        const narrowPane = paneOf(target)
+        await expect.poll(() => paneText(narrowPane)).toBe(prompt)
+        await splitter.dblclick()
+        await expect(splitter).toHaveAttribute('aria-valuenow', '50')
+        await expect.poll(() => paneText(narrowPane)).toBe(prompt)
+        await expect.poll(() => paneText(dragged)).toBe(prompt)
+
+        // Leave the panel closed for the serial tests below.
+        await panel.locator('.diff-close-btn').click()
+        await page.locator('.confirm-dialog button', { hasText: 'Close 2 terminals' }).click()
+        await expect(page.locator('.terminal-panel')).toHaveCount(0)
+    } finally {
+        await handle.app.evaluate(({ BrowserWindow }, size) => {
+            BrowserWindow.getAllWindows()[0]?.setSize(size[0]!, size[1]!)
+        }, originalSize)
+    }
 })
 
 test('the splitter resizes the panel height, and the shell follows', async () => {
