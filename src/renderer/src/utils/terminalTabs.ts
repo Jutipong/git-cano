@@ -180,23 +180,6 @@ export function paneLayoutIds(layout: PaneLayout | null): string[] {
 }
 
 /**
- * The layout after activating `id` (a tab click, Ctrl+Tab, a new shell). A split is kept as it is even when `id` is not part of it — that
- * tab is shown alone (see `visiblePanes`) and the split comes back once one of its shells is active again. Without a split, `id` simply
- * becomes the single pane.
- */
-export function activatePaneLayout(layout: PaneLayout | null, id: string): PaneLayout {
-    if (layout?.kind === 'split') return layout
-    if (layout?.kind === 'leaf' && layout.id === id) return layout
-    return { kind: 'leaf', id }
-}
-
-/** Shells actually on screen: the split while the active tab is part of it, otherwise the active tab alone, full size. */
-export function visiblePanes(paneIds: string[], activeId: string | null): string[] {
-    if (!activeId || paneIds.includes(activeId)) return paneIds
-    return [activeId]
-}
-
-/**
  * Splits `targetId`'s pane on `edge` and puts `newId` in that half — the other half keeps its shell. Null when the target is not on
  * screen or the id is already there.
  */
@@ -352,10 +335,10 @@ export function paneEdgeAt(fx: number, fy: number): PaneEdge {
 export type PaneDirection = 'left' | 'right' | 'up' | 'down'
 
 /**
- * The nearest pane in `direction` (Alt+Shift+arrows). A pane that starts beyond the active pane's edge and overlaps it on the other axis wins
- * first — nearest gap, then topmost / leftmost on a tie. When the active pane spans the whole column or row (a full-height pane on the left
- * with two stacked panes beside it), the nearest pane whose centre sits in that half still moves, so Alt+Shift+↑ / Alt+Shift+↓ keep working. Null when
- * no pane lies that way, so callers can leave the key to the shell.
+ * The nearest pane in `direction` (Alt+Shift+arrows). A pane that starts beyond the active pane's edge and overlaps it on the other axis
+ * wins first — nearest gap, then topmost / leftmost on a tie. When the active pane spans the whole column or row (a full-height pane on the
+ * left with two stacked panes beside it), the nearest pane whose centre sits in that half still moves, so Alt+Shift+↑ / Alt+Shift+↓ keep
+ * working. Null when no pane lies that way, so callers can leave the key to the shell.
  */
 export function paneInDirection(rects: PaneRect[], activeId: string | null, direction: PaneDirection): string | null {
     const active = rects.find(rect => rect.id === activeId)

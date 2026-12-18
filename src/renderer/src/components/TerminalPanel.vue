@@ -612,11 +612,6 @@
         else startEntryRename(target.tabId)
     }
 
-    function onMenuRemove(terminalId: string) {
-        terminalStore.removeTerminalPane(props.repoPath, terminalId)
-        focusActiveAfterLayout()
-    }
-
     function onMenuDissolve(groupId: string) {
         terminalStore.dissolveTerminalGroup(props.repoPath, groupId)
         focusActiveAfterLayout()
@@ -999,7 +994,7 @@
             :menu="menu"
             @close="onMenuClose"
             @rename="onMenuRename"
-            @remove="onMenuRemove"
+            @remove="removeFromSplit"
             @dissolve="onMenuDissolve"
             @close-tab="onMenuCloseTab"
             @close-group="onMenuCloseGroup" />

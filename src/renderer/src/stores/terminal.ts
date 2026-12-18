@@ -221,7 +221,6 @@ export const useTerminalStore = defineStore('terminal', () => {
         if (!layout) return
         const remaining = paneLayoutIds(layout)
         const groupIndex = state.entryOrder.indexOf(group.id)
-        if (!remaining.length) return
 
         if (remaining.length === 1) {
             const remainingId = remaining[0]!
@@ -241,8 +240,7 @@ export const useTerminalStore = defineStore('terminal', () => {
         }
 
         const nextActive = group.activeId !== terminalId && remaining.includes(group.activeId) ? group.activeId : remaining[0]!
-        const nextLayout = layout
-        const groups = state.groups.map(item => (item.id === group.id ? { ...item, layout: nextLayout, activeId: nextActive } : item))
+        const groups = state.groups.map(item => (item.id === group.id ? { ...item, layout, activeId: nextActive } : item))
         const entryOrder = [...state.entryOrder]
         if (groupIndex >= 0) entryOrder.splice(groupIndex + 1, 0, terminalId)
         else entryOrder.push(terminalId)
@@ -262,16 +260,13 @@ export const useTerminalStore = defineStore('terminal', () => {
         if (!state || !group) return
         const members = paneLayoutIds(group.layout)
         const index = state.entryOrder.indexOf(groupId)
-        if (index < 0 || members.length < 1) return
+        if (index < 0) return
         const entryOrder = [...state.entryOrder]
         entryOrder.splice(index, 1, ...members)
         const groups = state.groups.filter(item => item.id !== groupId)
-        const activeIsMember = !!state.activeId && members.includes(state.activeId)
-        const fallbackMember = members[0] ?? null
-        const fallbackEntry = state.activeEntryId === groupId && !activeIsMember
-        const activeEntryId = activeIsMember ? state.activeId : fallbackEntry ? fallbackMember : state.activeEntryId
-        const activeId = fallbackEntry ? fallbackMember : state.activeId
-        setRepoTerminals(path, { ...state, groups, entryOrder, activeEntryId, activeId })
+        // `activeId` is always a member of the active entry, so the group's active pane becomes the active single.
+        const activeEntryId = state.activeEntryId === groupId ? state.activeId : state.activeEntryId
+        setRepoTerminals(path, { ...state, groups, entryOrder, activeEntryId })
     }
 
     /** Renames a group pill. Blank falls back to `Group N`. */
@@ -396,10 +391,6 @@ export const useTerminalStore = defineStore('terminal', () => {
             }
             const oldIndex = state.entryOrder.indexOf(id)
             const entryOrder = state.entryOrder.filter(entryId => entryId !== id)
-            if (!entryOrder.length) {
-                setRepoTerminals(path, null)
-                return
-            }
             let activeEntryId = state.activeEntryId
             let activeId = state.activeId
             if (activeEntryId === id) {

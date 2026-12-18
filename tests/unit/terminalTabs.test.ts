@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-    activatePaneLayout,
     canAddTerminal,
     clampPaneRatio,
     cleanTerminalTitle,
@@ -31,7 +30,6 @@ import {
     swapLayoutPanes,
     terminalTabLabel,
     terminalTitleText,
-    visiblePanes,
     type PaneLayout,
     type TerminalGroup,
     type TerminalTab,
@@ -266,21 +264,6 @@ describe('paneLayoutIds', () => {
     })
 })
 
-describe('activatePaneLayout', () => {
-    it('keeps a split as it is, whether or not the tab is part of it', () => {
-        const layout = threePaneLayout()
-        expect(activatePaneLayout(layout, 'b')).toBe(layout)
-        expect(activatePaneLayout(layout, 'z')).toBe(layout)
-    })
-
-    it('makes the tab the single pane when there is no split', () => {
-        expect(activatePaneLayout(null, 'a')).toEqual(leaf('a'))
-        expect(activatePaneLayout(leaf('a'), 'b')).toEqual(leaf('b'))
-        const single = leaf('a')
-        expect(activatePaneLayout(single, 'a')).toBe(single)
-    })
-})
-
 describe('splitPaneAtEdge', () => {
     it('halves the pointed pane on each edge', () => {
         expect(splitPaneAtEdge(leaf('a'), 'a', 'right', 'b')).toEqual(split('col', leaf('a'), leaf('b')))
@@ -483,17 +466,5 @@ describe('paneRectCorners', () => {
         expect(paneRectCorners({ id: 'a', x: 0, y: 0.5, w: 0.5, h: 0.5 })).toEqual({ left: true, right: false })
         expect(paneRectCorners({ id: 'b', x: 0.5, y: 0.5, w: 0.5, h: 0.5 })).toEqual({ left: false, right: true })
         expect(paneRectCorners({ id: 'c', x: 0, y: 0, w: 1, h: 0.5 })).toEqual({ left: false, right: false })
-    })
-})
-
-describe('visiblePanes', () => {
-    it('shows the split while the active tab is part of it', () => {
-        const splitIds = ['t1', 't2', 't3']
-        expect(visiblePanes(splitIds, 't2')).toBe(splitIds)
-        expect(visiblePanes(splitIds, null)).toBe(splitIds)
-    })
-
-    it('shows a tab outside the split alone', () => {
-        expect(visiblePanes(['t1', 't2', 't3'], 't4')).toEqual(['t4'])
     })
 })
