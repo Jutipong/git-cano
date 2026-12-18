@@ -565,6 +565,13 @@ Panel/modal component patterns. Loaded automatically when working under
   rendered underneath with `visibility: hidden`, so the pill keeps its width and the text does not move;
   the win9x themes give it their sunken field bevel. Do not go back to a smaller pill beside the ✕. Reorder is drag-to-reorder with the live
   `dragover` swap used by the repo tabs, so the id (and its live shell) has to travel with the tab.
+  Both strips share `useTabDragReorder` (`utils/tabDrag.ts`): the **strip** owns `dragover`/`drop`, the pointer
+  is read against each tab's layout box (`offsetLeft`, never `getBoundingClientRect` — the `.tab-move` slide
+  transforms tabs mid-swap and reading the painted box swapped tabs back and forth; `reorderTarget` is
+  unit-tested for that), and a pointer within 40px of an edge auto-scrolls an overflowing strip, carrying
+  the dragged tab along. Both slide on reorder (`TransitionGroup name="tab"`; the terminal one has no wrapper
+  tag) and fade to 0.7 while dragged. TabBar skips `revealActiveTab` while a drag is in flight, or it would
+  fight the auto-scroll.
   The strip scrolls horizontally once the pills outgrow it (hidden scrollbar, the `.tab-scroll`
   treatment) and the active pill follows via `scrollIntoView` in the panel's activeId watcher.
 - **Split panes (edge zones, design C from a mockup)**: dragging a tab pill onto `.terminal-views`

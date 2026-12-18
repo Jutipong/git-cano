@@ -11,6 +11,7 @@
     import { useTerminalStore } from '../stores/terminal'
     import { useUiStore, TERMINAL_FONT_SIZE_OPTIONS } from '../stores/ui'
     import { isWindows } from '../utils/shortcuts'
+    import { useTabDragReorder } from '../utils/tabDrag'
     import { useTabSlider } from '../utils/tabSlider'
     import {
         MAX_PANE_RATIO,
@@ -249,29 +250,20 @@
     }
 
     /** Drag tabs like the repo tabs — the id (and its live shell) travels with the tab. */
-    const draggingId = ref<string | null>(null)
-
-    function onDragStart(id: string, event: DragEvent) {
-        draggingId.value = id
-        if (event.dataTransfer) {
-            event.dataTransfer.effectAllowed = 'move'
-            event.dataTransfer.setData('text/plain', id)
-        }
-    }
-
-    function onDragOver(index: number, event: DragEvent) {
-        event.preventDefault()
-        if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
-        const fromId = draggingId.value
-        if (!fromId || renamingId.value) return
-        const from = tabs.value.findIndex(tab => tab.id === fromId)
-        if (from < 0) return
-        const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
-        const side = event.clientX < rect.left + rect.width / 2 ? 'before' : 'after'
-        const insertion = side === 'before' ? index : index + 1
-        const to = insertion - (from < insertion ? 1 : 0)
-        if (to !== from && to >= 0 && to < tabs.value.length) terminalStore.reorderTerminals(props.repoPath, from, to)
-    }
+    const {
+        draggingKey: draggingId,
+        onDragStart,
+        onStripDragOver,
+        onStripDragLeave,
+        onStripDrop,
+        endDrag,
+    } = useTabDragReorder({
+        strip: tabStrip,
+        tabSelector: '.terminal-tab',
+        keys: () => tabs.value.map(tab => tab.id),
+        reorder: (from, to) => terminalStore.reorderTerminals(props.repoPath, from, to),
+        canReorder: () => !renamingId.value,
+    })
 
     /**
      * Hand the keyboard back to the active shell after a gesture that moved the layout out from under it. Two cases need it: a drag
@@ -286,7 +278,7 @@
     }
 
     function onDragEnd() {
-        draggingId.value = null
+        endDrag()
         dropHint.value = null
         dropTarget.value = null
         focusActiveAfterLayout()
@@ -594,68 +586,73 @@
                 ref="tabStrip"
                 class="terminal-tabs"
                 role="tablist"
-                aria-label="Terminal tabs">
+                aria-label="Terminal tabs"
+                @dragover="onStripDragOver"
+                @dragleave="onStripDragLeave"
+                @drop="onStripDrop">
                 <span
                     v-show="sliderVisible"
                     class="tab-slider"
                     :class="sliderClass"
                     :style="sliderStyle"
                     aria-hidden="true" />
-                <span
-                    v-for="tab in tabs"
-                    :key="tab.id"
-                    :ref="el => (tabEls[tab.id] = el as HTMLElement | null)"
-                    class="terminal-tab"
-                    :class="{
-                        active: tab.id === activeId,
-                        dragging: tab.id === draggingId,
-                        'in-view': isSplit && paneIds.includes(tab.id),
-                        'split-member': splitIds.includes(tab.id),
-                        renaming: renamingId === tab.id,
-                    }"
-                    :title="`${tabLabel(tab.id)} — double-click or Alt+R to rename`"
-                    role="tab"
-                    :aria-selected="tab.id === activeId"
-                    :tabindex="tab.id === activeId ? 0 : -1"
-                    :draggable="renamingId !== tab.id"
-                    @dragstart="onDragStart(tab.id, $event)"
-                    @dragover="onDragOver(tabs.indexOf(tab), $event)"
-                    @dragend="onDragEnd"
-                    @click="onTabClick(tab.id)"
-                    @dblclick="onTabDblClick(tab.id)"
-                    @keydown="onTabKeydown($event, tab.id)">
-                    <input
-                        v-if="renamingId === tab.id"
-                        :ref="el => (renameInputs[tab.id] = el as HTMLInputElement | null)"
-                        v-model="renameValue"
-                        class="terminal-tab-rename"
-                        type="text"
-                        maxlength="40"
-                        @keydown.enter.prevent="onRenameEnter"
-                        @keydown.esc.prevent="onRenameEscape"
-                        @blur="commitRename" />
+                <!-- No wrapper element: the tabs stay direct children of the strip, beside the slider and `+`. -->
+                <TransitionGroup name="tab">
                     <span
-                        v-if="splitIds.includes(tab.id)"
-                        class="terminal-tab-split"
-                        aria-hidden="true">
-                        <i-lucide-columns2
-                            width="12"
-                            height="12" />
+                        v-for="tab in tabs"
+                        :key="tab.id"
+                        :ref="el => (tabEls[tab.id] = el as HTMLElement | null)"
+                        class="terminal-tab"
+                        :class="{
+                            active: tab.id === activeId,
+                            dragging: tab.id === draggingId,
+                            'in-view': isSplit && paneIds.includes(tab.id),
+                            'split-member': splitIds.includes(tab.id),
+                            renaming: renamingId === tab.id,
+                        }"
+                        :title="`${tabLabel(tab.id)} — double-click or Alt+R to rename`"
+                        role="tab"
+                        :aria-selected="tab.id === activeId"
+                        :tabindex="tab.id === activeId ? 0 : -1"
+                        :draggable="renamingId !== tab.id"
+                        @dragstart="onDragStart(tab.id, $event)"
+                        @dragend="onDragEnd"
+                        @click="onTabClick(tab.id)"
+                        @dblclick="onTabDblClick(tab.id)"
+                        @keydown="onTabKeydown($event, tab.id)">
+                        <input
+                            v-if="renamingId === tab.id"
+                            :ref="el => (renameInputs[tab.id] = el as HTMLInputElement | null)"
+                            v-model="renameValue"
+                            class="terminal-tab-rename"
+                            type="text"
+                            maxlength="40"
+                            @keydown.enter.prevent="onRenameEnter"
+                            @keydown.esc.prevent="onRenameEscape"
+                            @blur="commitRename" />
+                        <span
+                            v-if="splitIds.includes(tab.id)"
+                            class="terminal-tab-split"
+                            aria-hidden="true">
+                            <i-lucide-columns2
+                                width="12"
+                                height="12" />
+                        </span>
+                        <!-- Stays rendered under the rename field so the pill keeps its width while renaming. -->
+                        <span class="terminal-tab-label">
+                            {{ tabLabel(tab.id) }}
+                        </span>
+                        <button
+                            class="terminal-tab-close"
+                            tabindex="-1"
+                            :title="`Close ${tabLabel(tab.id)}`"
+                            :aria-label="`Close ${tabLabel(tab.id)}`"
+                            @click.stop="emit('close-tab', tab.id)"
+                            @dblclick.stop>
+                            <CloseXIcon />
+                        </button>
                     </span>
-                    <!-- Stays rendered under the rename field so the pill keeps its width while renaming. -->
-                    <span class="terminal-tab-label">
-                        {{ tabLabel(tab.id) }}
-                    </span>
-                    <button
-                        class="terminal-tab-close"
-                        tabindex="-1"
-                        :title="`Close ${tabLabel(tab.id)}`"
-                        :aria-label="`Close ${tabLabel(tab.id)}`"
-                        @click.stop="emit('close-tab', tab.id)"
-                        @dblclick.stop>
-                        <CloseXIcon />
-                    </button>
-                </span>
+                </TransitionGroup>
                 <button
                     class="terminal-tab-add"
                     :title="atCap ? `Maximum ${terminalStore.maxPerRepo} terminals per repo` : 'New terminal'"
