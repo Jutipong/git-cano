@@ -7929,7 +7929,7 @@ body {
     gap: var(--space-1);
     height: 20px;
     min-height: 20px;
-    padding: 0 var(--space-2);
+    padding: 0 var(--space-3);
     color: color-mix(in srgb, var(--red) 80%, var(--text-secondary));
     background: color-mix(in srgb, var(--red) 10%, transparent);
     border: 1px solid color-mix(in srgb, var(--red) 32%, transparent);
@@ -7937,12 +7937,20 @@ body {
     font-family: var(--font-ui);
     font-size: var(--font-sm);
     font-weight: 600;
+    letter-spacing: 0.04em;
     line-height: 18px;
+    text-transform: uppercase;
+    white-space: nowrap;
     pointer-events: none;
     opacity: 0;
     transition:
         opacity 0.15s ease,
         color 0.15s ease;
+}
+
+/* Segoe UI's line box sits glyphs low; trim it so flex centering uses the ink */
+.terminal-pane-unsplit-label {
+    text-box: trim-both cap alphabetic;
 }
 
 .terminal-pane:hover .terminal-pane-unsplit {

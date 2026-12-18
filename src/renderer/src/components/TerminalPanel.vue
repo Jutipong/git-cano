@@ -927,7 +927,7 @@
                         <i-lucide-minimize-2
                             width="12"
                             height="12" />
-                        Remove from split
+                        <span class="terminal-pane-unsplit-label">Remove from split</span>
                     </button>
                 </div>
                 <TerminalView
