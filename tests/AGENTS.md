@@ -76,26 +76,32 @@ Testing rules for the two layers. Overall architecture lives in the root `AGENTS
       and across repo/workspace switches when the target repo's panel is on screen (also when the
       repo being left had no shell),
       terminal-only font size, rename + drag reorder,
-      the whole pill being the tab's click target (label, blank pill area and a ✕ that is only
+      the whole pill being the entry's click target (label, blank pill area and a ✕ that is only
       interactive while the pill is hovered),
-      the four-shell default cap (raisable in Settings → Terminal → Tabs, and lowering it never kills an
-      open shell), `Ctrl+Tab`/`Ctrl+Shift+Tab` and `Alt+Shift+←/→` cycling while the panel is focused (wrap + outside-panel no-op),
-      `Alt+↑↓←→` directional pane focus in a split only (including the [1 | 3 / 2] layout whose visual
-      order differs from the tab order, and Alt+←/→ not switching tabs in a single pane), edge-zone drops (right half,
-      bottom half), a tab already in the split staying put, the split badge on every layout tab
-      (persisting while a lone tab is active and clearing when a pane is removed), and the pane-chip move/swap,
-      splitter drag-resize, output routed only to its own shell in a split, both splitters (pane + docked height)
-      locking `<body>` (`.terminal-resizing`, resize cursor) so the shells ignore the pointer mid-drag, a shell that
-      exits on its own dropping just its tab, repo-close (confirm + cancel), repo-tab-menu per-repo kill (scoped to
-      that tab's shells, hidden without one) and kill-all lifecycles,`Ctrl+`` toggle
-      (a visible panel takes the keyboard back from another pane, and hides only from inside itself),
-      `Ctrl+W` while the panel is focused (terminal tab, confirm + cancel refocus) vs outside it (repo
-      tab), `Alt+Enter` full-height toggle while focused vs outside, `Alt+R` rename of the active tab while
-      focused (Esc/Enter return the keyboard to the shell, outside-panel no-op), `Alt+F4` panel close while focused
-      (confirm + cancel, and the outside-panel guard), double-Shift opening the palette
-      from the focused shell (and the tap reset when another key intervenes), the `:focus-within` focus
-      edge, the palette entries, Settings → Terminal). Scope panel
-      actions with `.terminal-panel:visible` — every repo keeps its own panel mounted.
+      the six-shell default cap (raisable in Settings → Terminal → Tabs, and lowering it never kills an
+      open shell), `Ctrl+Tab`/`Ctrl+Shift+Tab` and `Alt+←/→` cycling entries while the panel is
+      focused (wrap + outside-panel no-op), `Alt+Shift+↑↓←→` directional pane focus in the active group
+      only (including the [1 | 3 / 2] layout whose visual order differs from the shell order, and a
+      single-tab entry letting Alt+←/→ switch entries while Alt+Shift+arrows fall through to the shell), group-tab formation by pane-edge drops (right/left/bottom,
+      joining an existing group, NEW ghost), blocked drops for the on-screen tab and group pills
+      (dashed frame + pill, no ghost), the group pill split badge, two-level rename (Alt+R group,
+      double-click chip, Shift+Alt+R terminal, single fallback, Esc refocus), Remove from split +
+      collapse to single with chip names, context menus (group/single/pane items, Remove from split
+      all in layout order, right-click not activating, rename/menu focus return), group close confirm
+      (Cancel/Close group, member rows, badges, other repo untouched), pane-chip move/swap, splitter
+      drag-resize, output routed only to its own shell in a split, both splitters (pane + docked height)
+      locking `<body>` (`.terminal-resizing`, resize cursor) so the shells ignore the pointer mid-drag,
+      a shell that exits on its own dropping its pane/tab, repo-close (confirm + cancel),
+      repo-tab-menu per-repo kill (scoped to that tab's shells, hidden without one) and kill-all
+      lifecycles, `Ctrl+`` toggle (a visible panel takes the keyboard back from another pane, and hides
+      only from inside itself), `Ctrl+W` while the panel is focused (active pane, confirm + cancel
+      refocus) vs outside it (repo tab), `Alt+Enter` full-height toggle while focused vs outside,
+      `Alt+R` rename of the active entry while focused (Esc/Enter return the keyboard to the shell,
+      outside-panel no-op), `Alt+F4` panel close while focused (confirm + cancel, and the
+      outside-panel guard), double-Shift opening the palette from the focused shell (and the tap reset
+      when another key intervenes), the `:focus-within` focus edge, the palette entries,
+      Settings → Terminal). Scope panel actions with `.terminal-panel:visible` — every repo keeps its
+      own panel mounted.
     - `fixtures.ts` creates throwaway repos in the OS temp dir (`globalSetup` writes a metadata file the specs load).
     - `launch.ts` is the only way to start the app in tests.
 

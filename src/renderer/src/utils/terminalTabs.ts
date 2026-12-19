@@ -59,6 +59,39 @@ export function nextTerminalNumber(tabs: TerminalTab[], shell: TerminalShell): n
     return highest + 1
 }
 
+/** A group tab: one entry on the strip holding two or more terminal panes in a split tree. */
+export interface TerminalGroup {
+    /** Stable id in its own namespace (`g1`, `g2`…), separate from terminal ids (`t1`…). */
+    id: string
+    /** User-set group name; null = `Group N`. */
+    name: string | null
+    /** Number bound when the group is created — renames and tab reorders never change it. */
+    number: number
+    /** Split tree inside the group (always at least two leaves). */
+    layout: PaneLayout
+    /** Terminal id of the pane the group last focused (always a member of `layout`). */
+    activeId: string
+}
+
+/** Label shown on a group pill: the user's rename wins, otherwise `Group N`. */
+export function groupLabel(group: Pick<TerminalGroup, 'name' | 'number'>): string {
+    const custom = group.name?.trim()
+    return custom || `Group ${group.number}`
+}
+
+/** Number for a new group: one past the highest live group, never derived from the strip order or an array length. */
+export function nextGroupNumber(groups: readonly Pick<TerminalGroup, 'number'>[]): number {
+    let highest = 0
+    for (const group of groups) if (group.number > highest) highest = group.number
+    return highest + 1
+}
+
+/** The group a terminal belongs to, or null when it is a single tab. */
+export function groupOfTerminal(groups: readonly TerminalGroup[], tabId: string): TerminalGroup | null {
+    for (const group of groups) if (paneLayoutIds(group.layout).includes(tabId)) return group
+    return null
+}
+
 /** True when the repo can take one more shell — `max` is the per-repo cap from Settings → Terminal → Tabs. */
 export function canAddTerminal(count: number, max: number): boolean {
     return count < max
@@ -144,23 +177,6 @@ export function paneLayoutIds(layout: PaneLayout | null): string[] {
     if (!layout) return []
     if (layout.kind === 'leaf') return [layout.id]
     return [...paneLayoutIds(layout.a), ...paneLayoutIds(layout.b)]
-}
-
-/**
- * The layout after activating `id` (a tab click, Ctrl+Tab, a new shell). A split is kept as it is even when `id` is not part of it — that
- * tab is shown alone (see `visiblePanes`) and the split comes back once one of its shells is active again. Without a split, `id` simply
- * becomes the single pane.
- */
-export function activatePaneLayout(layout: PaneLayout | null, id: string): PaneLayout {
-    if (layout?.kind === 'split') return layout
-    if (layout?.kind === 'leaf' && layout.id === id) return layout
-    return { kind: 'leaf', id }
-}
-
-/** Shells actually on screen: the split while the active tab is part of it, otherwise the active tab alone, full size. */
-export function visiblePanes(paneIds: string[], activeId: string | null): string[] {
-    if (!activeId || paneIds.includes(activeId)) return paneIds
-    return [activeId]
 }
 
 /**
@@ -315,14 +331,14 @@ export function paneEdgeAt(fx: number, fy: number): PaneEdge {
     return best
 }
 
-/** Direction of the pane an Alt+Arrow press points at. */
+/** Direction of the pane an Alt+Shift+Arrow press points at. */
 export type PaneDirection = 'left' | 'right' | 'up' | 'down'
 
 /**
- * The nearest pane in `direction` (Alt+arrows). A pane that starts beyond the active pane's edge and overlaps it on the other axis wins
- * first — nearest gap, then topmost / leftmost on a tie. When the active pane spans the whole column or row (a full-height pane on the left
- * with two stacked panes beside it), the nearest pane whose centre sits in that half still moves, so Alt+↑ / Alt+↓ keep working. Null when
- * no pane lies that way, so callers can leave the key to the shell.
+ * The nearest pane in `direction` (Alt+Shift+arrows). A pane that starts beyond the active pane's edge and overlaps it on the other axis
+ * wins first — nearest gap, then topmost / leftmost on a tie. When the active pane spans the whole column or row (a full-height pane on the
+ * left with two stacked panes beside it), the nearest pane whose centre sits in that half still moves, so Alt+Shift+↑ / Alt+Shift+↓ keep
+ * working. Null when no pane lies that way, so callers can leave the key to the shell.
  */
 export function paneInDirection(rects: PaneRect[], activeId: string | null, direction: PaneDirection): string | null {
     const active = rects.find(rect => rect.id === activeId)

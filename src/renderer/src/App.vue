@@ -63,6 +63,7 @@
         layoutRects,
         nextTerminalTabId,
         paneInDirection,
+        paneLayoutIds,
         prevTerminalTabId,
         type PaneDirection,
     } from './utils/terminalTabs'
@@ -147,7 +148,9 @@
      */
     const terminalPaths = computed(() => Object.keys(terminalStore.terminals))
     /** Panel handles keyed by repo path — a v-for template ref needs the keyed function-ref form. */
-    const terminalPanels = ref<Record<string, { focusActive: () => void; renameActive: () => void } | null>>({})
+    const terminalPanels = ref<
+        Record<string, { focusActive: () => void; renameActive: () => void; renameActivePane: () => void } | null>
+    >({})
     /** Graph handle — Ctrl+F opens the collapsed commit search and takes the caret. */
     const graphView = ref<{ focusSearch: () => void; revealCommit: (hash: string) => boolean } | null>(null)
     type FullscreenOverlay = { toggleFullscreen: () => void }
@@ -497,11 +500,13 @@
 
         /**
          * App-level shortcuts: open repo, clone, settings, palette, terminal toggle, new terminal tab (Ctrl+T), Ctrl+Tab / Ctrl+Shift+Tab /
-         * Alt+←→ while the terminal panel is focused (next / previous tab, wrapping), Ctrl+W while it is focused (closes the shell's tab),
-         * Alt+Enter while it is focused (toggles full height; elsewhere it toggles fullscreen on the diff / preview / conflict overlay on
-         * top), Alt+R while it is focused (renames the active tab), Alt+F4 while it is focused (closes the panel through the header ✕'s
-         * confirm), commit-search focus and the fixed sync aliases (Ctrl+Shift+F/L/P for fetch/pull/push — captured before xterm, so a
-         * focused shell/TUI loses its ^F/^P/^L to them). Returns true when it handled the combo (and preventDefault()s it).
+         * Alt+←→ while the terminal panel is focused (next / previous entry, wrapping; Ctrl+Tab always takes the key, Alt+←→ only when the entry
+         * really changes), Alt+Shift+arrows while it is focused (pane focus inside the active group), Ctrl+W while it is focused (closes the
+         * active pane), Alt+Enter (full height while focused; elsewhere
+         * toggles fullscreen on the diff / preview / conflict overlay on top), Alt+R (rename the active entry) / Shift+Alt+R (rename the
+         * terminal in the active pane) while focused, Alt+F4 while focused (closes the panel through the header ✕'s confirm),
+         * commit-search focus and the fixed sync aliases (Ctrl+Shift+F/L/P for fetch/pull/push — captured before xterm, so a focused
+         * shell/TUI loses its ^F/^P/^L to them). Returns true when it handled the combo (and preventDefault()s it).
          *
          * This runs twice on purpose. xterm stops propagation of character keys, so a focused shell would otherwise swallow Ctrl+P / Ctrl+,
          * / Ctrl+O entirely — the capture-phase listener below grabs them first and stops the event there, which also keeps the
@@ -553,19 +558,27 @@
                 void newTerminalTab()
                 return true
             }
-            // Ctrl+Tab / Ctrl+Shift+Tab and their Alt+Shift+←/→ twins cycle the tabs of the repo on screen, but only
-            // while the keyboard is inside the terminal panel (like Ctrl+W / Alt+Enter) — the capture twin reaches it
-            // before xterm sees the key, and wrapping keeps every tab one press away. Fewer than two tabs is a no-op.
-            // Alt+Shift canonicalizes to Shift+Alt (eventToCombos orders Ctrl, Shift, Alt).
-            const nextTab = combos.includes('Ctrl+Tab') || combos.includes('Shift+Alt+ArrowRight')
-            const prevTab = combos.includes('Ctrl+Shift+Tab') || combos.includes('Shift+Alt+ArrowLeft')
+            // Ctrl+Tab / Ctrl+Shift+Tab cycle the tabs of the repo on screen, but only while the keyboard is inside the terminal panel
+            // (like Ctrl+W / Alt+Enter) — the capture twin reaches it before xterm sees the key, and wrapping keeps every tab one press
+            // away. Fewer than two entries is a silent no-op that still takes the key.
+            const nextTab = combos.includes('Ctrl+Tab')
+            const prevTab = combos.includes('Ctrl+Shift+Tab')
             if ((nextTab || prevTab) && isTerminalPanelFocused()) {
                 event.preventDefault()
                 cycleTerminalTab(prevTab ? -1 : 1)
                 return true
             }
-            // Alt+arrows move between the panes of the split on screen; with no pane in that direction (or no split at all) the
-            // press is left to the shell, so readline/TUIs keep their own Alt+Arrow gestures. Ctrl+Tab above is the one tab switch.
+            // Alt+←/→ are the arrow twins of Ctrl+Tab / Ctrl+Shift+Tab, but only take a press that actually changes the entry: with a
+            // single entry they fall through to the shell so readline/TUIs keep their Alt+Arrow word motion.
+            const nextEntry = combos.includes('Alt+ArrowRight')
+            const prevEntry = combos.includes('Alt+ArrowLeft')
+            if ((nextEntry || prevEntry) && isTerminalPanelFocused() && cycleTerminalTab(prevEntry ? -1 : 1)) {
+                event.preventDefault()
+                return true
+            }
+            // Alt+Shift+arrows move between the panes of the split on screen; with no pane in that direction (or no split at all) the
+            // press is left to the shell, so readline/TUIs keep their own Alt+Shift+Arrow gestures. Alt+Shift canonicalizes to
+            // Shift+Alt (eventToCombos orders Ctrl, Shift, Alt).
             const paneDirection = altPaneDirection(combos)
             if (paneDirection && isTerminalPanelFocused() && moveTerminalPane(paneDirection)) {
                 event.preventDefault()
@@ -596,7 +609,15 @@
                 overlay.toggleFullscreen()
                 return true
             }
-            // Alt+R is the keyboard twin of double-clicking the active tab: inline rename, Enter/Esc hand the
+            // Shift+Alt+R renames the terminal in the active split pane; check it before Alt+R because the
+            // shared letter means the combos are distinct but the split-pane variant is the more specific one.
+            if (combos.includes('Shift+Alt+R') && isTerminalPanelFocused()) {
+                event.preventDefault()
+                const path = activeRepoPath.value
+                if (path) terminalPanels.value[path]?.renameActivePane()
+                return true
+            }
+            // Alt+R is the keyboard twin of double-clicking the active entry pill: inline rename, Enter/Esc hand the
             // keyboard back to the shell. Scoped to the focused panel; everywhere else the key is untouched.
             if (combos.includes('Alt+R') && isTerminalPanelFocused()) {
                 event.preventDefault()
@@ -927,6 +948,35 @@
             icon: 'terminal',
         })
         if (ok) terminalStore.closeTerminalTab(path, id)
+        await nextTick()
+        terminalPanels.value[path]?.focusActive()
+        return ok
+    }
+
+    /** Ask to close one group tab — every shell in the group dies, so this always confirms. */
+    async function confirmCloseTerminalGroup(path: string, groupId: string): Promise<boolean> {
+        const state = terminalStore.repoTerminals(path)
+        const group = state?.groups.find(item => item.id === groupId)
+        if (!state || !group) return false
+        const label = terminalStore.entryLabel(path, groupId)
+        const ok = await confirmDialog({
+            title: `Close ${label}`,
+            message: 'Their shell sessions end and their scrollback is cleared.',
+            target: {
+                label: 'Terminals',
+                rows: paneLayoutIds(group.layout).map(id => ({
+                    icon: 'terminal',
+                    text: terminalStore.tabLabel(path, id),
+                    meta: path.split(/[\\/]/).pop(),
+                })),
+            },
+            confirmLabel: 'Close group',
+            tone: 'danger',
+            icon: 'terminal',
+        })
+        if (ok) terminalStore.closeTerminalGroup(path, groupId)
+        await nextTick()
+        terminalPanels.value[path]?.focusActive()
         return ok
     }
 
@@ -944,36 +994,44 @@
     }
 
     /**
-     * Ctrl+Tab / Ctrl+Shift+Tab / Alt+←→ — activate the next (or previous) tab of the active repo, wrapping around. Called only while the
-     * keyboard is inside the terminal panel, so the panel's activeId watcher hands the keyboard (and the scroll position) to the new tab.
+     * Ctrl+Tab / Ctrl+Shift+Tab / Alt+←→ — activate the next (or previous) entry of the active repo, wrapping around. Called only
+     * while the keyboard is inside the terminal panel, so the panel's activeId watcher hands the keyboard to the new entry's pane.
+     * Returns false when nothing could move (no repo, fewer than two entries) so Alt+←/→ can leave the key to the shell.
      */
-    function cycleTerminalTab(direction: 1 | -1) {
+    function cycleTerminalTab(direction: 1 | -1): boolean {
         const path = activeRepoPath.value
         const state = path ? terminalStore.repoTerminals(path) : undefined
+        const entries = state ? state.entryOrder.map(id => ({ id })) : []
         const next = state
             ? direction === 1
-                ? nextTerminalTabId(state.tabs, state.activeId)
-                : prevTerminalTabId(state.tabs, state.activeId)
+                ? nextTerminalTabId(entries, state.activeEntryId)
+                : prevTerminalTabId(entries, state.activeEntryId)
             : null
-        if (!path || !next) return
-        terminalStore.setActiveTerminal(path, next)
+        if (!path || !next) return false
+        terminalStore.setActiveEntry(path, next)
+        return true
     }
 
-    /** Alt+arrow → the pane direction it stands for (the split's keyboard navigation). */
+    /** Alt+Shift+arrow → the pane direction it stands for (the split's keyboard navigation). */
     function altPaneDirection(combos: string[]): PaneDirection | null {
-        if (combos.includes('Alt+ArrowLeft')) return 'left'
-        if (combos.includes('Alt+ArrowRight')) return 'right'
-        if (combos.includes('Alt+ArrowUp')) return 'up'
-        if (combos.includes('Alt+ArrowDown')) return 'down'
+        if (combos.includes('Shift+Alt+ArrowLeft')) return 'left'
+        if (combos.includes('Shift+Alt+ArrowRight')) return 'right'
+        if (combos.includes('Shift+Alt+ArrowUp')) return 'up'
+        if (combos.includes('Shift+Alt+ArrowDown')) return 'down'
         return null
     }
 
-    /** Alt+arrow — activate the nearest split pane in that direction. False when there is none, so the key reaches the shell. */
+    /**
+     * Alt+Shift+arrow — activate the nearest pane inside the active group in that direction. False when the active entry is a single tab
+     * or no pane lies that way, so the key reaches the shell.
+     */
     function moveTerminalPane(direction: PaneDirection): boolean {
         const path = activeRepoPath.value
         const state = path ? terminalStore.repoTerminals(path) : undefined
-        if (!path || !state?.layout) return false
-        const target = paneInDirection(layoutRects(state.layout), state.activeId, direction)
+        if (!path || !state) return false
+        const group = state.groups.find(item => item.id === state.activeEntryId)
+        if (!group) return false
+        const target = paneInDirection(layoutRects(group.layout), state.activeId, direction)
         if (!target) return false
         terminalStore.setActiveTerminal(path, target)
         return true
@@ -1013,9 +1071,7 @@
         const path = activeRepoPath.value
         const id = path ? terminalStore.repoTerminals(path)?.activeId : null
         if (!path || !id) return
-        const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null
-        const closed = await confirmCloseTerminalTab(path, id)
-        if (!closed) focused?.focus()
+        await confirmCloseTerminalTab(path, id)
     }
 
     /**
@@ -1558,7 +1614,14 @@
                                     :disabled="!isTerminalVisible(path)">
                                     <TerminalPanel
                                         v-show="isTerminalVisible(path)"
-                                        :ref="el => (terminalPanels[path] = el as { focusActive: () => void; renameActive: () => void } | null)"
+                                        :ref="
+                                            el =>
+                                                (terminalPanels[path] = el as {
+                                                    focusActive: () => void
+                                                    renameActive: () => void
+                                                    renameActivePane: () => void
+                                                } | null)
+                                        "
                                         :repo-path="path"
                                         :expanded="isExpandedTerminal(path)"
                                         :visible="isTerminalVisible(path)"
@@ -1574,6 +1637,7 @@
                                         @add-tab="addTerminalTab(path)"
                                         @close="confirmCloseTerminal(path)"
                                         @close-tab="id => confirmCloseTerminalTab(path, id)"
+                                        @close-group="groupId => confirmCloseTerminalGroup(path, groupId)"
                                         @exit="id => handleTerminalExit(path, id)"
                                         @toggle-expand="toggleTerminalExpand(path)"
                                         @hide="terminalStore.hideTerminals(path)" />

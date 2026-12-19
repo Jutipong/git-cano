@@ -7695,8 +7695,8 @@ body {
     white-space: nowrap;
 }
 
-/* A tab that owns a pane in the split: the pane grid's badge. Sits before the label and tightens the label gap beside it. */
-.terminal-tab-split {
+/* A group tab: the pane grid's badge on its pill. Sits before the label and tightens the label gap beside it. */
+.terminal-tab.group-tab .terminal-tab-split {
     display: grid;
     flex: 0 0 auto;
     place-items: center;
@@ -7704,7 +7704,7 @@ body {
     color: var(--teal);
 }
 
-.terminal-tab-split + .terminal-tab-label {
+.terminal-tab.group-tab .terminal-tab-split + .terminal-tab-label {
     padding-left: 4px;
 }
 
@@ -7858,6 +7858,40 @@ body {
     border-color: color-mix(in srgb, var(--green) 45%, transparent);
 }
 
+/* Inline rename of a pane's terminal name — replaces the chip in the pane bar with the same 20px, 11px
+   semibold uppercase footprint so the bar does not move. */
+.terminal-pane-rename {
+    min-width: 0;
+    width: 150px;
+    max-width: 100%;
+    height: 20px;
+    margin: 0;
+    padding: 0 var(--space-3);
+    color: var(--text);
+    background: var(--surface-0);
+    border: 1px solid var(--teal);
+    border-radius: var(--radius-pill);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--teal) 30%, transparent);
+    outline: none;
+    caret-color: var(--teal);
+    font-family: var(--font-ui);
+    font-size: var(--font-sm);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    line-height: 18px;
+    text-transform: uppercase;
+}
+
+.terminal-pane-rename::selection {
+    color: var(--text);
+    background: color-mix(in srgb, var(--teal) 32%, transparent);
+}
+
+.terminal-pane.active-pane .terminal-pane-rename {
+    color: var(--green);
+    border-color: color-mix(in srgb, var(--green) 45%, transparent);
+}
+
 /* Keyboard elsewhere: the panel's state markers go neutral along with its edge, so only a focused panel
    carries colour and an idle one reads as not taking input at a glance. */
 .terminal-panel:not(:focus-within) .terminal-views.split .terminal-pane.active-pane {
@@ -7897,7 +7931,7 @@ body {
     gap: var(--space-1);
     height: 20px;
     min-height: 20px;
-    padding: 0 var(--space-2);
+    padding: 0 var(--space-3);
     color: color-mix(in srgb, var(--red) 80%, var(--text-secondary));
     background: color-mix(in srgb, var(--red) 10%, transparent);
     border: 1px solid color-mix(in srgb, var(--red) 32%, transparent);
@@ -7905,12 +7939,20 @@ body {
     font-family: var(--font-ui);
     font-size: var(--font-sm);
     font-weight: 600;
+    letter-spacing: 0.04em;
     line-height: 18px;
+    text-transform: uppercase;
+    white-space: nowrap;
     pointer-events: none;
     opacity: 0;
     transition:
         opacity 0.15s ease,
         color 0.15s ease;
+}
+
+/* Segoe UI's line box sits glyphs low; trim it so flex centering uses the ink */
+.terminal-pane-unsplit-label {
+    text-box: trim-both cap alphabetic;
 }
 
 .terminal-pane:hover .terminal-pane-unsplit {
@@ -7953,10 +7995,6 @@ body {
 .terminal-pane-splitter:focus-visible {
     background: color-mix(in srgb, var(--teal) 60%, transparent);
     outline: none;
-}
-
-.terminal-tab.split-member:not(.active) {
-    color: var(--text);
 }
 
 /* Edge-zone drop preview ("Result ghost", picked from a mockup): the pointed pane previews only the NEW half —
@@ -11356,7 +11394,8 @@ body {
 .palette-input:focus-visible,
 .commit-search input:focus-visible,
 .workspace-add-input:focus-visible,
-.terminal-tab-rename:focus-visible {
+.terminal-tab-rename:focus-visible,
+.terminal-pane-rename:focus-visible {
     outline: none;
 }
 

@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 import { loadFixtures } from './fixtures'
 import { launchApp, type AppHandle } from './launch'
@@ -556,17 +556,20 @@ test('Alt+R in the focused terminal renames the active tab and hands the keyboar
     await expect(renameInput).toHaveCount(0)
 })
 
-test('edge drops split or move a pane, and a pane chip moves to an edge or swaps in the centre', async () => {
+test('tab drops on pane edges form ordered groups, and drags of groups or the visible tab are blocked', async () => {
     const panel = page.locator('.terminal-panel:visible')
     const tabs = panel.locator('.terminal-tab')
     const panes = panel.locator('.terminal-pane:visible')
     const views = panel.locator('.terminal-views')
     await expect(tabs).toHaveCount(2)
+    const [first, second] = (await panel.locator('.terminal-tab-label').allTextContents()).map(label => label.trim()) as [
+        string,
+        string,
+    ]
     await tabs.first().click()
     await expect(panes).toHaveCount(1)
 
-    // A drag previews the new half inside the pointed pane (a result ghost, never stripes over the shell):
-    // the live content stays visible, the new half carries the dragged tab and a NEW tag.
+    // A tab drag shows the result ghost (NEW) on the half the shell will occupy.
     await page.evaluate(() => {
         const panel = [...document.querySelectorAll<HTMLElement>('.terminal-panel')].find(el => el.offsetParent !== null)!
         const tab = panel.querySelectorAll<HTMLElement>('.terminal-tab')[1]!
@@ -584,9 +587,7 @@ test('edge drops split or move a pane, and a pane chip moves to an edge or swaps
         )
     })
     await expect(panel.locator('.terminal-drop-ghost.col')).toHaveCount(1)
-    await expect(panel.locator('.terminal-drop-ghost-new .terminal-pane-label')).toHaveText(
-        ((await tabs.nth(1).locator('.terminal-tab-label').textContent()) ?? '').trim()
-    )
+    await expect(panel.locator('.terminal-drop-ghost-new .terminal-pane-label')).toHaveText(second)
     await expect(panel.locator('.terminal-drop-ghost-tag')).toHaveText('NEW')
     await page.evaluate(() => {
         const panel = [...document.querySelectorAll<HTMLElement>('.terminal-panel')].find(el => el.offsetParent !== null)!
@@ -596,105 +597,401 @@ test('edge drops split or move a pane, and a pane chip moves to an edge or swaps
     })
     await expect(panel.locator('.terminal-drop-ghost')).toHaveCount(0)
 
-    // Edge zones: dropping on the right half of the shell splits it left | right.
+    // Dropping the second shell on the right edge of the first makes one group tab with two panes.
     const viewsBox = (await views.boundingBox())!
     await tabs.nth(1).dragTo(views, { targetPosition: { x: viewsBox.width * 0.85, y: viewsBox.height / 2 } })
+    await expect(tabs).toHaveCount(1)
+    await expect(panel.locator('.terminal-tab-label')).toHaveText('Group 1')
+    await expect(tabs.first().locator('.terminal-tab-split')).toHaveCount(1)
     await expect(panes).toHaveCount(2)
-    await expect(panel.locator('.terminal-tab.in-view')).toHaveCount(2)
-    // The shell that just landed in the new half has the keyboard.
-    await expect(panel.locator('.terminal-pane.active-pane .xterm-helper-textarea')).toBeFocused()
-
-    // Panes stay in tab order in the DOM, so read their on-screen order from x instead of nth().
-    const [first, second] = await panel.locator('.terminal-tab-label').allTextContents()
     const paneOf = (name: string) =>
         panel.locator('.terminal-pane', { has: page.locator('.terminal-pane-label', { hasText: name }) })
     const xOf = async (name: string) => (await paneOf(name).boundingBox())?.x ?? -1
     expect(await xOf(first)).toBeLessThan(await xOf(second))
-
-    await paneOf(first).locator('.terminal-pane-label').dragTo(paneOf(second))
-    await expect.poll(async () => (await xOf(second)) < (await xOf(first))).toBe(true)
-    // A drag ends in the shell: the press landed on a non-focusable chip (focus to <body>) and a swap never changes
-    // `activeId`, so the drop itself has to hand the keyboard back.
+    await expect(panel.locator('.terminal-pane.active-pane .terminal-pane-label')).toHaveText(second)
     await expect(panel.locator('.terminal-pane.active-pane .xterm-helper-textarea')).toBeFocused()
 
-    // The active pane's name chip is the green one.
-    await paneOf(first).locator('.terminal-view').click()
-    await expect(panel.locator('.terminal-pane.active-pane .terminal-pane-label')).toHaveText(first)
-
-    // A tab outside the split is shown alone, full size; activating a split tab brings the split back.
+    // A new shell is always its own single tab, never auto-joined to the active group.
     await panel.locator('.terminal-tab-add').click()
+    await expect(tabs).toHaveCount(2)
+    const third = ((await tabs.nth(1).locator('.terminal-tab-label').textContent()) ?? '').trim()
+    await expect(tabs.nth(1).locator('.terminal-tab-split')).toHaveCount(0)
+    await expect(panes).toHaveCount(1)
+    await expect(panel.locator('.terminal-pane-bar:visible')).toHaveCount(0)
+
+    // The tab that is currently on screen cannot be dropped on a pane edge: dashed frame + pill, no ghost.
+    await page.evaluate(() => {
+        const panel = [...document.querySelectorAll<HTMLElement>('.terminal-panel')].find(el => el.offsetParent !== null)!
+        const tab = panel.querySelectorAll<HTMLElement>('.terminal-tab')[1]!
+        tab.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: new DataTransfer() }))
+        const views = panel.querySelector<HTMLElement>('.terminal-views')!
+        const box = views.getBoundingClientRect()
+        views.dispatchEvent(
+            new DragEvent('dragover', {
+                bubbles: true,
+                cancelable: true,
+                clientX: box.left + box.width * 0.85,
+                clientY: box.top + box.height / 2,
+                dataTransfer: new DataTransfer(),
+            })
+        )
+    })
+    await expect(panel.locator('.terminal-drop-blocked-frame')).toHaveCount(1)
+    await expect(panel.locator('.terminal-drop-blocked-pill')).toHaveCount(1)
+    await expect(panel.locator('.terminal-drop-ghost')).toHaveCount(0)
+    await page.evaluate(() => {
+        const panel = [...document.querySelectorAll<HTMLElement>('.terminal-panel')].find(el => el.offsetParent !== null)!
+        panel.querySelectorAll<HTMLElement>('.terminal-tab')[1]!.dispatchEvent(
+            new DragEvent('dragend', { bubbles: true, dataTransfer: new DataTransfer() })
+        )
+    })
+    await expect(panel.locator('.terminal-drop-blocked-frame')).toHaveCount(0)
+
+    // Re-activate the group, then drop the new shell on the left edge of the first pane.
+    await tabs.first().click()
+    await expect(panes).toHaveCount(2)
+    const firstBox = (await paneOf(first).boundingBox())!
+    await tabs.nth(1).dragTo(paneOf(first), { targetPosition: { x: firstBox.width * 0.15, y: firstBox.height / 2 } })
+    await expect(tabs).toHaveCount(1)
+    await expect(panes).toHaveCount(3)
+    await expect(panel.locator('.terminal-pane.active-pane .terminal-pane-label')).toHaveText(third)
+    await expect(panel.locator('.terminal-pane.active-pane .xterm-helper-textarea')).toBeFocused()
+    const ordered = await (panel.locator('.terminal-pane:visible .terminal-pane-label').evaluateAll(els =>
+        els.map(el => ({ text: (el.textContent ?? '').trim(), x: el.getBoundingClientRect().x }))
+    ))
+    expect(ordered.sort((a, b) => a.x - b.x).map(item => item.text)).toEqual([third, first, second])
+
+    // Dragging the group pill onto a pane edge is blocked too (groups never merge through a drop).
+    await page.evaluate(() => {
+        const panel = [...document.querySelectorAll<HTMLElement>('.terminal-panel')].find(el => el.offsetParent !== null)!
+        const tab = panel.querySelector<HTMLElement>('.terminal-tab')!
+        tab.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: new DataTransfer() }))
+        const views = panel.querySelector<HTMLElement>('.terminal-views')!
+        const box = views.getBoundingClientRect()
+        views.dispatchEvent(
+            new DragEvent('dragover', {
+                bubbles: true,
+                cancelable: true,
+                clientX: box.left + box.width * 0.85,
+                clientY: box.top + box.height / 2,
+                dataTransfer: new DataTransfer(),
+            })
+        )
+    })
+    await expect(panel.locator('.terminal-drop-blocked-frame')).toHaveCount(1)
+    await expect(panel.locator('.terminal-drop-blocked-pill')).toContainText('Groups')
+    await expect(panel.locator('.terminal-drop-ghost')).toHaveCount(0)
+    await page.evaluate(() => {
+        const panel = [...document.querySelectorAll<HTMLElement>('.terminal-panel')].find(el => el.offsetParent !== null)!
+        panel.querySelector<HTMLElement>('.terminal-tab')!.dispatchEvent(
+            new DragEvent('dragend', { bubbles: true, dataTransfer: new DataTransfer() })
+        )
+    })
+    await expect(panel.locator('.terminal-drop-blocked-frame')).toHaveCount(0)
+})
+
+test('group and pane renames are separate: Alt+R, double-click chip, Shift+Alt+R', async () => {
+    const panel = page.locator('.terminal-panel:visible')
+    const tabs = panel.locator('.terminal-tab')
+    const paneOf = (name: string) =>
+        panel.locator('.terminal-pane', { has: page.locator('.terminal-pane-label', { hasText: name }) })
+    const shell = panel.locator('.terminal-pane.active-pane .xterm-helper-textarea')
+    await expect(shell).toBeFocused()
+
+    // Alt+R renames the group pill.
+    await page.keyboard.press('Alt+R')
+    const entryRename = panel.locator('.terminal-tab-rename')
+    await expect(entryRename).toBeFocused()
+    await expect(entryRename).toHaveValue('Group 1')
+    await entryRename.fill('ship')
+    await page.keyboard.press('Enter')
+    await expect(panel.locator('.terminal-tab-label')).toHaveText('ship')
+    await expect(shell).toBeFocused()
+
+    // Double-clicking a pane chip renames only that terminal inside the group. Read the chips in visual order —
+    // the DOM order is the flat shell creation order, not the group layout order.
+    const visualChips = await panel.locator('.terminal-pane:visible .terminal-pane-label').evaluateAll(els =>
+        els
+            .map(el => ({ text: (el.textContent ?? '').trim(), x: el.getBoundingClientRect().x }))
+            .sort((a, b) => a.x - b.x)
+            .map(item => item.text)
+    )
+    const [activeName, leftChip, rightChip] = visualChips as [string, string, string]
+    await paneOf(leftChip).locator('.terminal-pane-label').dblclick()
+    const paneRename = panel.locator('.terminal-pane-rename')
+    await expect(paneRename).toBeFocused()
+    await expect(paneRename).toHaveValue(leftChip)
+    await paneRename.fill('left')
+    await page.keyboard.press('Enter')
+    await expect(paneOf('left').locator('.terminal-pane-label')).toHaveText('left')
+    await expect(shell).toBeFocused()
+
+    await paneOf(rightChip).locator('.terminal-pane-label').dblclick()
+    await expect(paneRename).toBeFocused()
+    await paneRename.fill('right')
+    await page.keyboard.press('Enter')
+    await expect(paneOf('right').locator('.terminal-pane-label')).toHaveText('right')
+    await expect(shell).toBeFocused()
+
+    // Shift+Alt+R renames the active pane's terminal; Esc cancels and hands the keyboard back.
+    await page.keyboard.press('Shift+Alt+R')
+    await expect(paneRename).toBeFocused()
+    await expect(paneRename).toHaveValue(activeName)
+    await page.keyboard.press('Escape')
+    await expect(paneRename).toHaveCount(0)
+    await expect(paneOf(activeName).locator('.terminal-pane-label')).toHaveText(activeName)
+    await expect(shell).toBeFocused()
+
+    await page.keyboard.press('Shift+Alt+R')
+    await expect(paneRename).toBeFocused()
+    await paneRename.fill('center')
+    await page.keyboard.press('Enter')
+    await expect(paneOf('center').locator('.terminal-pane-label')).toHaveText('center')
+    await expect(shell).toBeFocused()
+
+    // With a single active entry, Shift+Alt+R renames that tab just like Alt+R.
+    await panel.locator('.terminal-tab-add').click()
+    await expect(tabs).toHaveCount(2)
+    await expect(panel.locator('.terminal-view:visible .xterm-helper-textarea')).toBeFocused()
+    await page.keyboard.press('Shift+Alt+R')
+    await expect(entryRename).toBeFocused()
+    await entryRename.fill('solo')
+    await page.keyboard.press('Enter')
+    await expect(tabs.nth(1).locator('.terminal-tab-label')).toHaveText('solo')
+    await expect(panel.locator('.terminal-view:visible .xterm-helper-textarea')).toBeFocused()
+})
+
+test('Remove from split detaches named tabs and collapses a group; context menus cover dissolve, rename and close', async () => {
+    const panel = page.locator('.terminal-panel:visible')
+    const tabs = panel.locator('.terminal-tab')
+    const panes = panel.locator('.terminal-pane:visible')
+    const views = panel.locator('.terminal-views')
+    const paneOf = (name: string) =>
+        panel.locator('.terminal-pane', { has: page.locator('.terminal-pane-label', { hasText: name }) })
+    const tabOf = (name: string) =>
+        panel.locator('.terminal-tab', { has: page.locator('.terminal-tab-label', { hasText: name }) })
+    const activeShell = panel.locator('.terminal-pane.active-pane .xterm-helper-textarea')
+    const menu = page.locator('.terminal-tab-menu')
+
+    await expect(tabs).toHaveCount(2)
+    await tabOf('ship').click()
+    await expect(panes).toHaveCount(3)
+
+    // The pane bar's Remove from split takes the right pane out as a plain tab right after the group.
+    await paneOf('right').hover()
+    await paneOf('right').locator('.terminal-pane-unsplit').click()
+    await expect(panes).toHaveCount(2)
+    await expect(panel.locator('.terminal-tab-label')).toHaveText(['ship', 'right', 'solo'])
+    await expect(tabs.first().locator('.terminal-tab-split')).toHaveCount(1)
+    await expect(activeShell).toBeFocused()
+    await expect(panel.locator('.terminal-pane.active-pane .terminal-pane-label')).toHaveText('center')
+
+    // A pane chip's context menu offers rename, detach, dissolve and close without switching the active pane.
+    await paneOf('left').locator('.terminal-pane-label').click({ button: 'right' })
+    await expect(menu).toBeVisible()
+    await expect(menu.locator('.ctx-text')).toHaveText([
+        'Rename terminal',
+        'Remove from split',
+        'Remove from split all',
+        'Close terminal',
+    ])
+    await expect(panel.locator('.terminal-pane.active-pane .terminal-pane-label')).toHaveText('center')
+    await menu.locator('.ctx-item', { hasText: 'Remove from split' }).first().click()
+    await expect(menu).toHaveCount(0)
+    // The group is down to one member, so it collapses to the remaining shell's own tab and drops the group name.
+    await expect(tabs).toHaveCount(4)
+    await expect(panel.locator('.terminal-tab-label')).toHaveText(['center', 'left', 'right', 'solo'])
+    await expect(panel.locator('.terminal-tab-split')).toHaveCount(0)
+    await expect(panes).toHaveCount(1)
+    await expect(activeShell).toBeFocused()
+
+    // Build a fresh 3-pane group in reading order: center | left / right, with solo staying outside.
+    await tabOf('center').click()
+    const viewsBox = (await views.boundingBox())!
+    await tabs.nth(1).dragTo(views, { targetPosition: { x: viewsBox.width * 0.85, y: viewsBox.height / 2 } })
+    await expect(panes).toHaveCount(2)
+    await expect(tabs).toHaveCount(3)
+    const groupTab = panel.locator('.terminal-tab', { has: page.locator('.terminal-tab-split') })
+    await expect(groupTab).toHaveCount(1)
+    const leftBox = (await paneOf('left').boundingBox())!
+    await tabs.nth(1).dragTo(paneOf('left'), { targetPosition: { x: leftBox.width * 0.85, y: leftBox.height / 2 } })
+    await expect(panes).toHaveCount(3)
+    await expect(tabs).toHaveCount(2)
+    const chipOrder = await panel.locator('.terminal-pane:visible .terminal-pane-label').evaluateAll(els =>
+        els.map(el => ({ text: (el.textContent ?? '').trim(), x: el.getBoundingClientRect().x }))
+    )
+    expect(chipOrder.sort((a, b) => a.x - b.x).map(item => item.text)).toEqual(['center', 'left', 'right'])
+    await expect(panel.locator('.terminal-pane.active-pane .terminal-pane-label')).toHaveText('right')
+    await expect(activeShell).toBeFocused()
+
+    // Right-clicking the group pill from the menu: Remove from split all dissolves it in layout order.
+    await groupTab.click({ button: 'right' })
+    await expect(menu).toBeVisible()
+    await expect(menu.locator('.ctx-text')).toHaveText(['Rename', 'Remove from split all', 'Close group'])
+    await menu.locator('.ctx-item', { hasText: 'Remove from split all' }).click()
+    await expect(menu).toHaveCount(0)
+    await expect(tabs).toHaveCount(4)
+    await expect(panel.locator('.terminal-tab-label')).toHaveText(['center', 'left', 'right', 'solo'])
+    await expect(panel.locator('.terminal-tab-split')).toHaveCount(0)
+    // The member that was active in the group becomes the active single entry.
+    await expect(tabOf('right')).toHaveClass(/active/)
+    await expect(panes).toHaveCount(1)
+    await expect(activeShell).toBeFocused()
+
+    // Single pill menu: Rename focuses the pill input, Esc returns to the active shell.
+    await tabOf('solo').click({ button: 'right' })
+    await expect(menu).toBeVisible()
+    await expect(menu.locator('.ctx-text')).toHaveText(['Rename', 'Close terminal'])
+    await expect(tabOf('right')).toHaveClass(/active/)
+    await menu.locator('.ctx-item', { hasText: 'Rename' }).click()
+    const entryRename = panel.locator('.terminal-tab-rename')
+    await expect(entryRename).toBeFocused()
+    await expect(entryRename).toHaveValue('solo')
+    await page.keyboard.press('Escape')
+    await expect(entryRename).toHaveCount(0)
+    await expect(activeShell).toBeFocused()
+
+    // Closing a non-active single through the menu keeps the active entry and hands the keyboard back.
+    await tabOf('solo').click({ button: 'right' })
+    await menu.locator('.ctx-item', { hasText: 'Close terminal' }).click()
+    await expect(page.locator('#confirm-dialog-title')).toContainText('Close solo')
+    await page.locator('.confirm-dialog button', { hasText: 'Cancel' }).click()
+    await expect(panel.locator('.terminal-tab-label')).toHaveText(['center', 'left', 'right', 'solo'])
+    await expect(activeShell).toBeFocused()
+    await tabOf('solo').click({ button: 'right' })
+    await menu.locator('.ctx-item', { hasText: 'Close terminal' }).click()
+    await page.locator('.confirm-dialog button', { hasText: 'Close terminal' }).click()
+    await expect(panel.locator('.terminal-tab-label')).toHaveText(['center', 'left', 'right'])
+    await expect(tabOf('right')).toHaveClass(/active/)
+    await expect(activeShell).toBeFocused()
+})
+
+test('closing a group confirms, kills its members only, and keyboard entry/pane navigation follows the group model', async () => {
+    const panel = page.locator('.terminal-panel:visible')
+    const tabs = panel.locator('.terminal-tab')
+    const panes = panel.locator('.terminal-pane:visible')
+    const views = panel.locator('.terminal-views')
+    const tabOf = (name: string) =>
+        panel.locator('.terminal-tab', { has: page.locator('.terminal-tab-label', { hasText: name }) })
+    const activeShell = panel.locator('.terminal-pane.active-pane .xterm-helper-textarea')
+    const activeChip = panel.locator('.terminal-pane.active-pane .terminal-pane-label')
+
+    // Put center and left into a group, leaving right as a single tab.
+    await tabOf('center').click()
+    const viewsBox = (await views.boundingBox())!
+    await tabOf('left').dragTo(views, { targetPosition: { x: viewsBox.width * 0.85, y: viewsBox.height / 2 } })
+    await expect(panes).toHaveCount(2)
+    await expect(tabs).toHaveCount(2)
+    const groupTab = panel.locator('.terminal-tab', { has: page.locator('.terminal-tab-split') })
+    await expect(groupTab).toHaveCount(1)
+    await expect(page.locator('.repo-tab.active .terminal-count-badge')).toHaveText('3')
+
+    // ✕ on the group pill confirms with the group name + member rows; Cancel kills nothing.
+    await groupTab.locator('.terminal-tab-close').click()
+    await expect(page.locator('#confirm-dialog-title')).toContainText('Close Group 1')
+    const rows = page.locator('.confirm-dialog .confirm-target-rows')
+    await expect(rows).toContainText('center')
+    await expect(rows).toContainText('left')
+    await page.locator('.confirm-dialog button', { hasText: 'Cancel' }).click()
+    await expect(tabs).toHaveCount(2)
+    await expect(page.locator('.repo-tab.active .terminal-count-badge')).toHaveText('3')
+    await expect(activeShell).toBeFocused()
+
+    await groupTab.locator('.terminal-tab-close').click()
+    await page.locator('.confirm-dialog button', { hasText: 'Close group' }).click()
+    await expect(tabs).toHaveCount(1)
+    await expect(panel.locator('.terminal-tab-label')).toHaveText('right')
+    await expect(panel.locator('.terminal-tab-split')).toHaveCount(0)
+    await expect(page.locator('.repo-tab.active .terminal-count-badge')).toHaveText('1')
+    // The other repo's panel and shell are untouched.
+    await expect(page.locator('.terminal-panel')).toHaveCount(2)
+    await expect(page.locator('.repo-tab').nth(1).locator('.terminal-count-badge')).toHaveText('1')
+    await expect(panel.locator('.terminal-view:visible .xterm-helper-textarea')).toBeFocused()
+
+    // Fresh shells: standalone entry plus a two-pane group.
+    await page.keyboard.press('Control+t')
+    await expect(tabs).toHaveCount(2)
+    await page.keyboard.press('Control+t')
+    await expect(tabs).toHaveCount(3)
+    const [first, second, third] = (await panel.locator('.terminal-tab-label').allTextContents()).map(label => label.trim()) as [
+        string,
+        string,
+        string,
+    ]
+    expect(first).toBe('right')
+    await tabs.first().click()
+    const secondViewsBox = (await views.boundingBox())!
+    await tabs.nth(1).dragTo(views, { targetPosition: { x: secondViewsBox.width * 0.85, y: secondViewsBox.height / 2 } })
+    await expect(panes).toHaveCount(2)
+    await expect(tabs).toHaveCount(2)
+    await expect(activeChip).toHaveText(second)
+    await expect(activeShell).toBeFocused()
+
+    // Ctrl+T always adds a single entry, never silently joins the active group.
+    await page.keyboard.press('Control+t')
     await expect(tabs).toHaveCount(3)
     await expect(panes).toHaveCount(1)
     await expect(panel.locator('.terminal-pane-bar:visible')).toHaveCount(0)
-    await tabs.first().click()
-    await expect(panes).toHaveCount(2)
-    await tabs.nth(2).click()
-    await expect(panes).toHaveCount(1)
-    // Closing the lone tab returns to the remembered split.
-    await panel.locator('.terminal-tab.active .terminal-tab-close').click()
+    const extra = ((await tabs.nth(2).locator('.terminal-tab-label').textContent()) ?? '').trim()
+
+    // Ctrl+W closes that standalone shell through the normal confirm.
+    await page.keyboard.press('Control+w')
+    await expect(page.locator('#confirm-dialog-title')).toContainText(`Close ${extra}`)
     await page.locator('.confirm-dialog button', { hasText: 'Close terminal' }).click()
     await expect(tabs).toHaveCount(2)
-    await expect(panes).toHaveCount(2)
 
-    // Edge zones: dropping on the bottom half of a pane stacks the new shell underneath it.
-    await panel.locator('.terminal-tab-add').click()
-    await expect(tabs).toHaveCount(3)
-    await tabs.first().click()
+    // Ctrl+Tab / Ctrl+Shift+Tab and Alt+←→ cycle entries, returning to the group's remembered pane.
+    await tabOf('Group 1').click()
     await expect(panes).toHaveCount(2)
-    const secondBox = (await paneOf(second).boundingBox())!
-    await tabs
-        .nth(2)
-        .dragTo(paneOf(second), { targetPosition: { x: secondBox.width / 2, y: secondBox.height * 0.85 } })
-    await expect(panes).toHaveCount(3)
-    const third = (await tabs.nth(2).locator('.terminal-tab-label').textContent())?.trim() ?? ''
-    const activePaneLabel = panel.locator('.terminal-pane.active-pane .terminal-pane-label')
-    await expect(activePaneLabel).toHaveText(third)
-    await panel.locator('.terminal-pane.active-pane .xterm-helper-textarea').focus()
-    // The drop put `second` in the top-left slot with the third stacked under it, so Alt+↑ lands on `second`.
-    await page.keyboard.press('Alt+ArrowUp')
-    await expect(activePaneLabel).toHaveText(second)
-    await expect(panel.locator('.terminal-pane.active-pane .xterm-helper-textarea')).toBeFocused()
-    // The top row has nothing above it, so the press leaves the active pane alone.
-    await page.keyboard.press('Alt+ArrowUp')
-    await expect(activePaneLabel).toHaveText(second)
-    await page.keyboard.press('Alt+ArrowDown')
-    await expect(activePaneLabel).toHaveText(third)
-    // A tab already in the split cannot be dropped on a pane edge again: its pane name owns moving it.
-    const firstBox = (await paneOf(first).boundingBox())!
-    const thirdBefore = (await paneOf(third).boundingBox())!
-    await tabs
-        .nth(2)
-        .dragTo(paneOf(first), { targetPosition: { x: firstBox.width * 0.85, y: firstBox.height / 2 } })
-    await expect(panes).toHaveCount(3)
-    await expect(activePaneLabel).toHaveText(third)
-    const thirdAfter = (await paneOf(third).boundingBox())!
-    expect(Math.round(thirdAfter.x)).toBe(Math.round(thirdBefore.x))
-    expect(Math.round(thirdAfter.y)).toBe(Math.round(thirdBefore.y))
-    // The pane chip uses the same edge zones: near an edge it moves the shell there (the centre still swaps).
-    const secondBox2 = (await paneOf(second).boundingBox())!
-    await paneOf(third)
-        .locator('.terminal-pane-label')
-        .dragTo(paneOf(second), { targetPosition: { x: secondBox2.width * 0.85, y: secondBox2.height / 2 } })
-    await expect(panes).toHaveCount(3)
-    await expect.poll(async () => (await xOf(third)) > (await xOf(second))).toBe(true)
-    await expect(activePaneLabel).toHaveText(third)
-    // The moved shell was already the active one, so the `activeId` watcher never fires — the drop restores the keyboard.
-    await expect(panel.locator('.terminal-pane.active-pane .xterm-helper-textarea')).toBeFocused()
-    // Close the third shell so the rest of the test sees the two-pane split again.
-    await panel.locator('.terminal-tab.active .terminal-tab-close').click()
-    await page.locator('.confirm-dialog button', { hasText: 'Close terminal' }).click()
-    await expect(tabs).toHaveCount(2)
-    await expect(panes).toHaveCount(2)
-
-    // Taking a pane off the split leaves its shell running as a plain tab — and the button vanishes with its bar,
-    // so the keyboard has to land back in a shell (this pane is not the active one, so `activeId` does not change).
-    await paneOf(second).hover()
-    await paneOf(second).locator('.terminal-pane-unsplit').click()
+    await expect(activeChip).toHaveText(second)
+    await activeShell.focus()
+    await page.keyboard.press('Control+Tab')
+    await expect(panel.locator('.terminal-tab.active .terminal-tab-label')).toHaveText(third)
     await expect(panes).toHaveCount(1)
-    await expect(tabs).toHaveCount(2)
-    await expect(panel.locator('.terminal-tab-split')).toHaveCount(0)
     await expect(panel.locator('.terminal-view:visible .xterm-helper-textarea')).toBeFocused()
-    await runInTerminal('echo after-unsplit-ok', 'after-unsplit-ok')
+    await page.keyboard.press('Control+Tab')
+    await expect(panel.locator('.terminal-tab.active .terminal-tab-label')).toHaveText('Group 1')
+    await expect(panes).toHaveCount(2)
+    await expect(activeChip).toHaveText(second)
+    await expect(activeShell).toBeFocused()
+    await page.keyboard.press('Control+Shift+Tab')
+    await expect(panel.locator('.terminal-tab.active .terminal-tab-label')).toHaveText(third)
+    await expect(panel.locator('.terminal-view:visible .xterm-helper-textarea')).toBeFocused()
+    // A standalone entry still switches entries with Alt+← instead of falling through to the shell.
+    await page.keyboard.press('Alt+ArrowLeft')
+    await expect(panel.locator('.terminal-tab.active .terminal-tab-label')).toHaveText('Group 1')
+    await expect(activeChip).toHaveText(second)
+    await expect(activeShell).toBeFocused()
+    await page.keyboard.press('Alt+ArrowRight')
+    await expect(panel.locator('.terminal-tab.active .terminal-tab-label')).toHaveText(third)
+    await page.keyboard.press('Alt+ArrowLeft')
+    await expect(panel.locator('.terminal-tab.active .terminal-tab-label')).toHaveText('Group 1')
+
+    // Alt+Shift+Arrow moves between the group's panes only; a single tab leaves the key to the shell.
+    await page.keyboard.press('Alt+Shift+ArrowLeft')
+    await expect(activeChip).toHaveText(first)
+    await expect(activeShell).toBeFocused()
+    await page.keyboard.press('Alt+Shift+ArrowRight')
+    await expect(activeChip).toHaveText(second)
+    await expect(activeShell).toBeFocused()
+    await tabOf(third).click()
+    await page.locator('.terminal-view:visible .xterm-helper-textarea').focus()
+    await page.keyboard.press('Alt+Shift+ArrowLeft')
+    await expect(panel.locator('.terminal-tab.active .terminal-tab-label')).toHaveText(third)
+    await expect(panel.locator('.terminal-view:visible .xterm-helper-textarea')).toBeFocused()
+
+    // Ctrl+W in a group pane closes only that shell; the group collapses to the remaining member.
+    await tabOf('Group 1').click()
+    await expect(activeChip).toHaveText(second)
+    await activeShell.focus()
+    await page.keyboard.press('Control+w')
+    await expect(page.locator('#confirm-dialog-title')).toContainText(`Close ${second}`)
+    await page.locator('.confirm-dialog button', { hasText: 'Close terminal' }).click()
+    await expect(tabs).toHaveCount(2)
+    await expect(panel.locator('.terminal-tab-label')).toHaveText([first, third])
+    await expect(panel.locator('.terminal-tab-split')).toHaveCount(0)
+    await expect(panes).toHaveCount(1)
+    await expect(panel.locator('.terminal-view:visible .xterm-helper-textarea')).toBeFocused()
 })
 
 test('closing the repo tab asks first, then kills its shells, and the other repo keeps working', async () => {
@@ -1087,17 +1384,17 @@ test('terminal tab shortcuts cycle the focused tabs and wrap around', async () =
     await expect(panel.locator('.terminal-tab').nth(2)).toHaveClass(/active/)
     await expect(shell).toBeFocused()
 
-    // Alt+Shift+→ / Alt+Shift+← are the arrow twins and wrap the same way.
-    await page.keyboard.press('Alt+Shift+ArrowRight')
+    // Alt+→ / Alt+← are the arrow twins and wrap the same way.
+    await page.keyboard.press('Alt+ArrowRight')
     await expect(panel.locator('.terminal-tab').nth(0)).toHaveClass(/active/)
-    await page.keyboard.press('Alt+Shift+ArrowLeft')
+    await page.keyboard.press('Alt+ArrowLeft')
     await expect(panel.locator('.terminal-tab').nth(2)).toHaveClass(/active/)
     await expect(shell).toBeFocused()
 
-    // Alt+arrows are split-pane navigation only: a single pane never switches tabs (the shell keeps the key).
-    await page.keyboard.press('Alt+ArrowRight')
+    // Alt+Shift+arrows are split-pane navigation only: a single pane leaves the key to the shell (no tab switch).
+    await page.keyboard.press('Alt+Shift+ArrowRight')
     await expect(panel.locator('.terminal-tab').nth(2)).toHaveClass(/active/)
-    await page.keyboard.press('Alt+ArrowLeft')
+    await page.keyboard.press('Alt+Shift+ArrowLeft')
     await expect(panel.locator('.terminal-tab').nth(2)).toHaveClass(/active/)
     await expect(shell).toBeFocused()
 
@@ -1106,10 +1403,12 @@ test('terminal tab shortcuts cycle the focused tabs and wrap around', async () =
     await page.locator('.commit-search-toggle').focus()
     await page.keyboard.press('Control+Tab')
     await page.keyboard.press('Control+Shift+Tab')
-    await page.keyboard.press('Alt+Shift+ArrowRight')
-    await page.keyboard.press('Alt+Shift+ArrowLeft')
     await page.keyboard.press('Alt+ArrowRight')
     await page.keyboard.press('Alt+ArrowLeft')
+    await page.keyboard.press('Alt+Shift+ArrowRight')
+    await page.keyboard.press('Alt+Shift+ArrowLeft')
+    await page.keyboard.press('Alt+Shift+ArrowUp')
+    await page.keyboard.press('Alt+Shift+ArrowDown')
     await expect(panel.locator('.terminal-tab').nth(2)).toHaveClass(/active/)
     await expect(page.locator('.terminal-panel:visible')).toHaveCount(1)
 
@@ -1118,9 +1417,8 @@ test('terminal tab shortcuts cycle the focused tabs and wrap around', async () =
     await expect(page.locator('.terminal-panel')).toHaveCount(0)
 })
 
-test('Alt+arrows move between split panes in every direction, independent of the tab order', async () => {
-    // Four tabs, three of them split as [1 | 3 / 2]: the visual order and the tab order differ, which is what
-    // used to make Alt+arrows hop to another tab instead of the pane beside the active one.
+test('Alt+Shift+arrows move between the active group’s panes in every direction, independent of the shell order', async () => {
+    // Four shells, three of them grouped as [1 | 3 / 2]: the visual order and the shell creation order differ.
     await page.locator('.graph-terminal-btn').click()
     const panel = page.locator('.terminal-panel:visible')
     await page.keyboard.press('Control+t')
@@ -1140,68 +1438,144 @@ test('Alt+arrows move between split panes in every direction, independent of the
     const tabOf = (name: string) => panel.locator('.terminal-tab', { has: page.locator('.terminal-tab-label', { hasText: name }) })
     const activePane = panel.locator('.terminal-pane.active-pane .terminal-pane-label')
     const activeTab = panel.locator('.terminal-tab.active .terminal-tab-label')
+    const views = panel.locator('.terminal-views')
 
-    // Start from tab 1 alone, so the split is built around it (tab 4 stays outside it).
+    // Start from tab 1 alone, so the group is built around it (tab 4 stays outside it).
     await tabs.first().click()
     await expect(panes).toHaveCount(1)
 
-    // Tab 3 halves tab 1 on the right, then tab 2 stacks under tab 3: [1 | 3 / 2], with tab 4 outside the split.
-    const views = panel.locator('.terminal-views')
+    // Drop shell 3 on the right edge of shell 1, then shell 2 under shell 3: [1 | 3 / 2].
     const viewsBox = (await views.boundingBox())!
     await tabs.nth(2).dragTo(views, { targetPosition: { x: viewsBox.width * 0.85, y: viewsBox.height / 2 } })
     await expect(panes).toHaveCount(2)
+    await expect(tabs).toHaveCount(3)
     const threeBox = (await paneOf(three).boundingBox())!
     await tabs.nth(1).dragTo(paneOf(three), { targetPosition: { x: threeBox.width / 2, y: threeBox.height * 0.85 } })
     await expect(panes).toHaveCount(3)
     await expect(activePane).toHaveText(two)
+    await expect(tabs).toHaveCount(2)
 
-    // Every tab that owns a pane carries the split badge; tab 4 (outside the split) does not.
-    await expect(panel.locator('.terminal-tab-split')).toHaveCount(3)
-    await expect(tabOf(one).locator('.terminal-tab-split')).toHaveCount(1)
-    await expect(tabOf(two).locator('.terminal-tab-split')).toHaveCount(1)
-    await expect(tabOf(three).locator('.terminal-tab-split')).toHaveCount(1)
+    // Only the group pill carries the split badge; the standalone shell 4 does not.
+    await expect(panel.locator('.terminal-tab-split')).toHaveCount(1)
+    const groupTab = panel.locator('.terminal-tab', { has: page.locator('.terminal-tab-split') })
+    await expect(groupTab.locator('.terminal-tab-split')).toHaveCount(1)
     await expect(tabOf(four).locator('.terminal-tab-split')).toHaveCount(0)
 
-    // Left from the bottom-right pane reaches the tall left pane instead of cycling to another tab.
-    await page.keyboard.press('Alt+ArrowLeft')
+    // Left from the bottom-right pane reaches the tall left pane instead of cycling to another entry.
+    await page.keyboard.press('Alt+Shift+ArrowLeft')
     await expect(activePane).toHaveText(one)
-    await expect(activeTab).toHaveText(one)
-    // Right from the left pane picks the top-right pane on a tie, not tab 2 (bottom-right).
-    await page.keyboard.press('Alt+ArrowRight')
+    await expect(activeTab).toHaveText('Group 1')
+    // Right from the left pane picks the top-right pane on a tie, not shell 2 (bottom-right).
+    await page.keyboard.press('Alt+Shift+ArrowRight')
     await expect(activePane).toHaveText(three)
-    await expect(activeTab).toHaveText(three)
     // Stacked panes walk with Up/Down.
-    await page.keyboard.press('Alt+ArrowDown')
+    await page.keyboard.press('Alt+Shift+ArrowDown')
     await expect(activePane).toHaveText(two)
     // The tall left pane reaches both right-hand halves too.
-    await page.keyboard.press('Alt+ArrowLeft')
+    await page.keyboard.press('Alt+Shift+ArrowLeft')
     await expect(activePane).toHaveText(one)
-    await page.keyboard.press('Alt+ArrowDown')
+    await page.keyboard.press('Alt+Shift+ArrowDown')
     await expect(activePane).toHaveText(two)
-    await page.keyboard.press('Alt+ArrowUp')
+    await page.keyboard.press('Alt+Shift+ArrowUp')
     await expect(activePane).toHaveText(three)
     await expect(panes).toHaveCount(3)
 
-    // At the split's right edge Alt+→ stays in the split (tab 4 is outside it); Alt+Shift+→ still cycles tabs.
-    await page.keyboard.press('Alt+ArrowRight')
-    await expect(activePane).toHaveText(three)
-    await expect(activeTab).toHaveText(three)
-    await expect(panes).toHaveCount(3)
+    // At the group's right edge Alt+Shift+→ stays in the group; Alt+→ still cycles entries.
     await page.keyboard.press('Alt+Shift+ArrowRight')
+    await expect(activePane).toHaveText(three)
+    await expect(panes).toHaveCount(3)
+    await page.keyboard.press('Alt+ArrowRight')
     await expect(activeTab).toHaveText(four)
     await expect(panes).toHaveCount(1)
-    // The split is remembered: its three tabs keep the badge while the lone tab has none.
-    await expect(panel.locator('.terminal-tab-split')).toHaveCount(3)
-    await expect(panel.locator('.terminal-tab.active .terminal-tab-split')).toHaveCount(0)
-    // Going back to a split tab brings the split back.
-    await page.keyboard.press('Alt+Shift+ArrowLeft')
-    await expect(activeTab).toHaveText(three)
+    await expect(panel.locator('.terminal-view:visible .xterm-helper-textarea')).toBeFocused()
+    // Going back to the group restores its remembered pane and the full split.
+    await page.keyboard.press('Alt+ArrowLeft')
+    await expect(activeTab).toHaveText('Group 1')
+    await expect(activePane).toHaveText(three)
     await expect(panes).toHaveCount(3)
-    await expect(panel.locator('.terminal-tab-split')).toHaveCount(3)
+    await expect(panel.locator('.terminal-pane.active-pane .xterm-helper-textarea')).toBeFocused()
 
     await panel.locator('.diff-close-btn').click()
     await page.locator('.confirm-dialog button', { hasText: 'Close 4 terminals' }).click()
     await expect(page.locator('.terminal-panel')).toHaveCount(0)
+})
+
+test('a tab dragged into a group keeps its prompt, and a narrow pane reflows it instead of cutting it', async () => {
+    // A hidden terminal (display: none while another tab is on screen) pauses xterm's renderer and defers the DOM resize,
+    // and the reveal fit measures the still-stale screen box. The bogus single-digit grid that produced trimmed the
+    // prompt line, and the bundled conpty.dll never repaints on resize, so the cut stayed for good. A 1000px window
+    // makes the split pane narrower than the fixture cwd prompt, so the old code truncated it every time.
+    const originalSize = await handle.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getSize())
+    await handle.app.evaluate(({ BrowserWindow }) => {
+        BrowserWindow.getAllWindows()[0]?.setSize(1000, 760)
+    })
+    try {
+        await page.locator('.graph-terminal-btn').click()
+        const panel = page.locator('.terminal-panel:visible')
+        const tabs = panel.locator('.terminal-tab')
+        const panes = panel.locator('.terminal-pane:visible')
+        const views = panel.locator('.terminal-views')
+        /** A pane's text with its wrapped rows joined — one prompt string regardless of the pane's width. */
+        const paneText = (pane: Locator) =>
+            pane.locator('.xterm-rows > div').evaluateAll(rows =>
+                rows
+                    .map(row => row.textContent ?? '')
+                    .join('')
+                    .trimEnd()
+            )
+        const visibleText = () => paneText(panel.locator('.terminal-pane:visible'))
+
+        await expect(tabs).toHaveCount(1)
+        await expect.poll(visibleText, { timeout: 30_000 }).toContain('>')
+        const prompt = await visibleText()
+        const target = ((await tabs.first().locator('.terminal-tab-label').textContent()) ?? '').trim()
+
+        // A fresh shell (the padded tab), shown full width first, then hidden when the first tab is switched back to.
+        await panel.locator('.terminal-tab-add').click()
+        await expect(tabs).toHaveCount(2)
+        const added = ((await tabs.nth(1).locator('.terminal-tab-label').textContent()) ?? '').trim()
+        await expect.poll(visibleText, { timeout: 30_000 }).toBe(prompt)
+        await tabs.first().click()
+        await expect(panes).toHaveCount(1)
+
+        // Drag the hidden tab onto the right edge: it is revealed at half the panel width, narrower than the prompt.
+        const viewsBox = (await views.boundingBox())!
+        await tabs.nth(1).dragTo(views, { targetPosition: { x: viewsBox.width * 0.85, y: viewsBox.height / 2 } })
+        await expect(panes).toHaveCount(2)
+        const paneOf = (name: string) =>
+            panel.locator('.terminal-pane', { has: page.locator('.terminal-pane-label', { hasText: name }) })
+        const dragged = paneOf(added)
+        await expect.poll(() => paneText(dragged)).toBe(prompt)
+        // The settle refits after the reveal must not trim it either.
+        await page.waitForTimeout(500)
+        expect(await paneText(dragged)).toBe(prompt)
+
+        // Squeezing a pane narrower than the prompt (splitter to the 20% bound) wraps it instead of cutting it;
+        // widening back (double-click = 50%) rejoins the same full prompt.
+        const splitter = panel.locator('.terminal-pane-splitter.col')
+        await expect(splitter).toHaveAttribute('aria-valuenow', '50')
+        const handle = (await splitter.boundingBox())!
+        await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2)
+        await page.mouse.down()
+        await page.mouse.move(handle.x - 600, handle.y + handle.height / 2, { steps: 8 })
+        await page.mouse.up()
+        await expect.poll(async () => Number(await splitter.getAttribute('aria-valuenow'))).toBeLessThanOrEqual(25)
+        const narrowPane = paneOf(target)
+        await expect.poll(() => paneText(narrowPane)).toBe(prompt)
+        await splitter.dblclick()
+        await expect(splitter).toHaveAttribute('aria-valuenow', '50')
+        await expect.poll(() => paneText(narrowPane)).toBe(prompt)
+        await expect.poll(() => paneText(dragged)).toBe(prompt)
+
+        // Leave the panel closed for the serial tests below.
+        await panel.locator('.diff-close-btn').click()
+        await page.locator('.confirm-dialog button', { hasText: 'Close 2 terminals' }).click()
+        await expect(page.locator('.terminal-panel')).toHaveCount(0)
+    } finally {
+        await handle.app.evaluate(({ BrowserWindow }, size) => {
+            BrowserWindow.getAllWindows()[0]?.setSize(size[0]!, size[1]!)
+        }, originalSize)
+    }
 })
 
 test('the splitter resizes the panel height, and the shell follows', async () => {
@@ -1282,12 +1656,12 @@ test('split shells get only their own output, and both splitters keep the shells
     await expect(tabs).toHaveCount(2)
     // The "Starting shell…" hint goes once each prompt draws — the visible-text check runs only until then.
     await expect(panel.locator('.terminal-starting')).toHaveCount(0, { timeout: 30_000 })
+    const [leftName, rightName] = (await panel.locator('.terminal-tab-label').allTextContents()).map(name => name.trim())
     await tabs.first().click()
     const viewsBox = (await views.boundingBox())!
     await tabs.nth(1).dragTo(views, { targetPosition: { x: viewsBox.width * 0.85, y: viewsBox.height / 2 } })
     await expect(panes).toHaveCount(2)
-
-    const [leftName, rightName] = (await panel.locator('.terminal-tab-label').allTextContents()).map(name => name.trim())
+    await expect(tabs).toHaveCount(1)
     const paneOf = (name: string) =>
         panel.locator('.terminal-pane', { has: page.locator('.terminal-pane-label', { hasText: name }) })
 
@@ -1365,7 +1739,9 @@ test('split shells get only their own output, and both splitters keep the shells
     await page.keyboard.press('Enter')
     await expect(tabs).toHaveCount(1, { timeout: 30_000 })
     await expect(page.locator('.confirm-dialog')).toHaveCount(0)
-    await expect(panel.locator('.terminal-tab-label')).toHaveText(leftName)
+    await expect
+        .poll(async () => (await panel.locator('.terminal-tab-label').allTextContents()).map(label => label.trim()))
+        .toEqual([leftName])
     await runInTerminal('echo survivor-ok', 'survivor-ok')
 
     await panel.locator('.diff-close-btn').click()

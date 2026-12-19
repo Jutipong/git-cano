@@ -45,7 +45,7 @@
         terminal: {
             icon: ICodiconTerminal,
             color: 'var(--teal)',
-            hint: 'Everything below New tab works while the panel has focus. Alt+arrows move between split panes.',
+            hint: 'Everything below New tab works while the panel has focus. Alt+Shift+arrows move between split panes.',
         },
         views: { icon: ILucideMaximize, color: 'var(--purple)', hint: 'Fullscreen acts on the overlay on top.' },
         general: { icon: ILucideCommand, color: 'var(--orange)' },
